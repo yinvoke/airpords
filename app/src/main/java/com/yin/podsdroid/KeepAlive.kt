@@ -1,0 +1,98 @@
+package com.yin.podsdroid
+
+import android.annotation.SuppressLint
+import android.app.AppOpsManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.os.Process
+import android.provider.Settings
+
+/** 让 App 不被系统清理要用到的几个设置入口。各家系统的页面不一样，打不开就退回应用详情页 */
+object KeepAlive {
+    val isXiaomi: Boolean
+        get() = Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco")
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+    /** 小米上能读到自启动开关；其他系统读不到，返回 null */
+    fun isAutoStartAllowed(context: Context): Boolean? {
+        if (!isXiaomi) return null
+        return runCatching {
+            val ops = context.getSystemService(AppOpsManager::class.java)
+            val check = AppOpsManager::class.java.getMethod(
+                "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java,
+            )
+            check.invoke(ops, OP_AUTO_START, Process.myUid(), context.packageName) as Int == AppOpsManager.MODE_ALLOWED
+        }.getOrNull()
+    }
+
+    private fun appDetails(context: Context) =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+
+    private fun open(context: Context, vararg intents: Intent) {
+        for (i in intents) {
+            val ok = runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+            if (ok) return
+        }
+    }
+
+    private fun component(pkg: String, cls: String) = Intent().setComponent(ComponentName(pkg, cls))
+
+    /** 自启动管理 */
+    fun openAutoStart(context: Context) {
+        val vendor = when (Build.MANUFACTURER.lowercase()) {
+            "xiaomi", "redmi", "poco" -> listOf(
+                component("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            )
+            "huawei", "honor" -> listOf(
+                component("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                component("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            )
+            "oppo", "realme", "oneplus" -> listOf(
+                component("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+                component("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"),
+            )
+            "vivo" -> listOf(
+                component("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            )
+            else -> emptyList()
+        }
+        open(context, *vendor.toTypedArray(), appDetails(context))
+    }
+
+    /** 省电策略 / 电池优化 */
+    @SuppressLint("BatteryLife")
+    fun openBattery(context: Context) {
+        val xiaomi = component("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+            .putExtra("package_name", context.packageName)
+            .putExtra("package_label", context.applicationInfo.loadLabel(context.packageManager).toString())
+        val system = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        if (isXiaomi) open(context, xiaomi, system, appDetails(context)) else open(context, system, appDetails(context))
+    }
+
+    /** 「显示在其他应用上层」：连接弹窗要用 */
+    fun openOverlaySettings(context: Context) {
+        open(
+            context,
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+            appDetails(context),
+        )
+    }
+
+    /** 这个 App 的通知设置 */
+    fun openNotificationSettings(context: Context) {
+        open(
+            context,
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+            appDetails(context),
+        )
+    }
+
+    /** MIUI / HyperOS 的私有 AppOps 编号：自启动 */
+    private const val OP_AUTO_START = 10008
+}

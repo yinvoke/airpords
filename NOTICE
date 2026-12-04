@@ -1,0 +1,26 @@
+AirPords
+Copyright (C) 2026 yinvoke
+https://github.com/yinvoke/airpords
+
+本项目以 GNU 通用公共许可证第 3 版（GPL-3.0）发布，全文见 LICENSE。
+
+附加条款（依据 GPL-3.0 第 7 条第 (b) 项）
+
+分发本项目或其修改版本（包括源码和安装包）时，必须在显著位置保留以下署名，
+例如应用内的关于页面、说明文档或发布页面：
+
+    基于 AirPords（https://github.com/yinvoke/airpords）
+
+不得删除或修改本文件中的版权和署名信息。
+
+---
+
+Additional terms (under Section 7(b) of the GPL-3.0)
+
+When distributing this program or any modified version of it, in source or
+binary form, you must preserve the following author attribution in a prominent
+place, such as an in-app "About" page, the documentation, or the release page:
+
+    Based on AirPords (https://github.com/yinvoke/airpords)
+
+You may not remove or alter the copyright and attribution notices in this file.

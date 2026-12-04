@@ -1,0 +1,452 @@
+package com.yin.podsdroid
+
+import android.app.ActivityManager
+import android.os.SystemClock
+import com.yin.podsdroid.update.AppUpdate
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.ParcelUuid
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import com.yin.podsdroid.aap.displayName
+import com.yin.podsdroid.aap.Aap
+import com.yin.podsdroid.aap.AapClient
+import com.yin.podsdroid.aap.AapConnection
+import com.yin.podsdroid.aap.AapState
+import com.yin.podsdroid.aap.ListeningMode
+import com.yin.podsdroid.ble.BleScanner
+import com.yin.podsdroid.ble.BleStatus
+import com.yin.podsdroid.firmware.Firmware
+import com.yin.podsdroid.notify.ConnectPopup
+import com.yin.podsdroid.notify.Notifications
+import com.yin.podsdroid.notify.PodsService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+data class UiState(
+    val bluetoothOn: Boolean = true,
+    val pairedDevice: String? = null,
+    /** 系统蓝牙记录的耳机电量（HFP 上报，一个总值）；HyperOS 等屏蔽 BLE 广播的系统靠它 */
+    val systemBattery: Int? = null,
+    val ble: BleStatus? = null,
+    val aap: AapState = AapState(),
+    /** 正在往耳机里播放"找耳机"的提示音 */
+    val finding: Boolean = false,
+    /** 苹果固件清单里的最新版本（没查到为 null） */
+    val latestFirmware: String? = null,
+    val settings: Settings = Settings(),
+    /** 上一次检查 App 更新的结果（还没查过为 null） */
+    val appUpdate: AppUpdate.Result? = null,
+    val checkingUpdate: Boolean = false,
+) {
+    /** GitHub 上有比现在装的更新的版本 */
+    val newAppVersion: AppUpdate.Result.Available? get() = appUpdate as? AppUpdate.Result.Available
+
+    /** 有比耳机当前版本更新的固件 */
+    val updateAvailable: Boolean get() = Firmware.isNewer(latestFirmware, aap.info?.firmware)
+}
+
+/**
+ * 耳机的连接和状态，整个进程只有一份（见 [PodsApp.repo]）。
+ * 界面关掉以后，前台服务还靠它维持连接、更新通知。
+ */
+@SuppressLint("MissingPermission")
+class PodsRepository(private val app: Application) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val prefs = Prefs(app)
+
+    private val adapter: BluetoothAdapter? = app.getSystemService(BluetoothManager::class.java)?.adapter
+
+    private val _logs = MutableStateFlow<List<String>>(emptyList())
+    /**
+     * 调试日志。故意不放进 [UiState]：收发每个数据包都会写一行，
+     * 放进去的话每写一行，主页、弹窗、通知就都要跟着刷新一遍；现在只有打开「调试日志」页时才有人读。
+     */
+    val logs: StateFlow<List<String>> = _logs.asStateFlow()
+    private val pairedName = MutableStateFlow<String?>(null)
+    private val btOn = MutableStateFlow(adapter?.isEnabled == true)
+    private val systemBattery = MutableStateFlow<Int?>(null)
+    private val finding = MutableStateFlow(false)
+    private val latestFirmware = MutableStateFlow<String?>(null)
+    private var currentDevice: BluetoothDevice? = null
+    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss") // 线程安全，日志会从多个线程写
+
+    /** 界面是否在前台：在前台时不再弹"已连接"的提示 */
+    @Volatile var uiVisible = false
+    /** 这次连接已经提前弹过窗了（收到系统的已连接广播时），拿到电量后不用再弹 */
+    @Volatile private var popupShown = false
+
+    private fun log(msg: String) {
+        android.util.Log.d("PodsDroid", msg)
+        _logs.update { (it + "${LocalTime.now().format(timeFmt)}  $msg").takeLast(300) }
+    }
+
+    private val aap = AapClient(scope, ::log)
+    private val ble = adapter?.let { BleScanner(it, scope, ::log) }
+    private val findSound = FindSound(app, scope)
+
+    private val base = combine(btOn, pairedName, systemBattery) { on, paired, sys -> Triple(on, paired, sys) }
+    private val appUpdate = MutableStateFlow<AppUpdate.Result?>(null)
+    private val checkingUpdate = MutableStateFlow(false)
+    private var lastUpdateCheck = 0L
+    private val extra = combine(finding, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
+        UiState(finding = f, latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
+    }
+
+    val state: StateFlow<UiState> = combine(
+        base, ble?.status ?: MutableStateFlow(null), aap.state, extra,
+    ) { (on, paired, sys), b, a, e -> e.copy(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, ble = b, aap = a) }
+        .stateIn(scope, SharingStarted.Eagerly, UiState())
+
+    private var started = false
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    val on = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON
+                    btOn.value = on
+                    if (on) { startScan(); connect(0) } else { ble?.stop(); stopFinding(); aap.disconnect() }
+                }
+                ACTION_BATTERY_LEVEL_CHANGED -> {
+                    val d = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                    val level = intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)
+                    if (d != null && d.address == currentDevice?.address) {
+                        systemBattery.value = level.takeIf { it in 0..100 }
+                    }
+                }
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    val d = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                    val cur = aap.state.value.connection
+                    // 同一副耳机的低功耗（LE）链路断开不算：控制通道走的是经典蓝牙
+                    val le = intent.getIntExtra(BluetoothDevice.EXTRA_TRANSPORT, BluetoothDevice.TRANSPORT_AUTO) == BluetoothDevice.TRANSPORT_LE
+                    if (d != null && !le && isAirPods(d)) popupShown = false
+                    if (d != null && !le && cur is AapConnection.Connected && cur.address == d.address) {
+                        log("${d.name} 已断开")
+                        stopFinding()
+                        aap.disconnect()
+                    }
+                }
+            }
+        }
+    }
+
+    init {
+        scope.launch { watchConnection() }
+        scope.launch { watchFirmware() }
+        scope.launch { watchLowBattery() }
+    }
+
+    fun hasBluetoothPermission() =
+        ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    /** 蓝牙权限到位后调用；重复调用没有副作用 */
+    fun start() {
+        if (started || !hasBluetoothPermission()) return
+        started = true
+        // "耳机已连接"的广播由清单里的 BluetoothReceiver 接收（App 没在运行时也能被叫醒）
+        val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+            addAction(ACTION_BATTERY_LEVEL_CHANGED)
+        }
+        ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        btOn.value = adapter?.isEnabled == true
+        if (adapter?.isEnabled == true) {
+            startScan()
+            connect(0)
+        } else {
+            log("蓝牙未开启")
+        }
+    }
+
+    /** BLE 电量广播是可选的：没有扫描权限就不扫，其他功能照常 */
+    private fun startScan() {
+        val granted = ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+        if (granted) ble?.start()
+    }
+
+    /**
+     * 系统广播：有蓝牙设备连上了。
+     * @return 是不是 AirPods（是的话调用方可以趁系统给的后台启动窗口拉起前台服务）
+     */
+    fun onDeviceConnected(d: BluetoothDevice): Boolean {
+        if (!hasBluetoothPermission() || !isAirPods(d)) return false
+        start()
+        log("检测到 ${d.name} 已连接，链路加密后连接控制通道（最多等 2 秒）")
+        // 弹窗不等控制通道：耳机一连上手机就弹，电量读到后再填进去
+        pairedName.value = displayName(d.name)
+        if (!popupShown && !uiVisible && prefs.settings.value.connectPopup && !aap.isConnected) popupShown = ConnectPopup.show(app, ::log)
+        // 耳机刚连上时链路还没加密，这时去连控制通道会和耳机自己发起的加密撞车。
+        // 加密一般几百毫秒就好，好了就连，不用每次都等满 2 秒；读不到加密状态时还是等 2 秒
+        connect(delayMs = 2000, force = true, target = d, ready = { isDeviceEncrypted(d) })
+        return true
+    }
+
+    /** 耳机此刻是不是还连着手机（和控制通道通不通无关）。要在主线程调用 */
+    fun isHeadsetLinked(): Boolean = currentDevice?.let(::isDeviceConnected) == true
+
+    /** 界面回到前台：如果耳机连着但常驻通知的服务没在跑（比如之前从后台启动被系统拒绝），补起来 */
+    fun onUiVisible() {
+        uiVisible = true
+        if (aap.isConnected && prefs.settings.value.batteryNotification) PodsService.start(app, ::log)
+        // 打开界面时顺便看一眼有没有新版本，半天最多一次
+        if (SystemClock.elapsedRealtime() - lastUpdateCheck > UPDATE_CHECK_MS || lastUpdateCheck == 0L) checkAppUpdate(silent = true)
+    }
+
+    /** @param silent 自动检查：失败了不改动界面上已有的结果 */
+    fun checkAppUpdate(silent: Boolean = false) {
+        if (checkingUpdate.value) return
+        lastUpdateCheck = SystemClock.elapsedRealtime()
+        if (!silent) checkingUpdate.value = true
+        scope.launch {
+            val current = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+            val r = AppUpdate.check(current)
+            if (!silent || r is AppUpdate.Result.Available) appUpdate.value = r
+            checkingUpdate.value = false
+        }
+    }
+
+    /** 界面上手动点的连接：即使系统说耳机没连着也试一次 */
+    fun connect() = connect(0, force = true)
+
+    /** @param target 指定要连哪一副（来自系统广播）；不指定就从已配对的 AirPods 里挑 */
+    private fun connect(delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean)? = null) {
+        val a = adapter ?: return log("本机没有蓝牙")
+        if (!a.isEnabled) return log("蓝牙未开启")
+        val candidates = a.bondedDevices.orEmpty().filter(::isAirPods)
+        if (candidates.isEmpty()) {
+            pairedName.value = null
+            log("没有找到已配对的 AirPods，请先在系统蓝牙设置里配对")
+            return
+        }
+        // 优先选当前已连接的那副
+        val device = target ?: candidates.firstOrNull(::isDeviceConnected) ?: candidates.first()
+        pairedName.value = displayName(device.name)
+        currentDevice = device
+        systemBattery.value = readSystemBattery(device)
+        if (!isDeviceConnected(device) && !force) {
+            // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
+            log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
+            aap.disconnect()
+            return
+        }
+        aap.connect(a, device, delayMs, ready)
+    }
+
+    fun setListeningMode(mode: ListeningMode) = aap.setListeningMode(mode)
+    fun setControl(id: Int, value: Int, value2: Int = 0) = aap.setControl(id, value, value2)
+    fun setEq(low: Int, mid: Int, high: Int) = aap.setEq(low, mid, high)
+
+    /** 改名：同时写进耳机和手机系统蓝牙里的别名 */
+    fun rename(name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        aap.rename(n)
+        runCatching { currentDevice?.setAlias(n) }.onFailure { log("设置系统别名失败: $it") }
+        pairedName.value = n
+        log("已改名为 $n")
+    }
+
+    /** @return false 表示没找到可以出声的蓝牙耳机 */
+    fun startFinding(): Boolean {
+        val ok = runCatching { findSound.start() }.onFailure { log("播放查找提示音失败: $it") }.getOrDefault(false)
+        finding.value = ok
+        log(if (ok) "开始播放查找提示音" else "没有可用的蓝牙音频输出，无法播放查找提示音")
+        return ok
+    }
+
+    fun stopFinding() {
+        if (!finding.value) return
+        findSound.stop()
+        finding.value = false
+    }
+
+    fun clearLogs() { _logs.value = emptyList() }
+
+    fun setBatteryNotification(on: Boolean) {
+        prefs.setBatteryNotification(on)
+        if (on && aap.isConnected) PodsService.start(app, ::log)
+    }
+
+    /**
+     * 忽略这副耳机：断开控制通道，并在系统蓝牙里取消配对。
+     * @return 取消配对成功了没有；失败时要用户自己到系统蓝牙设置里删除
+     */
+    fun forgetDevice(): Boolean {
+        val d = currentDevice
+        stopFinding()
+        aap.disconnect()
+        if (d == null) return false
+        // removeBond 是隐藏接口，被系统拦下时返回 false
+        val ok = runCatching { d.javaClass.getMethod("removeBond").invoke(d) as? Boolean == true }
+            .onFailure { log("取消配对失败: $it") }.getOrDefault(false)
+        log("忽略设备 ${d.address}：${if (ok) "已取消配对" else "系统没有允许"}")
+        if (ok) {
+            currentDevice = null
+            pairedName.value = null
+            systemBattery.value = null
+        }
+        return ok
+    }
+
+    /** 恢复初始状态：清空 App 的全部数据和权限，系统随后会把 App 关掉 */
+    fun resetApp() {
+        aap.disconnect()
+        app.getSystemService(ActivityManager::class.java).clearApplicationUserData()
+    }
+
+    fun setConnectPopup(on: Boolean) = prefs.setConnectPopup(on)
+    fun setLowBatteryAlert(on: Boolean) = prefs.setLowBatteryAlert(on)
+    fun setDebug(on: Boolean) = prefs.setDebug(on)
+    fun setHideRecents(on: Boolean) = prefs.setHideRecents(on)
+
+    /** 连上耳机：启动常驻通知；拿到电量后弹一次"已连接" */
+    private suspend fun watchConnection() {
+        var wasConnected = false
+        var announced = false
+        state.collect { s ->
+            val connected = s.aap.connection is AapConnection.Connected
+            if (connected && !wasConnected) {
+                announced = false
+                if (s.settings.batteryNotification) PodsService.start(app, ::log)
+            }
+            if (connected && !announced && s.aap.battery != null) {
+                // 界面开着、或者用户关了提示：这次连接不用再弹。
+                // 优先弹底部卡片；没有悬浮窗权限就发横幅通知；两样都不行则下次有机会再试
+                announced = popupShown || uiVisible || !s.settings.connectPopup ||
+                    ConnectPopup.show(app, ::log) || Notifications.showConnected(app, s, ::log)
+            }
+            if (!connected && wasConnected) {
+                Notifications.cancelConnected(app)
+                ConnectPopup.dismiss()
+                popupShown = false
+                stopFinding()
+                // 控制通道偶尔会自己断开而耳机还连着手机：过几秒再接一次（耳机真断开了这里什么也不做）
+                if (btOn.value) scope.launch { delay(RECONNECT_MS); connect(0) }
+            }
+            wasConnected = connected
+        }
+    }
+
+    /**
+     * 低电量提醒：左耳、右耳、充电盒各自降到 10% 和 5% 时提醒一次。
+     * 只看控制通道报的电量（精确到 1%，也知道是不是在充电）。
+     */
+    private suspend fun watchLowBattery() {
+        val labels = listOf("左耳", "右耳", "充电盒")
+        // 每一项已经提醒到哪一档：0 没提醒过，1 提醒过 10%，2 提醒过 5%。
+        // 断开重连不清零，否则控制通道闪断一下就会重复提醒；充上电或电量回到 15% 以上才清
+        val stages = IntArray(3)
+        state.distinctUntilChangedBy {
+            Triple(it.aap.battery, it.settings.lowBatteryAlert, it.aap.connection is AapConnection.Connected)
+        }.collect { s ->
+            if (s.aap.connection !is AapConnection.Connected) {
+                Notifications.cancelLowBattery(app)
+                return@collect
+            }
+            val bat = s.aap.battery ?: return@collect
+            val parts = listOf(bat.left, bat.right, bat.case)
+            var dropped = false
+            parts.forEachIndexed { i, b ->
+                if (b == null) return@forEachIndexed // 这一项暂时没有读数（比如合上了盒盖）：保留之前的记录
+                val stage = when {
+                    b.charging || b.level > LOW_RESET -> 0
+                    b.level <= LOW_SECOND -> 2
+                    b.level <= LOW_FIRST -> maxOf(1, stages[i])
+                    else -> stages[i] // 在 10% 上下跳动时不反复提醒
+                }
+                if (stage > stages[i]) dropped = true
+                stages[i] = stage
+            }
+            when {
+                !s.settings.lowBatteryAlert || stages.all { it == 0 } -> Notifications.cancelLowBattery(app)
+                // 界面开着时电量环已经变红了，不用再弹
+                dropped && !uiVisible -> {
+                    val text = parts.withIndex()
+                        .filter { (i, b) -> b != null && stages[i] > 0 }
+                        .joinToString(" · ") { (i, b) -> "${labels[i]} ${b!!.level}%" }
+                    log("低电量提醒：$text")
+                    Notifications.showLowBattery(app, s, text, ::log)
+                }
+            }
+        }
+    }
+
+    /** 知道型号后查一次最新固件，一天最多联网查一次 */
+    private suspend fun watchFirmware() {
+        // 断开时型号变回 null，所以同一副耳机每次重连都会再走一遍；换了耳机时 collectLatest 会取消上一次查询
+        aap.state.map { it.info?.modelNumber }.distinctUntilChanged().collectLatest { model ->
+            if (model == null) {
+                latestFirmware.value = null
+                return@collectLatest
+            }
+            val (cached, at) = prefs.cachedFirmware(model)
+            latestFirmware.value = cached
+            val now = System.currentTimeMillis()
+            if (now - at < DAY_MS) return@collectLatest
+            // 只有查到了才记时间：没网时下次连接还会再查
+            val latest = Firmware.fetchLatest(model, ::log) ?: return@collectLatest
+            prefs.saveFirmware(model, latest, now)
+            latestFirmware.value = latest
+        }
+    }
+
+    private fun isAirPods(d: BluetoothDevice): Boolean {
+        return d.uuids?.contains(aapUuid) == true || (d.name ?: "").contains("AirPods", ignoreCase = true)
+    }
+
+    /** BluetoothDevice.getBatteryLevel() 是隐藏 API，返回 -1 表示未知 */
+    private fun readSystemBattery(d: BluetoothDevice): Int? = runCatching {
+        d.javaClass.getMethod("getBatteryLevel").invoke(d) as Int
+    }.onSuccess { log("系统电量 getBatteryLevel = $it") }
+        .onFailure { log("读取系统电量失败: ${it.cause ?: it}") }
+        .getOrNull()?.takeIf { it in 0..100 }
+
+    /** BluetoothDevice.isConnected() 是隐藏 API */
+    private fun isDeviceConnected(d: BluetoothDevice): Boolean = runCatching {
+        d.javaClass.getMethod("isConnected").invoke(d) as Boolean
+    }.getOrDefault(false)
+
+    /** BluetoothDevice.isEncrypted() 是隐藏 API；读不到就当作没加密 */
+    private fun isDeviceEncrypted(d: BluetoothDevice): Boolean = runCatching {
+        d.javaClass.getMethod("isEncrypted").invoke(d) as Boolean
+    }.getOrDefault(false)
+
+    private companion object {
+        val aapUuid: ParcelUuid = ParcelUuid.fromString(Aap.SERVICE_UUID)
+        const val ACTION_BATTERY_LEVEL_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
+        const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"
+        const val LOW_FIRST = 10
+        const val LOW_SECOND = 5
+        const val LOW_RESET = 15
+        const val DAY_MS = 24 * 60 * 60 * 1000L
+        const val RECONNECT_MS = 3000L
+        const val UPDATE_CHECK_MS = 12 * 60 * 60 * 1000L
+    }
+}

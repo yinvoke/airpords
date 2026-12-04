@@ -1,0 +1,26 @@
+package com.yin.podsdroid
+
+/** 界面、通知共用的电量取值：优先 AAP，其次 BLE 广播，最后是系统记录的总电量 */
+data class Levels(val left: Int?, val right: Int?, val case: Int?, val system: Int?) {
+    /** 两只耳机里电量较低的那只 */
+    val lowestPod: Int? get() = listOfNotNull(left, right).minOrNull() ?: system
+}
+
+fun UiState.levels() = Levels(
+    left = aap.battery?.left?.level ?: ble?.left,
+    right = aap.battery?.right?.level ?: ble?.right,
+    case = aap.battery?.case?.level ?: ble?.case,
+    system = systemBattery,
+)
+
+/** 一行文字的电量，例如"左 96% · 右 95% · 充电盒 80%" */
+fun Levels.text(): String {
+    val parts = listOfNotNull(left?.let { "左 $it%" }, right?.let { "右 $it%" }, case?.let { "充电盒 $it%" })
+    return when {
+        parts.isNotEmpty() -> parts.joinToString(" · ")
+        system != null -> "耳机 $system%"
+        else -> "正在读取电量…"
+    }
+}
+
+val UiState.deviceName: String get() = aap.info?.name ?: pairedDevice ?: "AirPods"

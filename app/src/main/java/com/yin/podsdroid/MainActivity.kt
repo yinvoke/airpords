@@ -1,0 +1,106 @@
+package com.yin.podsdroid
+
+import android.Manifest
+import android.app.ActivityManager
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yin.podsdroid.notify.Notifications
+import com.yin.podsdroid.ui.PermissionScreen
+import com.yin.podsdroid.ui.PodsActions
+import com.yin.podsdroid.ui.PodsScreen
+import com.yin.podsdroid.ui.PodsTheme
+
+class MainActivity : ComponentActivity() {
+    private val permissions = arrayOf(
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.BLUETOOTH_SCAN,
+        // HyperOS 等系统会把 AirPods 电量广播只给有定位权限的 App；精确和大致位置要一起申请
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+    )
+
+    /** 只有"附近的设备"是必需的；扫描和位置只影响盒盖打开时的电量广播，不给也能用 */
+    private fun hasPermissions() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+
+    private var granted by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        granted = hasPermissions()
+        val repo = repo
+        val actions = PodsActions(
+            reconnect = repo::connect,
+            listeningMode = repo::setListeningMode,
+            control = repo::setControl,
+            eq = repo::setEq,
+            rename = repo::rename,
+            find = { on -> if (on) repo.startFinding() else { repo.stopFinding(); true } },
+            clearLogs = repo::clearLogs,
+            batteryNotification = repo::setBatteryNotification,
+            connectPopup = repo::setConnectPopup,
+            lowBattery = repo::setLowBatteryAlert,
+            debug = repo::setDebug,
+            hideRecents = { on -> repo.setHideRecents(on); applyHideRecents(on) },
+            checkUpdate = { repo.checkAppUpdate() },
+            forget = repo::forgetDevice,
+            reset = repo::resetApp,
+        )
+        setContent {
+            PodsTheme {
+                val launcher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestMultiplePermissions()
+                ) { granted = hasPermissions() }
+                // 通知权限是可选的：不给也能用，只是没有常驻电量和连接提示
+                val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+                LaunchedEffect(granted) {
+                    if (granted) {
+                        repo.start()
+                        if (Build.VERSION.SDK_INT >= 33 && !Notifications.canPost(this@MainActivity)) {
+                            notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                }
+
+                if (!granted) {
+                    PermissionScreen(onRequest = { launcher.launch(permissions) })
+                } else {
+                    val state by repo.state.collectAsStateWithLifecycle()
+                    PodsScreen(state, repo.logs, actions)
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // 用户可能刚从系统设置里改了权限回来
+        granted = hasPermissions()
+        repo.onUiVisible()
+        applyHideRecents(repo.prefs.settings.value.hideRecents)
+    }
+
+    /** 设置这个 App 的任务在最近任务里显示还是隐藏；立即生效 */
+    private fun applyHideRecents(hide: Boolean) {
+        runCatching { getSystemService(ActivityManager::class.java).appTasks.forEach { it.setExcludeFromRecents(hide) } }
+    }
+
+    override fun onStop() {
+        repo.uiVisible = false
+        super.onStop()
+    }
+}

@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>耳机助手 · 设计方向</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
+    background: #E9E9EC; color: #16161A; padding: 40px 24px 80px;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .lead { color: #5E5E66; margin-top: 8px; font-size: 15px; line-height: 1.6; max-width: 720px; }
+  .board { display: flex; flex-wrap: wrap; gap: 40px; margin-top: 36px; align-items: flex-start; }
+  .option { width: 360px; }
+  .option h2 { font-size: 19px; font-weight: 700; }
+  .option h2 span { display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center;
+    border-radius: 50%; background: #16161A; color: #fff; font-size: 14px; margin-right: 8px; }
+  .option p.note { color: #5E5E66; font-size: 13.5px; line-height: 1.6; margin: 8px 0 16px; min-height: 66px; }
+  .phone { width: 360px; border-radius: 44px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.18); position: relative; }
+  .status { display: flex; justify-content: space-between; padding: 14px 26px 0; font-size: 13px; font-weight: 600; }
+  svg { display: block; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* ───────────── A 夜色 ───────────── */
+  .a { background: #0A0A0E; color: #F4F4F6; padding-bottom: 28px; }
+  .a .glow { position: absolute; inset: 0 0 auto 0; height: 380px;
+    background: radial-gradient(120% 90% at 50% 0%, rgba(92,108,255,.55), rgba(92,108,255,0) 70%); pointer-events: none; }
+  .a .inner { position: relative; padding: 0 20px; }
+  .a .top { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 22px; }
+  .a .conn { font-size: 12px; letter-spacing: .08em; color: #9FA8FF; display: flex; align-items: center; gap: 6px; }
+  .a .conn i { width: 6px; height: 6px; border-radius: 50%; background: #5BE49B; display: block; }
+  .a .name { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; margin-top: 6px; }
+  .a .more { width: 38px; height: 38px; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; }
+  .a .hero { display: flex; justify-content: center; align-items: flex-end; gap: 26px; margin: 26px 0 8px; }
+  .a .bats { display: grid; grid-template-columns: repeat(3,1fr); text-align: center; margin-top: 6px; }
+  .a .bats b { font-size: 34px; font-weight: 600; letter-spacing: -0.03em; }
+  .a .bats b small { font-size: 15px; font-weight: 500; color: #8C8C96; margin-left: 1px; }
+  .a .bats span { display: block; font-size: 12px; color: #8C8C96; margin-top: 2px; }
+  .a .bats .dim b { color: #4A4A52; }
+  .a .label { font-size: 13px; color: #8C8C96; margin: 28px 2px 10px; }
+  .a .modes { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; }
+  .a .mode { height: 104px; border-radius: 26px; background: #17171D; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px; font-size: 13px; color: #B9B9C2; }
+  .a .mode.on { background: linear-gradient(160deg,#7B86FF,#4B55E8); color: #fff; font-weight: 600;
+    box-shadow: 0 10px 30px rgba(92,108,255,.45); }
+  .a .hint { font-size: 12.5px; color: #8C8C96; text-align: center; margin-top: 12px; }
+  .a .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .a .tile { border-radius: 24px; background: #17171D; padding: 16px; height: 108px; display: flex; flex-direction: column; justify-content: space-between; }
+  .a .tile .t { font-size: 15px; font-weight: 550; }
+  .a .tile .s { font-size: 12px; color: #8C8C96; margin-top: 2px; }
+  .a .tile.on { background: #F4F4F6; color: #0A0A0E; }
+  .a .tile.on .s { color: #5E5E66; }
+  .a .rows { margin-top: 8px; border-radius: 24px; background: #17171D; }
+  .a .row { display: flex; justify-content: space-between; align-items: center; padding: 17px 18px; font-size: 15px; }
+  .a .row + .row { border-top: 1px solid #24242C; }
+  .a .row em { font-style: normal; color: #8C8C96; font-size: 14px; }
+
+  /* ───────────── B 纸白 ───────────── */
+  .b { background: #F7F6F2; color: #141414; padding-bottom: 30px; }
+  .b .inner { padding: 0 26px; }
+  .b .kicker { font-size: 11.5px; letter-spacing: .14em; color: #8A887F; margin-top: 30px; display: flex; justify-content: space-between; }
+  .b .kicker u { text-decoration: none; color: #E8501C; }
+  .b .name { font-size: 44px; font-weight: 700; letter-spacing: -0.045em; line-height: 1.02; margin-top: 10px; }
+  .b .sec { display: flex; align-items: baseline; gap: 10px; margin: 34px 0 14px; padding-top: 14px; border-top: 1.5px solid #141414; }
+  .b .sec i { font-style: normal; font-size: 11.5px; color: #8A887F; letter-spacing: .1em; }
+  .b .sec b { font-size: 15px; font-weight: 650; }
+  .b .bat { display: grid; grid-template-columns: 40px 1fr 62px; align-items: center; padding: 9px 0; }
+  .b .bat span { font-size: 13px; color: #8A887F; }
+  .b .bar { height: 3px; background: #E3E1D9; border-radius: 2px; position: relative; }
+  .b .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #141414; border-radius: 2px; }
+  .b .bat b { text-align: right; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+  .b .bat b small { font-size: 12px; color: #8A887F; font-weight: 500; }
+  .b .bat.dim b { color: #C9C6BC; }
+  .b .tabs { display: flex; justify-content: space-between; }
+  .b .tab { font-size: 21px; font-weight: 500; color: #B4B1A7; padding-bottom: 8px; letter-spacing: -0.01em; }
+  .b .tab.on { color: #141414; font-weight: 700; border-bottom: 3px solid #E8501C; }
+  .b .desc { font-size: 14px; line-height: 1.6; color: #6B6961; margin-top: 14px; }
+  .b .line { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid #E3E1D9; font-size: 16px; }
+  .b .line:last-child { border-bottom: 0; }
+  .b .line em { font-style: normal; font-size: 14px; color: #8A887F; }
+  .b .sw { width: 38px; height: 22px; border-radius: 11px; border: 1.5px solid #141414; position: relative; }
+  .b .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: #141414; }
+  .b .sw.on { background: #141414; }
+  .b .sw.on::after { left: auto; right: 3px; background: #F7F6F2; }
+  .b .find { margin-top: 26px; height: 54px; border-radius: 27px; background: #141414; color: #F7F6F2; display: flex;
+    align-items: center; justify-content: center; font-size: 16px; font-weight: 600; }
+
+  /* ───────────── C 拼贴 ───────────── */
+  .c { background: #EEF0F5; color: #15171C; padding-bottom: 26px; }
+  .c .inner { padding: 0 14px; }
+  .c .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+  .c .t { border-radius: 30px; background: #fff; padding: 18px; }
+  .c .wide { grid-column: span 2; }
+  .c .heroT { background: linear-gradient(150deg,#1D2B64 0%,#3C55C8 55%,#8FA4FF 100%); color: #fff; padding: 20px 20px 18px; position: relative; overflow: hidden; }
+  .c .heroT .st { font-size: 12.5px; opacity: .8; display: flex; align-items: center; gap: 6px; }
+  .c .heroT .st i { width: 6px; height: 6px; border-radius: 50%; background: #7CF2B0; display: block; }
+  .c .heroT .nm { font-size: 25px; font-weight: 700; letter-spacing: -0.02em; margin-top: 4px; }
+  .c .heroT .art { position: absolute; right: 12px; top: 16px; opacity: .95; display: flex; gap: 10px; }
+  .c .chips { display: flex; gap: 8px; margin-top: 66px; }
+  .c .chip { flex: 1; background: rgba(255,255,255,.18); border-radius: 18px; padding: 10px 12px; backdrop-filter: blur(6px); }
+  .c .chip span { font-size: 11.5px; opacity: .8; display: block; }
+  .c .chip b { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; }
+  .c .chip.dim b { opacity: .45; }
+  .c .ttl { font-size: 13px; color: #7A7F8C; margin-bottom: 14px; }
+  .c .mrow { display: grid; grid-template-columns: repeat(4,1fr); text-align: center; }
+  .c .mb { width: 58px; height: 58px; border-radius: 50%; background: #EEF0F5; margin: 0 auto 8px; display: grid; place-items: center; color: #15171C; }
+  .c .m { font-size: 12.5px; color: #7A7F8C; }
+  .c .m.on .mb { background: #3C55C8; color: #fff; box-shadow: 0 8px 20px rgba(60,85,200,.35); }
+  .c .m.on { color: #15171C; font-weight: 650; }
+  .c .sq { height: 132px; display: flex; flex-direction: column; justify-content: space-between; }
+  .c .sq .n { font-size: 15.5px; font-weight: 650; }
+  .c .sq .s { font-size: 12px; color: #7A7F8C; margin-top: 2px; }
+  .c .sq .ic { width: 40px; height: 40px; border-radius: 14px; background: #EEF0F5; display: grid; place-items: center; }
+  .c .sq.on1 { background: #FFE9D6; } .c .sq.on1 .ic { background: #FF8A3D; color: #fff; }
+  .c .sq.on2 { background: #DDF5E6; } .c .sq.on2 .ic { background: #2FB36A; color: #fff; }
+  .c .sq.on1 .s, .c .sq.on2 .s { color: #5c5f68; }
+  .c .findT { display: flex; align-items: center; justify-content: space-between; }
+  .c .findT .n { font-size: 16px; font-weight: 650; }
+  .c .findT .s { font-size: 12.5px; color: #7A7F8C; margin-top: 3px; }
+  .c .play { width: 50px; height: 50px; border-radius: 50%; background: #15171C; display: grid; place-items: center; color: #fff; }
+  .c .kv { display: flex; justify-content: space-between; font-size: 14.5px; padding: 6px 0; }
+  .c .kv em { font-style: normal; color: #7A7F8C; }
+</style>
+</head>
+<body>
+
+<!-- 复用的图形 -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- 耳机：圆头 + 耳柄 -->
+    <symbol id="pod" viewBox="0 0 40 84">
+      <rect x="15" y="26" width="11" height="56" rx="5.5" fill="currentColor"/>
+      <ellipse cx="19" cy="20" rx="17" ry="19" fill="currentColor"/>
+      <ellipse cx="13" cy="19" rx="4" ry="6" fill="rgba(0,0,0,.22)"/>
+    </symbol>
+    <symbol id="case" viewBox="0 0 72 60">
+      <rect x="1.5" y="1.5" width="69" height="57" rx="20" fill="none" stroke="currentColor" stroke-width="3"/>
+      <line x1="2" y1="22" x2="70" y2="22" stroke="currentColor" stroke-width="3"/>
+      <circle cx="36" cy="35" r="2.6" fill="currentColor"/>
+    </symbol>
+    <!-- 四种聆听模式：用"声波进来多少"来表达 -->
+    <symbol id="m-off" viewBox="0 0 28 28"><circle cx="14" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+    <symbol id="m-tr" viewBox="0 0 28 28"><circle cx="14" cy="14" r="4" fill="currentColor"/>
+      <circle cx="14" cy="14" r="8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="1.5 4" stroke-linecap="round"/>
+      <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="1.5 5" stroke-linecap="round"/></symbol>
+    <symbol id="m-ad" viewBox="0 0 28 28"><circle cx="12" cy="16" r="4" fill="currentColor"/>
+      <path d="M12 7.5a8.5 8.5 0 0 0-8.5 8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <path d="M21 3l1.4 3.6L26 8l-3.6 1.4L21 13l-1.4-3.6L16 8l3.6-1.4z" fill="currentColor"/></symbol>
+    <symbol id="m-anc" viewBox="0 0 28 28"><circle cx="14" cy="14" r="4" fill="currentColor"/>
+      <circle cx="14" cy="14" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
+      <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+    <symbol id="i-talk" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="currentColor"/><path d="M2.5 19c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z" fill="currentColor"/><path d="M17 6.5a4 4 0 0 1 0 5M19.6 4a7.5 7.5 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M3 9.5h3.5L11 5.5v13l-4.5-4H3z" fill="currentColor"/><path d="M14.5 9a4.2 4.2 0 0 1 0 6M17.2 6.2a8 8 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-ear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" fill="currentColor"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<h1>耳机助手 · 三个设计方向</h1>
+<p class="lead">三套都是主页面，功能一样，气质不同。挑一套，或者告诉我想混搭哪几处（比如「A 的电量 + C 的开关」），定稿后我再写代码。图里的数据是你耳机的真实值。</p>
+
+<div class="board">
+
+  <!-- ═════════════ A ═════════════ -->
+  <div class="option">
+    <h2><span>A</span>夜色</h2>
+    <p class="note">深色沉浸。耳机图形和大号电量数字是主角，顶部光晕的颜色跟着聆听模式变。常用开关做成方块，点一下就切；不常用的设置收进下面三行。</p>
+    <div class="phone a">
+      <div class="glow"></div>
+      <div class="status"><span>12:45</span><span>5G ▪ 74%</span></div>
+      <div class="inner">
+        <div class="top">
+          <div>
+            <div class="conn"><i></i>已连接 · AirPods 5</div>
+            <div class="name">y's airpods5</div>
+          </div>
+          <div class="more"><svg width="20" height="20"><use href="#i-dots"/></svg></div>
+        </div>
+
+        <div class="hero">
+          <svg width="46" height="96" style="color:#F4F4F6;transform:rotate(-8deg)"><use href="#pod"/></svg>
+          <svg width="46" height="96" style="color:#F4F4F6;transform:scaleX(-1) rotate(-8deg)"><use href="#pod"/></svg>
+          <svg width="74" height="62" style="color:#4A4A52;margin-left:18px"><use href="#case"/></svg>
+        </div>
+        <div class="bats tnum">
+          <div><b>96<small>%</small></b><span>左耳 · 佩戴中</span></div>
+          <div><b>95<small>%</small></b><span>右耳 · 佩戴中</span></div>
+          <div class="dim"><b>—</b><span>充电盒 · 未连接</span></div>
+        </div>
+
+        <div class="label">聆听模式</div>
+        <div class="modes">
+          <div class="mode"><svg width="28" height="28"><use href="#m-off"/></svg>关闭</div>
+          <div class="mode"><svg width="28" height="28"><use href="#m-tr"/></svg>通透</div>
+          <div class="mode"><svg width="28" height="28"><use href="#m-ad"/></svg>自适应</div>
+          <div class="mode on"><svg width="28" height="28"><use href="#m-anc"/></svg>降噪</div>
+        </div>
+        <div class="hint">隔绝外界噪音</div>
+
+        <div class="label">快捷开关</div>
+        <div class="tiles">
+          <div class="tile on"><svg width="24" height="24"><use href="#i-talk"/></svg><div><div class="t">对话感知</div><div class="s">已开启</div></div></div>
+          <div class="tile"><svg width="24" height="24"><use href="#i-vol"/></svg><div><div class="t">个性化音量</div><div class="s">已关闭</div></div></div>
+          <div class="tile on"><svg width="24" height="24"><use href="#i-ear"/></svg><div><div class="t">入耳检测</div><div class="s">已开启</div></div></div>
+          <div class="tile"><svg width="24" height="24"><use href="#i-moon"/></svg><div><div class="t">入睡时暂停</div><div class="s">已关闭</div></div></div>
+        </div>
+
+        <div class="rows">
+          <div class="row">控制与手势<svg width="18" height="18" style="color:#5A5A64"><use href="#i-chev"/></svg></div>
+          <div class="row">查找耳机<em>播放声音</em></div>
+          <div class="row">关于本机<em>9B47</em></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═════════════ B ═════════════ -->
+  <div class="option">
+    <h2><span>B</span>纸白</h2>
+    <p class="note">极简、排版感。没有卡片和图标底色，只靠大字、细线和留白，全页只有一个橙色强调。信息密度最高，一页能看完大部分设置。</p>
+    <div class="phone b">
+      <div class="status"><span>12:45</span><span>5G ▪ 74%</span></div>
+      <div class="inner">
+        <div class="kicker"><span>AIRPODS 5 · A3441</span><u>● 已连接</u></div>
+        <div class="name">y's<br>airpods5</div>
+
+        <div class="sec"><i>01</i><b>电量</b></div>
+        <div class="bat tnum"><span>左耳</span><div class="bar"><i style="width:96%"></i></div><b>96<small>%</small></b></div>
+        <div class="bat tnum"><span>右耳</span><div class="bar"><i style="width:95%"></i></div><b>95<small>%</small></b></div>
+        <div class="bat dim"><span>盒</span><div class="bar"></div><b>—</b></div>
+
+        <div class="sec"><i>02</i><b>聆听模式</b></div>
+        <div class="tabs">
+          <div class="tab">关闭</div><div class="tab">通透</div><div class="tab">自适应</div><div class="tab on">降噪</div>
+        </div>
+        <div class="desc">隔绝外界噪音。</div>
+
+        <div class="sec"><i>03</i><b>音频</b></div>
+        <div class="line">对话感知<div class="sw on"></div></div>
+        <div class="line">个性化音量<div class="sw"></div></div>
+        <div class="line">自动入耳检测<div class="sw on"></div></div>
+        <div class="line">麦克风<em>自动切换</em></div>
+
+        <div class="sec"><i>04</i><b>关于</b></div>
+        <div class="line">版本<em>9B47</em></div>
+        <div class="line">序列号<em>KJJN196PQL</em></div>
+
+        <div class="find">播放声音找耳机</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═════════════ C ═════════════ -->
+  <div class="option">
+    <h2><span>C</span>拼贴</h2>
+    <p class="note">浅色、大圆角方块拼成的一页。顶部渐变色块跟着聆听模式换颜色；每个开关是一个方块，打开后整块上色。最活泼，也最像现在的小组件。</p>
+    <div class="phone c">
+      <div class="status"><span>12:45</span><span>5G ▪ 74%</span></div>
+      <div class="inner">
+        <div class="grid">
+          <div class="t wide heroT">
+            <div class="st"><i></i>已连接 · AirPods 5</div>
+            <div class="nm">y's airpods5</div>
+            <div class="art">
+              <svg width="30" height="63" style="color:#fff;transform:rotate(-8deg)"><use href="#pod"/></svg>
+              <svg width="30" height="63" style="color:#fff;transform:scaleX(-1) rotate(-8deg)"><use href="#pod"/></svg>
+            </div>
+            <div class="chips tnum">
+              <div class="chip"><span>左耳</span><b>96%</b></div>
+              <div class="chip"><span>右耳</span><b>95%</b></div>
+              <div class="chip dim"><span>充电盒</span><b>—</b></div>
+            </div>
+          </div>
+
+          <div class="t wide">
+            <div class="ttl">聆听模式</div>
+            <div class="mrow">
+              <div class="m"><div class="mb"><svg width="26" height="26"><use href="#m-off"/></svg></div>关闭</div>
+              <div class="m"><div class="mb"><svg width="26" height="26"><use href="#m-tr"/></svg></div>通透</div>
+              <div class="m"><div class="mb"><svg width="26" height="26"><use href="#m-ad"/></svg></div>自适应</div>
+              <div class="m on"><div class="mb"><svg width="26" height="26"><use href="#m-anc"/></svg></div>降噪</div>
+            </div>
+          </div>
+
+          <div class="t sq on1"><div class="ic"><svg width="22" height="22"><use href="#i-talk"/></svg></div><div><div class="n">对话感知</div><div class="s">已开启</div></div></div>
+          <div class="t sq"><div class="ic"><svg width="22" height="22"><use href="#i-vol"/></svg></div><div><div class="n">个性化音量</div><div class="s">已关闭</div></div></div>
+          <div class="t sq on2"><div class="ic"><svg width="22" height="22"><use href="#i-ear"/></svg></div><div><div class="n">入耳检测</div><div class="s">已开启</div></div></div>
+          <div class="t sq"><div class="ic"><svg width="22" height="22"><use href="#i-moon"/></svg></div><div><div class="n">入睡时暂停</div><div class="s">已关闭</div></div></div>
+
+          <div class="t wide findT">
+            <div><div class="n">查找耳机</div><div class="s">让耳机发出由弱到强的提示音</div></div>
+            <div class="play"><svg width="22" height="22"><use href="#i-play"/></svg></div>
+          </div>
+
+          <div class="t wide">
+            <div class="kv">版本<em>9B47</em></div>
+            <div class="kv">充电盒版本<em>9B47</em></div>
+            <div class="kv">更多设置<svg width="18" height="18" style="color:#B5B9C4"><use href="#i-chev"/></svg></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

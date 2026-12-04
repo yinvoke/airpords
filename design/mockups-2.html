@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>耳机助手 · 设计方向 第二轮</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "SF Pro Display", "PingFang SC", "MiSans", "Noto Sans SC", sans-serif;
+    background: #DFDFE3; color: #16161A; padding: 40px 24px 80px; -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .lead { color: #5E5E66; margin-top: 8px; font-size: 15px; line-height: 1.6; max-width: 760px; }
+  .board { display: flex; flex-wrap: wrap; gap: 40px; margin-top: 36px; align-items: flex-start; }
+  .option { width: 360px; }
+  .option h2 { font-size: 19px; font-weight: 700; }
+  .option h2 span { display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center;
+    border-radius: 50%; background: #16161A; color: #fff; font-size: 14px; margin-right: 8px; }
+  .option p.note { color: #5E5E66; font-size: 13.5px; line-height: 1.6; margin: 8px 0 16px; min-height: 66px; }
+  .phone { width: 360px; height: 780px; border-radius: 46px; overflow: hidden; box-shadow: 0 30px 70px rgba(0,0,0,.22); position: relative; }
+  .status { display: flex; justify-content: space-between; padding: 15px 28px 0; font-size: 13px; font-weight: 600; position: relative; z-index: 2; }
+  svg { display: block; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  .pods { display: flex; justify-content: center; align-items: flex-end; }
+  .pods svg { filter: drop-shadow(0 14px 16px rgba(0,0,0,.20)); }
+
+  /* iOS 那种小电池图标 */
+  .batt { display: inline-block; width: 24px; height: 12px; border: 1.3px solid currentColor; border-radius: 4px; position: relative; opacity: .9; vertical-align: -1px; }
+  .batt::after { content: ""; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; background: currentColor; border-radius: 0 2px 2px 0; }
+  .batt i { position: absolute; left: 1.3px; top: 1.3px; bottom: 1.3px; border-radius: 2px; background: #34C759; }
+
+  /* ───────────── D 展台 ───────────── */
+  .d { background: linear-gradient(180deg,#FFFFFF 0%,#F4F4F6 46%,#ECECEF 100%); color: #1D1D1F; }
+  .d .head { text-align: center; margin-top: 26px; }
+  .d .head b { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .d .head span { display: block; font-size: 12.5px; color: #86868B; margin-top: 3px; }
+  .d .stage { height: 232px; position: relative; margin-top: 6px; }
+  .d .stage .pods { position: absolute; left: 0; right: 0; top: 22px; gap: 20px; }
+  .d .floor { position: absolute; left: 50%; bottom: 20px; width: 250px; height: 26px; transform: translateX(-50%);
+    background: radial-gradient(closest-side, rgba(0,0,0,.13), rgba(0,0,0,0)); }
+  .d .read { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 0 30px; text-align: center; }
+  .d .read b { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; }
+  .d .read span { display: block; font-size: 12px; color: #86868B; margin-top: 4px; }
+  .d .read .off b { color: #C7C7CC; }
+  .d .dock { margin: 26px 18px 0; background: #fff; border-radius: 32px; padding: 8px;
+    box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 16px 40px rgba(0,0,0,.08); display: grid; grid-template-columns: repeat(4,1fr); }
+  .d .seg { border-radius: 25px; height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; color: #86868B; }
+  .d .seg.on { background: #1D1D1F; color: #fff; font-weight: 600; }
+  .d .cap { text-align: center; font-size: 12.5px; color: #86868B; margin-top: 12px; }
+  .d .pills { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 22px 18px 0; }
+  .d .pill { height: 56px; border-radius: 28px; background: rgba(255,255,255,.75); border: 1px solid rgba(0,0,0,.06);
+    display: flex; align-items: center; padding: 0 18px; gap: 10px; font-size: 14.5px; font-weight: 550; color: #86868B; }
+  .d .pill i { width: 9px; height: 9px; border-radius: 50%; border: 1.6px solid #C7C7CC; flex: none; }
+  .d .pill.on { background: #fff; color: #1D1D1F; box-shadow: 0 6px 18px rgba(0,0,0,.07); }
+  .d .pill.on i { background: #34C759; border-color: #34C759; }
+  .d .links { margin: 16px 34px 0; }
+  .d .link { display: flex; justify-content: space-between; padding: 13px 0; font-size: 15px; border-bottom: 1px solid rgba(0,0,0,.07); }
+  .d .link:last-child { border: 0; }
+  .d .link em { font-style: normal; color: #86868B; }
+
+  /* ───────────── E 点阵 ───────────── */
+  .e { background: #0C0C0C; color: #F2F2F2; font-family: "SF Mono", ui-monospace, "Menlo", "PingFang SC", monospace; }
+  .e .dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.085) 1px, transparent 1.3px); background-size: 9px 9px; }
+  .e .inner { position: relative; padding: 0 22px; }
+  .e .bar { display: flex; justify-content: space-between; align-items: center; margin-top: 26px; font-size: 11px; letter-spacing: .16em; color: #8A8A8A; }
+  .e .bar u { text-decoration: none; color: #F2F2F2; display: flex; align-items: center; gap: 7px; }
+  .e .bar u i { width: 7px; height: 7px; border-radius: 50%; background: #FF3B2F; display: block; }
+  .e .name { font-size: 30px; letter-spacing: -0.02em; margin-top: 12px; font-weight: 500; }
+  .e .panel { border: 1px solid #2C2C2C; border-radius: 22px; background: #121212; padding: 18px; margin-top: 18px; }
+  .e .brow { display: grid; grid-template-columns: 22px 1fr 54px; align-items: center; gap: 12px; padding: 7px 0; font-size: 12px; color: #8A8A8A; }
+  .e .cells { display: grid; grid-template-columns: repeat(20,1fr); gap: 3px; }
+  .e .cells i { height: 16px; border-radius: 2px; background: #262626; display: block; }
+  .e .cells i.f { background: #F2F2F2; }
+  .e .brow b { text-align: right; font-size: 19px; color: #F2F2F2; font-weight: 500; }
+  .e .brow.na b { color: #4A4A4A; }
+  .e .cap { font-size: 11px; letter-spacing: .16em; color: #8A8A8A; margin: 24px 0 10px; }
+  .e .modes { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; }
+  .e .mode { aspect-ratio: 1; border-radius: 18px; border: 1px solid #2C2C2C; background: #121212; display: flex; flex-direction: column;
+    justify-content: space-between; padding: 11px; font-size: 12px; color: #8A8A8A; font-family: -apple-system,"PingFang SC",sans-serif; }
+  .e .mode.on { background: #F2F2F2; color: #0C0C0C; border-color: #F2F2F2; font-weight: 600; }
+  .e .mode .n { font-family: "SF Mono", ui-monospace, monospace; font-size: 10px; opacity: .6; display: flex; justify-content: space-between; }
+  .e .mode.on .n::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #FF3B2F; }
+  .e .sw { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px dashed #2C2C2C;
+    font-family: -apple-system,"PingFang SC",sans-serif; font-size: 15px; }
+  .e .sw:last-child { border: 0; }
+  .e .tog { width: 46px; height: 24px; border-radius: 12px; border: 1px solid #4A4A4A; position: relative; }
+  .e .tog::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #4A4A4A; }
+  .e .tog.on { background: #FF3B2F; border-color: #FF3B2F; }
+  .e .tog.on::after { left: auto; right: 3px; background: #fff; }
+  .e .foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .e .btn { height: 52px; border-radius: 26px; border: 1px solid #2C2C2C; display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system,"PingFang SC",sans-serif; font-size: 14px; }
+  .e .btn.w { background: #F2F2F2; color: #0C0C0C; border-color: #F2F2F2; font-weight: 600; }
+
+  /* ───────────── F 玻璃 ───────────── */
+  .f { color: #fff; background: #10131F; }
+  .f .bg { position: absolute; inset: 0;
+    background:
+      radial-gradient(60% 38% at 18% 12%, #5B7CFF 0%, rgba(91,124,255,0) 70%),
+      radial-gradient(55% 34% at 92% 30%, #B45BFF 0%, rgba(180,91,255,0) 70%),
+      radial-gradient(70% 40% at 30% 78%, #1EC8C8 0%, rgba(30,200,200,0) 70%),
+      radial-gradient(60% 36% at 95% 96%, #FF8A5B 0%, rgba(255,138,91,0) 70%),
+      #141833; filter: saturate(1.1); }
+  .f .inner { position: relative; padding: 0 18px; }
+  .f .glass { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.26); border-radius: 30px;
+    backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 14px 36px rgba(8,10,30,.22); }
+  .f .head { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; padding: 0 6px; }
+  .f .head b { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; display: block; }
+  .f .head span { font-size: 12.5px; opacity: .8; }
+  .f .rnd { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; }
+  .f .hero { margin-top: 18px; padding: 22px 16px 18px; }
+  .f .hero .pods { gap: 16px; height: 118px; }
+  .f .trio { display: grid; grid-template-columns: repeat(3,1fr); text-align: center; margin-top: 16px; }
+  .f .trio b { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; display: block; }
+  .f .trio span { font-size: 11.5px; opacity: .75; }
+  .f .trio .off b { opacity: .4; }
+  .f .segwrap { margin-top: 12px; padding: 6px; border-radius: 34px; display: grid; grid-template-columns: repeat(4,1fr); }
+  .f .sg { height: 64px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 12px; opacity: .85; }
+  .f .sg.on { background: #fff; color: #1B1F3B; font-weight: 650; opacity: 1; box-shadow: 0 8px 22px rgba(10,12,40,.28); }
+  .f .list { margin-top: 12px; padding: 4px 18px; }
+  .f .li { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; font-size: 15.5px; border-bottom: 1px solid rgba(255,255,255,.16); }
+  .f .li:last-child { border: 0; }
+  .f .li em { font-style: normal; opacity: .7; font-size: 14px; }
+  .f .gs { width: 48px; height: 28px; border-radius: 14px; background: rgba(255,255,255,.22); position: relative; }
+  .f .gs::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+  .f .gs.on { background: #5BE49B; }
+  .f .gs.on::after { left: auto; right: 3px; }
+  .f .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .f .mini { padding: 16px 18px; border-radius: 26px; }
+  .f .mini span { font-size: 12px; opacity: .75; display: block; }
+  .f .mini b { font-size: 17px; font-weight: 650; display: block; margin-top: 3px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="gStem" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#F3F3F5"/><stop offset="1" stop-color="#CFCFD6"/>
+    </linearGradient>
+    <radialGradient id="gHead" cx=".38" cy=".3" r=".8">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#F1F1F4"/><stop offset="1" stop-color="#C6C6CE"/>
+    </radialGradient>
+    <linearGradient id="gCase" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset=".7" stop-color="#F2F2F5"/><stop offset="1" stop-color="#D4D4DA"/>
+    </linearGradient>
+    <!-- 带明暗的耳机 -->
+    <symbol id="pod" viewBox="0 0 60 130">
+      <rect x="24" y="40" width="14" height="84" rx="7" fill="url(#gStem)"/>
+      <ellipse cx="31" cy="122.5" rx="5.6" ry="2.2" fill="#A9A9B2"/>
+      <path d="M9 30C9 11 27 2 42 8c12.500 5 15 22 7 36-6.500 10-19 14-27.500 10C13 50 9 42 9 30z" fill="url(#gHead)"/>
+      <ellipse cx="19.500" cy="29" rx="4.600" ry="9" transform="rotate(-14 19.500 29)" fill="#26262B"/>
+      <ellipse cx="41" cy="19" rx="2.600" ry="5" transform="rotate(28 41 19)" fill="#3A3A40" opacity=".75"/>
+    </symbol>
+    <symbol id="case" viewBox="0 0 110 92">
+      <rect x="2" y="2" width="106" height="88" rx="30" fill="url(#gCase)"/>
+      <path d="M2.500 33h105" stroke="#CFCFD6" stroke-width="1.500"/>
+      <circle cx="55" cy="47" r="2.400" fill="#34C759"/>
+    </symbol>
+    <symbol id="m-off" viewBox="0 0 28 28"><circle cx="14" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2.200"/></symbol>
+    <symbol id="m-tr" viewBox="0 0 28 28"><circle cx="14" cy="14" r="4" fill="currentColor"/>
+      <circle cx="14" cy="14" r="8.500" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="1.500 4" stroke-linecap="round"/>
+      <circle cx="14" cy="14" r="12.500" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="1.500 5" stroke-linecap="round"/></symbol>
+    <symbol id="m-ad" viewBox="0 0 28 28"><circle cx="12" cy="16" r="4" fill="currentColor"/>
+      <path d="M12 7.500a8.500 8.500 0 0 0-8.500 8.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <path d="M21 3l1.400 3.600L26 8l-3.600 1.400L21 13l-1.400-3.600L16 8l3.600-1.400z" fill="currentColor"/></symbol>
+    <symbol id="m-anc" viewBox="0 0 28 28"><circle cx="14" cy="14" r="4" fill="currentColor"/>
+      <circle cx="14" cy="14" r="8.500" fill="none" stroke="currentColor" stroke-width="2.200"/>
+      <circle cx="14" cy="14" r="12.500" fill="none" stroke="currentColor" stroke-width="2.200"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.900" fill="currentColor"/><circle cx="12" cy="12" r="1.900" fill="currentColor"/><circle cx="19" cy="12" r="1.900" fill="currentColor"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<h1>耳机助手 · 第二轮</h1>
+<p class="lead">上一轮三套都不行，这轮换了思路：耳机图形重画成带明暗的立体样子，三套分别走「产品展台」「硬件仪表」「彩色玻璃」。如果还是不对，告诉我一个你觉得好看的 App 或截图，我照那个气质来。</p>
+
+<div class="board">
+
+  <!-- ═════════════ D ═════════════ -->
+  <div class="option">
+    <h2><span>D</span>展台</h2>
+    <p class="note">像 iPhone 上弹出的那张 AirPods 卡片，而不是设置页。白底，耳机立在中间，电量写在正下方；全页只用黑、白、灰，绿色只表示「开」。</p>
+    <div class="phone d">
+      <div class="status"><span>12:45</span><span>5G ▪ 74%</span></div>
+      <div class="head"><b>y's airpods5</b><span>AirPods 5 · 已连接</span></div>
+      <div class="stage">
+        <div class="floor"></div>
+        <div class="pods">
+          <svg width="70" height="152" style="transform:rotate(-7deg)"><use href="#pod"/></svg>
+          <svg width="70" height="152" style="transform:scaleX(-1) rotate(-7deg)"><use href="#pod"/></svg>
+          <svg width="112" height="94" style="margin-left:14px;opacity:.45"><use href="#case"/></svg>
+        </div>
+      </div>
+      <div class="read tnum">
+        <div><b>96%</b><span><span class="batt"><i style="width:19px"></i></span>　左耳</span></div>
+        <div><b>95%</b><span><span class="batt"><i style="width:19px"></i></span>　右耳</span></div>
+        <div class="off"><b>—</b><span>充电盒未连接</span></div>
+      </div>
+
+      <div class="dock">
+        <div class="seg"><svg width="26" height="26"><use href="#m-off"/></svg>关闭</div>
+        <div class="seg"><svg width="26" height="26"><use href="#m-tr"/></svg>通透</div>
+        <div class="seg"><svg width="26" height="26"><use href="#m-ad"/></svg>自适应</div>
+        <div class="seg on"><svg width="26" height="26"><use href="#m-anc"/></svg>降噪</div>
+      </div>
+      <div class="cap">隔绝外界噪音</div>
+
+      <div class="pills">
+        <div class="pill on"><i></i>对话感知</div>
+        <div class="pill"><i></i>个性化音量</div>
+        <div class="pill on"><i></i>入耳检测</div>
+        <div class="pill"><i></i>入睡时暂停</div>
+      </div>
+      <div class="links">
+        <div class="link">控制与手势<svg width="18" height="18" style="color:#C7C7CC"><use href="#i-chev"/></svg></div>
+        <div class="link">查找耳机<em>播放声音</em></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═════════════ E ═════════════ -->
+  <div class="option">
+    <h2><span>E</span>点阵</h2>
+    <p class="note">像一台硬件的仪表面板。纯黑底加点阵纹理，等宽数字，电量是一格一格的刻度；只有一个红色，用来标「当前」和「开」。</p>
+    <div class="phone e">
+      <div class="dots"></div>
+      <div class="status"><span>12:45</span><span>5G ▪ 74%</span></div>
+      <div class="inner">
+        <div class="bar"><span>AIRPODS 5 / A3441</span><u><i></i>LINKED</u></div>
+        <div class="name">y's airpods5</div>
+
+        <div class="panel tnum">
+          <div class="brow"><span>L</span><div class="cells" data-n="19"></div><b>96</b></div>
+          <div class="brow"><span>R</span><div class="cells" data-n="19"></div><b>95</b></div>
+          <div class="brow na"><span>C</span><div class="cells" data-n="0"></div><b>--</b></div>
+        </div>
+
+        <div class="cap">MODE</div>
+        <div class="modes">
+          <div class="mode"><div class="n">01</div><svg width="24" height="24"><use href="#m-off"/></svg>关闭</div>
+          <div class="mode"><div class="n">02</div><svg width="24" height="24"><use href="#m-tr"/></svg>通透</div>
+          <div class="mode"><div class="n">03</div><svg width="24" height="24"><use href="#m-ad"/></svg>自适应</div>
+          <div class="mode on"><div class="n">04</div><svg width="24" height="24"><use href="#m-anc"/></svg>降噪</div>
+        </div>
+
+        <div class="cap">AUDIO</div>
+        <div class="panel" style="margin-top:0;padding:4px 18px">
+          <div class="sw">对话感知<div class="tog on"></div></div>
+          <div class="sw">个性化音量<div class="tog"></div></div>
+          <div class="sw">自动入耳检测<div class="tog on"></div></div>
+        </div>
+
+        <div class="foot">
+          <div class="btn w">播放声音找耳机</div>
+          <div class="btn">更多设置</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═════════════ F ═════════════ -->
+  <div class="option">
+    <h2><span>F</span>玻璃</h2>
+    <p class="note">彩色渐变背景上浮着半透明的磨砂玻璃面板，是苹果今年新系统的那种质感。背景颜色跟着聆听模式变，选中的选项是一块实心白。</p>
+    <div class="phone f">
+      <div class="bg"></div>
+      <div class="status"><span>12:45</span><span>5G ▪ 74%</span></div>
+      <div class="inner">
+        <div class="head">
+          <div><b>y's airpods5</b><span>AirPods 5 · 已连接</span></div>
+          <div class="glass rnd"><svg width="20" height="20"><use href="#i-dots"/></svg></div>
+        </div>
+
+        <div class="glass hero">
+          <div class="pods">
+            <svg width="52" height="113" style="transform:rotate(-7deg)"><use href="#pod"/></svg>
+            <svg width="52" height="113" style="transform:scaleX(-1) rotate(-7deg)"><use href="#pod"/></svg>
+            <svg width="86" height="72" style="margin-left:12px;opacity:.5"><use href="#case"/></svg>
+          </div>
+          <div class="trio tnum">
+            <div><b>96%</b><span>左耳 · 佩戴中</span></div>
+            <div><b>95%</b><span>右耳 · 佩戴中</span></div>
+            <div class="off"><b>—</b><span>充电盒</span></div>
+          </div>
+        </div>
+
+        <div class="glass segwrap">
+          <div class="sg"><svg width="24" height="24"><use href="#m-off"/></svg>关闭</div>
+          <div class="sg"><svg width="24" height="24"><use href="#m-tr"/></svg>通透</div>
+          <div class="sg"><svg width="24" height="24"><use href="#m-ad"/></svg>自适应</div>
+          <div class="sg on"><svg width="24" height="24"><use href="#m-anc"/></svg>降噪</div>
+        </div>
+
+        <div class="glass list">
+          <div class="li">对话感知<div class="gs on"></div></div>
+          <div class="li">个性化音量<div class="gs"></div></div>
+          <div class="li">自动入耳检测<div class="gs on"></div></div>
+          <div class="li">控制与手势<svg width="18" height="18" style="opacity:.6"><use href="#i-chev"/></svg></div>
+        </div>
+
+        <div class="two">
+          <div class="glass mini"><span>查找耳机</span><b>播放声音</b></div>
+          <div class="glass mini"><span>版本</span><b>9B47</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // 点阵方案的电量刻度：20 格，每格 5%
+  document.querySelectorAll('.cells').forEach(function (el) {
+    var n = +el.dataset.n;
+    for (var i = 0; i < 20; i++) {
+      var c = document.createElement('i');
+      if (i < n) c.className = 'f';
+      el.appendChild(c);
+    }
+  });
+</script>
+</body>
+</html>
