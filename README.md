@@ -78,11 +78,21 @@ AirPods 和 Apple 设备之间用一套私有协议（AAP）通信，跑在经�
 
 需要 JDK 17 和 Android SDK。
 
+普通开发不需要发布密钥：
+
 ```bash
-./gradlew testDebugUnitTest assembleRelease
+./gradlew testDebugUnitTest assembleDebug
 ```
 
+正式发布使用独立的 PKCS#12 密钥库（别名 `airpords`）。在本地安全地设置
+`AIRPORDS_KEYSTORE`（文件绝对路径）和 `AIRPORDS_KEYSTORE_PASSWORD`，再运行
+`./gradlew assembleRelease`。缺少签名配置时发布构建会失败，不会改用调试证书。
+不要把密钥库或密码提交到 Git。维护者发布前请用 `apksigner verify --print-certs`
+核对 APK 签名，并确认后续版本使用同一证书。
+
 产物在 `app/build/outputs/apk/release/app-release.apk`。
+
+从 v0.5.0 或更早的调试签名版换到正式签名版，需要先卸载旧版再安装。卸载会清除应用的本地设置。
 
 代码结构：
 

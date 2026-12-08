@@ -5,3 +5,8 @@ local.properties
 *.iml
 .kotlin/
 dist/
+
+# Local signing keys
+*.jks
+*.keystore
+*.p12

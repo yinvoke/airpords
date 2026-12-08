@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val releaseStorePath = providers.environmentVariable("AIRPORDS_KEYSTORE").orNull
+val releaseStorePassword = providers.environmentVariable("AIRPORDS_KEYSTORE_PASSWORD").orNull
+val releaseSigningReady = !releaseStorePath.isNullOrBlank() && !releaseStorePassword.isNullOrBlank()
+
 android {
     namespace = "com.yin.podsdroid"
     compileSdk = 36
@@ -11,8 +15,20 @@ android {
         applicationId = "com.yin.podsdroid"
         minSdk = 31
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.5.1"
+    }
+
+    signingConfigs {
+        if (releaseSigningReady) {
+            create("release") {
+                storeFile = rootProject.file(checkNotNull(releaseStorePath))
+                storeType = "PKCS12"
+                storePassword = releaseStorePassword
+                keyAlias = "airpords"
+                keyPassword = releaseStorePassword
+            }
+        }
     }
 
     buildTypes {
@@ -20,8 +36,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // 个人自用：release 也用 debug 签名，直接可装
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -32,6 +47,20 @@ android {
 
     buildFeatures {
         compose = true
+    }
+}
+
+val requireReleaseSigning by tasks.registering {
+    doLast {
+        check(releaseSigningReady) {
+            "Release signing requires AIRPORDS_KEYSTORE and AIRPORDS_KEYSTORE_PASSWORD. See README."
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name in setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle", "signReleaseBundle")) {
+        dependsOn(requireReleaseSigning)
     }
 }
 
