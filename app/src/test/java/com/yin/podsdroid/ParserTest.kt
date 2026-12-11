@@ -124,4 +124,18 @@ class ParserTest {
         assertFalse(AppUpdate.isNewer("0.4.0", "0.4.0"))
         assertFalse(AppUpdate.isNewer("0.3.9", "0.4.0"))
     }
+
+    @Test
+    fun appUpdateFromRedirect() {
+        val page = "https://github.com/yinvoke/airpords/releases/tag/v0.5.2"
+        val r = AppUpdate.fromRedirect(page, "0.5.1") as AppUpdate.Result.Available
+        assertEquals("0.5.2", r.version)
+        assertEquals(page, r.downloadUrl)
+        assertEquals("https://github.com/yinvoke/airpords/releases/download/v0.5.2/AirPords-0.5.2.apk", AppUpdate.apkUrl(r.version, page))
+        assertEquals(AppUpdate.Result.UpToDate("0.5.2"), AppUpdate.fromRedirect(page, "0.5.2"))
+        // 测试包的版本号带 -alpha，和同号的正式版算一样新
+        assertEquals(AppUpdate.Result.UpToDate("0.5.2"), AppUpdate.fromRedirect(page, "0.5.2-alpha"))
+        assertEquals(AppUpdate.Result.NoRelease, AppUpdate.fromRedirect("https://github.com/yinvoke/airpords/releases", "0.5.1"))
+        assertEquals(null, AppUpdate.fromRedirect("https://example.com/login", "0.5.1"))
+    }
 }

@@ -6,7 +6,13 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** 检查 App 自己的新版本：看 GitHub 仓库里最新的一个 Release */
+/**
+ * 检查 App 自己的新版本：看 GitHub 仓库里最新的一个 Release。
+ *
+ * 先问 GitHub 的接口（能拿到更新说明和安装包地址）。这个接口不登录时按出口 IP 限流，每小时 60 次，
+ * 和别人共用出口（代理、公司网络、运营商）时经常早就被用光了，跟本 App 查得多不多没关系。
+ * 被限流时改看网页版「最新 Release」跳到哪个版本，那条路不走接口的限额，只是拿不到更新说明。
+ */
 object AppUpdate {
     /** 发布安装包的 GitHub 仓库（owner/name） */
     const val REPO = "yinvoke/airpords"
@@ -26,13 +32,54 @@ object AppUpdate {
         when (val r = get("releases/latest")) {
             is Http.Ok -> parse(r.body, current)
             Http.NotFound -> Result.NoRelease
+            Http.RateLimited -> viaWebPage(current) ?: Result.Failed("GitHub 暂时限制了访问，请稍后再试")
             is Http.Error -> Result.Failed(r.reason)
         }
     }
 
+    /** 接口被限流时的后备：网页版的 releases/latest 会跳转到最新版本的页面，从跳转地址里读版本号 */
+    private fun viaWebPage(current: String): Result? {
+        val location = redirectOf("$RELEASES_URL/latest") ?: return null
+        val r = fromRedirect(location, current)
+        if (r !is Result.Available) return r
+        // 安装包按约定的名字放在 Release 里；万一这次没按约定来，就退回到 Release 页面让用户自己点
+        val apk = apkUrl(r.version, location)
+        return if (redirectOf(apk) != null) r.copy(downloadUrl = apk) else r
+    }
+
+    /** @param location releases/latest 跳转到的地址，如 https://github.com/owner/repo/releases/tag/v0.5.2 */
+    fun fromRedirect(location: String, current: String): Result? {
+        if (!location.startsWith("https://github.com/$REPO/releases")) return null
+        val tag = location.substringAfter("/releases/tag/", "").substringBefore('?').substringBefore('#')
+        // 一个 Release 都没有时会跳回 Release 列表页
+        if (tag.isEmpty()) return Result.NoRelease
+        val version = tag.removePrefix("v").removePrefix("V").trim()
+        if (!isNewer(version, current)) return Result.UpToDate(version)
+        return Result.Available(version, notes = "", downloadUrl = location)
+    }
+
+    fun apkUrl(version: String, releasePage: String): String =
+        releasePage.replace("/releases/tag/", "/releases/download/").substringBefore('?') + "/AirPords-$version.apk"
+
+    /** 只看这个地址会不会跳转、跳到哪：不跟着跳，也不下载内容 */
+    private fun redirectOf(url: String): String? = runCatching {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000
+        c.readTimeout = 8000
+        c.instanceFollowRedirects = false
+        c.requestMethod = "HEAD"
+        c.setRequestProperty("User-Agent", "android-app")
+        try {
+            if (c.responseCode in 301..308) c.getHeaderField("Location") else null
+        } finally {
+            c.disconnect()
+        }
+    }.getOrNull()
+
     private sealed interface Http {
         data class Ok(val body: String) : Http
         data object NotFound : Http
+        data object RateLimited : Http
         data class Error(val reason: String) : Http
     }
 
@@ -46,13 +93,13 @@ object AppUpdate {
             when (val code = c.responseCode) {
                 200 -> Http.Ok(c.inputStream.bufferedReader().use { it.readText() })
                 404 -> Http.NotFound
-                403, 429 -> Http.Error("GitHub 暂时限制了访问，请稍后再试")
+                403, 429 -> Http.RateLimited
                 else -> Http.Error("GitHub 返回 $code")
             }
         } finally {
             c.disconnect()
         }
-    }.getOrElse { Http.Error("无法连接 GitHub，请检查网络") }
+    }.getOrElse<Http, Http> { Http.Error("无法连接 GitHub，请检查网络") }
 
     private fun parse(json: String, current: String): Result {
         val o = JSONObject(json)
