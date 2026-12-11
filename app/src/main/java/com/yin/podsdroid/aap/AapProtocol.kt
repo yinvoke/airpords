@@ -51,7 +51,8 @@ object Aap {
 
     /**
      * 自定义均衡器（opcode 0x63）：`63 00 [长度 LE 2B] [h0] [h1] [低] [中] [高]`，三个频段 0..100，50 为不调整。
-     * 前两个字节含义还不确定，发送时原样带回耳机上报的值。
+     * 第二个字节是开关：1 = 推荐（数值不起作用），2 = 自定义。对照 Mac 写入后耳机上报的 `01 02 00 32 32` 得出。
+     * 第一个字节含义还不确定（一直是 1），发送时原样带回。
      */
     fun eq(e: AapMessage.Eq): ByteArray =
         bytes(0x04, 0x00, 0x04, 0x00, Opcode.EQ, 0x00, 0x05, 0x00, e.h0, e.h1, e.low, e.mid, e.high)
@@ -218,6 +219,17 @@ sealed interface AapMessage {
     /** 均衡器：低 / 中 / 高频 0..100，50 为不调整 */
     data class Eq(val h0: Int, val h1: Int, val low: Int, val mid: Int, val high: Int) : AapMessage {
         val flat get() = low == 50 && mid == 50 && high == 50
+
+        /** 换一组数值，同时把开关拨到对应的一边：不这样做耳机只会存下数值，声音不变 */
+        fun with(low: Int, mid: Int, high: Int): Eq {
+            val next = copy(low = low.coerceIn(0, 100), mid = mid.coerceIn(0, 100), high = high.coerceIn(0, 100))
+            return next.copy(h1 = if (next.flat) MODE_RECOMMENDED else MODE_CUSTOM)
+        }
+
+        companion object {
+            const val MODE_RECOMMENDED = 1
+            const val MODE_CUSTOM = 2
+        }
     }
     data class Other(val opcode: Int) : AapMessage
 }

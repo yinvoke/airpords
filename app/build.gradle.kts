@@ -15,8 +15,8 @@ android {
         applicationId = "com.yin.podsdroid"
         minSdk = 31
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.5.1"
+        versionCode = 7
+        versionName = "0.5.2"
     }
 
     signingConfigs {
@@ -32,6 +32,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 调试包和正式包的签名不同，装不到正式版上面；换个包名就能和正式版并存，用来在发版前真机试一遍
+            applicationIdSuffix = ".alpha"
+            versionNameSuffix = "-alpha"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

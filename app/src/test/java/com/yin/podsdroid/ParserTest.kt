@@ -111,6 +111,9 @@ class ParserTest {
         val eq = Aap.parse(p) as AapMessage.Eq
         assertEquals(listOf(50, 40, 70), listOf(eq.low, eq.mid, eq.high))
         assertArrayEquals(p, Aap.eq(eq))
+        // 改成自定义数值时要把开关拨到 2，还原时拨回 1
+        assertArrayEquals(byteArrayOf(4, 0, 4, 0, 0x63, 0, 5, 0, 1, 2, 0, 0x32, 0x32), Aap.eq(eq.with(0, 50, 50)))
+        assertArrayEquals(byteArrayOf(4, 0, 4, 0, 0x63, 0, 5, 0, 1, 1, 0x32, 0x32, 0x32), Aap.eq(eq.with(0, 50, 50).with(50, 50, 50)))
     }
 
     @Test

@@ -84,6 +84,9 @@ AirPods 和 Apple 设备之间用一套私有协议（AAP）通信，跑在经�
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
+这样打出来的是测试包：名字叫 AirPords Alpha，包名 `com.yin.podsdroid.alpha`，版本号带 `-alpha`。
+它和正式版互不覆盖，可以同时装在一台手机上；两个同时开着会抢耳机的控制通道，测试时先把正式版停掉。
+
 正式发布使用独立的 PKCS#12 密钥库（别名 `airpords`）。在本地安全地设置
 `AIRPORDS_KEYSTORE`（文件绝对路径）和 `AIRPORDS_KEYSTORE_PASSWORD`，再运行
 `./gradlew assembleRelease`。缺少签名配置时发布构建会失败，不会改用调试证书。

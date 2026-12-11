@@ -1,0 +1,4 @@
+<resources>
+    <!-- 测试包和正式版并存，名字要能一眼分开 -->
+    <string name="app_name">AirPords Alpha</string>
+</resources>

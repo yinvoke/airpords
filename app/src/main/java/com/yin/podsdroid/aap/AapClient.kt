@@ -231,7 +231,7 @@ class AapClient(
     fun setEq(low: Int, mid: Int, high: Int) {
         scope.launch(Dispatchers.IO) {
             val cur = _state.value.eq ?: return@launch
-            val next = cur.copy(low = low.coerceIn(0, 100), mid = mid.coerceIn(0, 100), high = high.coerceIn(0, 100))
+            val next = cur.with(low, mid, high)
             _state.update { it.copy(eq = next) }
             send(Aap.eq(next))
         }
