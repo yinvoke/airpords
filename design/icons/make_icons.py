@@ -297,11 +297,27 @@ def export_android(res_dir):
     # 通知栏小图标：白色
     open(os.path.join(d, 'ic_stat_pods.xml'), 'w').write(vector_xml('pods_pair', '#FFFFFFFF'))
     open(os.path.join(d, 'ic_stat_pods_pro.xml'), 'w').write(vector_xml('pods_pro_pair', '#FFFFFFFF'))
-    # 桌面图标前景：108dp 画布，内容放在中间约 40dp
-    s = 40 / 24
+    # 桌面图标前景：108dp 画布，系统只显示中间 72dp，圆形遮罩下安全区是直径 66dp 的圆。
+    # 耳机图形本身在 24 的格子里只占 14.86 × 12，按图形的实际宽度来定大小，否则四周全是空白。
+    s = LAUNCHER_GLYPH_DP / PAIR_WIDTH
     open(os.path.join(d, 'ic_launcher_symbol.xml'), 'w').write(
-        vector_xml('pods_pair', '#FF1D1D1F', size_dp=108, viewport=108, scale=round(s, 4), offset=(108 - 40) / 2))
+        vector_xml('pods_pair', '#FF1D1D1F', size_dp=108, viewport=108, scale=round(s, 4), offset=round(54 - 12 * s, 3)))
+    # README 用的 logo：和桌面图标同一个画面（中间 72dp），带圆角底色
+    docs = os.path.join(HERE, '..', '..', 'docs')
+    open(os.path.join(docs, 'logo.svg'), 'w').write(logo_svg(s))
 
+
+# 桌面图标里耳机图形的宽度（dp）。44 时图形的外接圆半径约 28，在 33 的安全区内
+LAUNCHER_GLYPH_DP = 44
+# pods_pair 图形在 24 格子里的实际宽度，中心在 (12, 12)
+PAIR_WIDTH = 14.86
+
+
+def logo_svg(s):
+    t = 36 - 12 * s
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" width="144" height="144">'
+            '<rect width="72" height="72" rx="16.5" fill="#F2F2F7"/>'
+            f'<g transform="translate({t:.3f} {t:.3f}) scale({s:.4f})">{icon_svg("pods_pair", "#1d1d1f")}</g></svg>\n')
 
 if __name__ == '__main__' and len(os.sys.argv) > 1 and os.sys.argv[1] == 'android':
     export_android(os.path.join(HERE, '..', '..', 'app', 'src', 'main', 'res'))

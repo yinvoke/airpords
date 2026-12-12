@@ -1,21 +1,30 @@
-# AirPords
+<p align="right">简体中文 · <a href="README.en.md">English</a></p>
 
-在安卓手机上像 iPhone 一样管理 AirPods：看电量、切换噪声控制模式、调均衡器、改手势设置。
+<img src="docs/logo.svg" alt="AirPords 图标" width="150" align="left" hspace="20">
 
-免费、开源、没有广告，不需要 root。
+<img src="docs/title.svg" alt="AirPords" height="56"><br>
+**在安卓手机上像 iPhone 一样管理 AirPods：看电量、切换噪声控制、调均衡器、改手势**<br>
+免费、开源、没有广告，不需要 root<br>
+[![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/yinvoke/airpords/total?label=downloads&color=brightgreen)](https://github.com/yinvoke/airpords/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+[![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#已测试的设备)
 
-**[⬇️ 下载最新版 APK](https://github.com/yinvoke/airpords/releases/latest)**
+<br clear="left">
+
+| 下载 | 地址 | 说明 |
+|---|---|---|
+| GitHub | **[⬇️ 下载最新版 APK](https://github.com/yinvoke/airpords/releases/latest)** | 在页面下方的 Assets 里 |
+| 蓝奏云 | [国内下载](https://wwbou.lanzouq.com/b00oeeydyf) | 密码 `4z4x`，GitHub 打不开时用 |
 
 > **需要 Android 17 或更高版本。** 更早的系统不允许普通 App 连接 AirPods 的控制通道，App 能打开，但会一直连不上。
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/main.jpg" alt="主页" width="300"><br>主页：电量、噪声控制</td>
-    <td align="center"><img src="docs/screenshots/audio.jpg" alt="音频与路径" width="300"><br>音频与路径</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/gestures.jpg" alt="控制与手势" width="300"><br>控制与手势</td>
-    <td align="center"><img src="docs/screenshots/popup.jpg" alt="连接弹窗" width="300"><br>连接弹窗，以及「弹窗与通知」设置</td>
+    <td align="center" width="25%"><img src="docs/screenshots/main.jpg" alt="主页"><br>主页</td>
+    <td align="center" width="25%"><img src="docs/screenshots/audio.jpg" alt="音频与路径"><br>音频与路径</td>
+    <td align="center" width="25%"><img src="docs/screenshots/gestures.jpg" alt="控制与手势"><br>控制与手势</td>
+    <td align="center" width="25%"><img src="docs/screenshots/popup.jpg" alt="连接弹窗"><br>连接弹窗</td>
   </tr>
 </table>
 
@@ -40,6 +49,8 @@
 1. 用手机浏览器打开 [最新版本页面](https://github.com/yinvoke/airpords/releases/latest)
 2. 在页面下方的 **Assets** 里点 `AirPords-x.x.x.apk` 下载
 3. 下载完点开安装包；如果系统提示「禁止安装未知来源应用」，按提示允许浏览器安装即可
+
+GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com/b00oeeydyf)（密码 `4z4x`）：打开后选版本号最大的那个 `AirPords-x.x.x.apk`。两边是同一个安装包。
 
 以后有新版本，App 里「其他 → 检查更新」会提示。
 
@@ -87,13 +98,30 @@ AirPods 和 Apple 设备之间用一套私有协议（AAP）通信，跑在经�
 这样打出来的是测试包：名字叫 AirPords Alpha，包名 `com.yin.podsdroid.alpha`，版本号带 `-alpha`。
 它和正式版互不覆盖，可以同时装在一台手机上；两个同时开着会抢耳机的控制通道，测试时先把正式版停掉。
 
-正式发布使用独立的 PKCS#12 密钥库（别名 `airpords`）。在本地安全地设置
-`AIRPORDS_KEYSTORE`（文件绝对路径）和 `AIRPORDS_KEYSTORE_PASSWORD`，再运行
-`./gradlew assembleRelease`。缺少签名配置时发布构建会失败，不会改用调试证书。
-不要把密钥库或密码提交到 Git。维护者发布前请用 `apksigner verify --print-certs`
-核对 APK 签名，并确认后续版本使用同一证书。
+### 发布正式版
 
-产物在 `app/build/outputs/apk/release/app-release.apk`。
+正式版用独立的 PKCS#12 密钥库签名（别名 `airpords`），每个版本都必须是同一张证书，否则用户没法覆盖安装。
+密钥库和密码只放在维护者本机，不要提交到 Git。
+
+发版步骤：
+
+1. 改 `app/build.gradle.kts` 里的 `versionCode` 和 `versionName`，提交并推送到 `main`
+2. 把更新说明写到 `dist/release-notes-<版本>.md`
+3. 运行 `scripts/release.sh`
+
+脚本会依次：跑单元测试并打正式包、核对签名证书和版本号、打标签并发 GitHub Release、把安装包传到蓝奏云。
+证书不对、版本号对不上、工作区有没提交的改动时会直接停下，不会发出去。
+`scripts/release.sh --dry-run` 只打包和核对，不对外发布。
+
+本机需要准备：
+
+- 密钥库：默认在 `~/.config/airpords/airpords-release.p12`，也可以用 `AIRPORDS_KEYSTORE` 指到别处
+- 密钥库密码：macOS 钥匙串条目「AirPords Release Signing」，或环境变量 `AIRPORDS_KEYSTORE_PASSWORD`
+- 登录好的 `gh`
+- 蓝奏云（可选）：登录信息和文件夹的配置方法写在 `scripts/lanzou-upload.py` 开头；没配时只发 GitHub
+
+只想手动打包的话，设好上面两个环境变量后运行 `./gradlew assembleRelease`，
+产物在 `app/build/outputs/apk/release/app-release.apk`。缺少签名配置时构建会失败，不会改用调试证书。
 
 从 v0.5.0 或更早的调试签名版换到正式签名版，需要先卸载旧版再安装。卸载会清除应用的本地设置。
 
@@ -110,6 +138,10 @@ AirPods 和 Apple 设备之间用一套私有协议（AAP）通信，跑在经�
 觉得好用的话，欢迎点个 Star ⭐，或者用微信扫下面的赞赏码请作者喝杯咖啡。
 
 <img src="docs/reward.jpg" alt="微信赞赏码" width="320">
+
+### Star 历史
+
+[![Star History Chart](https://api.star-history.com/svg?repos=yinvoke/airpords&type=Date)](https://www.star-history.com/#yinvoke/airpords&Date)
 
 ## 开源协议
 
