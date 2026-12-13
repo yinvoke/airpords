@@ -1,3 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AirPords</string>
+    <string name="app_name" translatable="false">AirPords</string>
+
+    <!-- Pages -->
+    <string name="page_gestures">Controls &amp; Gestures</string>
+    <string name="page_audio">Audio</string>
+    <string name="equalizer">Equalizer</string>
+    <string name="page_background">Popup &amp; Notifications</string>
+    <string name="page_about">About</string>
+    <string name="page_faq">FAQ</string>
+    <string name="page_support">Support the Developer</string>
+    <string name="page_other">More</string>
+    <string name="page_logs">Debug Log</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="unknown">Unknown</string>
+    <string name="selected">Selected</string>
+
+    <!-- Main page -->
+    <string name="overlay_off">Overlay off</string>
+    <string name="tap_to_update">Update available</string>
+    <string name="bt_off">Bluetooth is off</string>
+    <string name="connected">Connected</string>
+    <string name="connecting_short">Connecting</string>
+    <string name="connect_failed">Connection failed</string>
+    <string name="not_paired">Not paired</string>
+    <string name="not_connected">Not connected</string>
+    <string name="charging">Charging</string>
+    <string name="lid_open">Lid open</string>
+    <string name="pods">AirPods</string>
+    <string name="system_record">From system</string>
+    <string name="left">Left</string>
+    <string name="right">Right</string>
+    <string name="case_label">Case</string>
+
+    <!-- Status panel -->
+    <string name="bt_off_body">Your AirPods will connect automatically once Bluetooth is on.</string>
+    <string name="cant_connect_title">Can\'t connect to AirPods</string>
+    <string name="cant_connect_body">Make sure your AirPods are connected to this phone and can play audio, then try again. If they\'re connected to another device, switch them back in Bluetooth settings.</string>
+    <string name="connecting">Connecting…</string>
+    <string name="please_wait">Please wait.</string>
+    <string name="no_paired_title">No AirPods paired</string>
+    <string name="no_paired_body">Pair your AirPods in Settings &gt; Bluetooth first.</string>
+    <string name="disconnected_title">AirPods not connected</string>
+    <string name="disconnected_body">Open the case lid or put your AirPods in. They\'ll show up here once connected.</string>
+    <string name="retry">Retry</string>
+    <string name="connect_now">Connect</string>
+    <string name="hide_details">Hide details</string>
+    <string name="show_details">Show details</string>
+    <string name="fail_no_socket">Couldn\'t create the L2CAP socket: %1$s</string>
+    <string name="fail_refused">Connection refused: %1$s</string>
+    <string name="fail_hidden_api">hidden APIs aren\'t supported on this system</string>
+    <string name="unknown_error">unknown error</string>
+
+    <!-- Listening modes -->
+    <string name="mode_off">Off</string>
+    <string name="mode_anc">ANC</string>
+    <string name="mode_transparency">Transparency</string>
+    <string name="mode_adaptive">Adaptive</string>
+    <string name="mode_off_desc">Noise cancellation and transparency are off</string>
+    <string name="mode_transparency_desc">Lets outside sound in so you can hear what\'s around you</string>
+    <string name="mode_adaptive_desc">Adjusts noise control automatically based on your surroundings</string>
+    <string name="mode_anc_desc">Blocks out outside noise</string>
+    <string name="more_ambient">More ambient sound</string>
+    <string name="less_ambient">Less ambient sound</string>
+    <string name="reading_mode">Reading current mode…</string>
+
+    <!-- Audio -->
+    <string name="adaptive_volume">Personalized Volume</string>
+    <string name="adaptive_volume_note">Adjusts media volume based on your environment</string>
+    <string name="conversation_awareness">Conversation Awareness</string>
+    <string name="conversation_awareness_note">Lowers media volume and reduces background noise when you start speaking to other people.</string>
+    <string name="ear_detection">Automatic Ear Detection</string>
+    <string name="sleep_pause">Pause Media When Falling Asleep</string>
+    <string name="case_sounds">Enable Charging Case Sounds</string>
+    <string name="eq_recommended">Recommended</string>
+    <string name="eq_custom">Custom</string>
+    <string name="microphone">Microphone</string>
+    <string name="mic_auto">Automatically Switch</string>
+    <string name="mic_left">Always Left</string>
+    <string name="mic_right">Always Right</string>
+    <string name="caption_audio">Audio</string>
+    <string name="band_low">Low</string>
+    <string name="band_mid">Mid</string>
+    <string name="band_high">High</string>
+    <string name="eq_note">AirPods are designed and engineered by Apple to faithfully reproduce music, TV shows, movies and calls. If you prefer a different sound profile, you can customize how audio plays on your AirPods.</string>
+    <string name="eq_restore">Reset</string>
+
+    <!-- Find -->
+    <string name="find_title">Find AirPods</string>
+    <string name="stop">Stop</string>
+    <string name="play_sound">Play Sound</string>
+    <string name="find_note">Android can\'t use Apple\'s Find My network, so there\'s no location on a map. Your AirPods can only play a sound while they\'re connected to this phone.</string>
+    <string name="play_sound_q">Play sound?</string>
+    <string name="play">Play</string>
+    <string name="find_no_audio">AirPods audio isn\'t connected, can\'t play</string>
+    <string name="find_warning">The sound gets louder gradually. If you\'re wearing your AirPods, take them out first.</string>
+    <string name="update_badge">Update available</string>
+
+    <!-- Controls & gestures -->
+    <string name="caption_hold">Press and Hold Cycles Between</string>
+    <string name="min_two_modes">Keep at least two modes</string>
+    <string name="hold_hint">Press and hold the stem to cycle between the selected modes. Choose at least two.</string>
+    <string name="caption_call">Call Controls</string>
+    <string name="answer_call">Answer Call</string>
+    <string name="press_once">Press Once</string>
+    <string name="press_twice">Press Twice</string>
+    <string name="mute_unmute">Mute &amp; Unmute</string>
+    <string name="end_call">End Call</string>
+
+    <!-- About device -->
+    <string name="fw_available">Update available: %1$s</string>
+    <string name="fw_note">Android phones can\'t update AirPods firmware. Put your AirPods in the case, connect it to power, and keep it near an iPhone, iPad or Mac that\'s online. They\'ll update automatically after a while.</string>
+    <string name="reading_info">Reading device info…</string>
+    <string name="info_placeholder">Model, firmware version and serial numbers appear here once your AirPods are connected.</string>
+    <string name="info_name">Name</string>
+    <string name="info_model_name">Model Name</string>
+    <string name="info_model_number">Model Number</string>
+    <string name="info_serial">Serial Number</string>
+    <string name="info_serial_left">Left Serial Number</string>
+    <string name="info_serial_right">Right Serial Number</string>
+    <string name="info_firmware">Firmware Version</string>
+    <string name="info_case_firmware">Case Firmware Version</string>
+    <string name="info_bt_address">Bluetooth Address</string>
+    <string name="tap_to_copy">Tap a row to copy</string>
+    <string name="copied_fmt">%1$s copied</string>
+    <string name="forget_q">Forget this device?</string>
+    <string name="forget">Forget</string>
+    <string name="forget_done">AirPods forgotten</string>
+    <string name="forget_manual">Remove these AirPods in Bluetooth settings</string>
+    <string name="forget_body">These AirPods will be removed from this phone\'s Bluetooth and won\'t connect automatically anymore. To use them again, put them in pairing mode and pair again.</string>
+    <string name="forget_device">Forget This Device</string>
+    <string name="rename_title">Rename AirPods</string>
+    <string name="save">Save</string>
+    <string name="rename_note">The new name is stored on your AirPods and shows up on your other devices too.</string>
+
+    <!-- Debug log -->
+    <string name="logs_empty">(empty)</string>
+    <string name="copy_all">Copy All</string>
+    <string name="logs_copied">Log copied</string>
+    <string name="clear">Clear</string>
+    <string name="logs_hint">Packets exchanged with your AirPods. Only the latest 150 entries are shown. To turn off debug mode, tap Current Version in More five times.</string>
+
+    <!-- More -->
+    <string name="no_browser">No browser found to open the link</string>
+    <string name="current_version">Current Version</string>
+    <string name="debug_off">Debug mode off</string>
+    <string name="debug_on">Debug mode on</string>
+    <string name="check_update">Check for Updates</string>
+    <string name="checking">Checking…</string>
+    <string name="up_to_date">Up to date</string>
+    <string name="found_version">New version %1$s</string>
+    <string name="no_release">No releases yet</string>
+    <string name="check_failed">Check failed</string>
+    <string name="changelog">Release Notes</string>
+    <string name="homepage">Project Page</string>
+    <string name="new_version">New version %1$s</string>
+    <string name="download_apk">Download APK</string>
+    <string name="download_hint">It downloads in your browser. Open the APK when it finishes to install over the current version. Your settings are kept.</string>
+    <string name="update_rate_limited">GitHub is limiting requests right now. Try again later.</string>
+    <string name="update_http">GitHub returned %1$d</string>
+    <string name="update_network">Couldn\'t reach GitHub. Check your network.</string>
+    <string name="reset_q">Reset AirPords?</string>
+    <string name="reset">Reset</string>
+    <string name="reset_body">All AirPords settings and the permissions you granted will be cleared, then the app will close. When you open it again it will be like a fresh install. Settings on your AirPods and the Bluetooth pairing on your phone aren\'t affected.</string>
+    <string name="reset_row">Reset AirPords</string>
+
+    <!-- FAQ -->
+    <string name="faq_q1">Which phones are supported?</string>
+    <string name="faq_a1">Android 17 or later is required. Earlier versions don\'t let regular apps connect to the AirPods control channel. The app will open, but it will never connect.</string>
+    <string name="faq_q2">Why does it keep saying “Not connected”?</string>
+    <string name="faq_a2">First pair and connect your AirPods in the system Bluetooth settings. Then open the case lid or put them in, go back to the main page and pull down to refresh.\nIf the AirPods are in use with an iPhone, iPad or Mac, they may be connected there. Tap them in your phone\'s Bluetooth list to switch them back.</string>
+    <string name="faq_q3">Why don\'t my AirPods connect to the phone automatically when I put them in?</string>
+    <string name="faq_a3">If the AirPods have also been used with a Mac, iPhone or iPad, a nearby Apple device most likely grabs them first, so the phone can\'t connect.\nTap Connect on the main page, or tap the AirPods in your phone\'s Bluetooth list, to pull them back to the phone.\nTo make them always come back to the phone, forget the AirPods in that Apple device\'s Bluetooth settings, or turn off its Bluetooth while you use the phone.</string>
+    <string name="faq_q4">Why does the case battery show “—”?</string>
+    <string name="faq_a4">The case doesn\'t connect to the phone itself. The AirPods report its battery, and only while the lid is open with at least one AirPod inside. Seeing “—” while you\'re wearing both is normal.</string>
+    <string name="faq_q5">Why is there no popup when I put my AirPods in?</string>
+    <string name="faq_a5">The popup appears on top of other apps, so you need to allow Display Over Other Apps and Autostart in Popup &amp; Notifications.\nIt doesn\'t appear while AirPords is open. When the phone is locked or the screen is off, a notification is used instead.</string>
+    <string name="faq_q6">Why did the battery notification disappear?</string>
+    <string name="faq_a6">Most likely the system killed AirPords. In Popup &amp; Notifications, allow Autostart, remove battery restrictions (called Battery Saver on Xiaomi), and lock AirPords in Recents.</string>
+    <string name="faq_q7">My phone says unknown AirPods are traveling with me. What should I do?</string>
+    <string name="faq_a7">Once AirPods are linked to an Apple Account they join the Find My network and send out signals regularly when away from your Apple devices. Android treats that as an unknown tracker.\nThey\'re your own AirPods, so just choose to ignore them in that alert. The “- Find My” after the name in the Bluetooth list has the same cause.</string>
+    <string name="faq_q8">Why is there no Spatial Audio?</string>
+    <string name="faq_a8">Spatial Audio and head tracking are computed by the playback device. The AirPods have no switch for them, so they aren\'t available on Android.</string>
+    <string name="faq_q9">Can I update the AirPods firmware?</string>
+    <string name="faq_a9">No. Only Apple devices can update the firmware. Put the AirPods in the case, connect it to power, and leave it next to an iPhone, iPad or Mac that\'s online. They\'ll update automatically after a while.</string>
+    <string name="faq_q10">Why are some switches missing for me?</string>
+    <string name="faq_a10">Only settings your AirPods support are shown. Available options depend on the model and firmware version.</string>
+
+    <!-- Support -->
+    <string name="support_intro">AirPords is free, open source and ad-free.\nIf you like it, give it a star on GitHub or buy the developer a coffee.</string>
+    <string name="star_on_github">Star on GitHub</string>
+    <string name="caption_wechat">WeChat Tip</string>
+    <string name="wechat_code">WeChat tip code</string>
+    <string name="wechat_hint">Take a screenshot, then use Scan in WeChat and pick this image from your album.</string>
+
+    <!-- Permission screen -->
+    <string name="perm_title">Connect Your AirPods</string>
+    <string name="perm_body">The Nearby devices permission is needed to connect to your AirPods. Location is only used to receive battery broadcasts from the charging case. The app never reads or uploads your location.</string>
+    <string name="perm_continue">Continue</string>
+
+    <!-- Popup & notifications -->
+    <string name="notif_permission">Notification Permission</string>
+    <string name="turn_on">Turn On</string>
+    <string name="battery_in_notif">Show Battery in Notifications</string>
+    <string name="low_battery_alerts">Low Battery Alerts</string>
+    <string name="low_battery_note" formatted="false">Reminds you to charge when your AirPods or case drop to 10% and 5%</string>
+    <string name="popup_on_connect">Popup on Connect</string>
+    <string name="overlay_permission">Display Over Other Apps</string>
+    <string name="allowed">Allowed</string>
+    <string name="preview_popup">Preview Popup</string>
+    <string name="caption_keep_alive">Keep Running in Background</string>
+    <string name="auto_start">Autostart</string>
+    <string name="go_settings">Set Up</string>
+    <string name="battery_saver">Battery Saver</string>
+    <string name="battery_optimization">Battery Optimization</string>
+    <string name="unrestricted">Unrestricted</string>
+    <string name="app_lock">Lock in Recents</string>
+    <string name="how_to">How To</string>
+    <string name="hide_recents">Hide from Recents</string>
+    <string name="lock_title">Lock in Recents</string>
+    <string name="got_it">Got It</string>
+    <string name="lock_steps_xiaomi">1. Swipe up from the bottom of the screen and hold to open Recents\n2. Press and hold the AirPords card\n3. Tap the lock icon. A small lock on the card means it worked</string>
+    <string name="lock_steps">1. Open Recents\n2. Press and hold the AirPords card, or tap the icon above it\n3. Choose Lock</string>
+
+    <!-- Battery text & notifications -->
+    <string name="bat_left">L %1$d%%</string>
+    <string name="bat_right">R %1$d%%</string>
+    <string name="bat_case">Case %1$d%%</string>
+    <string name="bat_system">AirPods %1$d%%</string>
+    <string name="reading_battery">Reading battery…</string>
+    <string name="ch_status">AirPods Battery</string>
+    <string name="ch_status_desc">Shows the battery level while your AirPods are connected</string>
+    <string name="ch_connected">Connection Alerts</string>
+    <string name="ch_connected_desc">Pops up when your AirPods connect</string>
+    <string name="ch_low_desc">Reminds you to charge when your AirPods or case are low</string>
+    <string name="notif_connected">%1$s connected</string>
+    <string name="notif_low_title">%1$s battery low</string>
+    <string name="notif_low_text">%1$s. Charge soon.</string>
+
+    <!-- Model names (the English text is what the code stores) -->
+    <string name="model_gen_1">1st generation</string>
+    <string name="model_gen_2">2nd generation</string>
+    <string name="model_gen_3">3rd generation</string>
+    <string name="model_anc">Active Noise Cancellation</string>
+    <string name="model_wireless_case">Wireless Charging Case</string>
+    <string name="model_apple_headphones">Apple headphones</string>
 </resources>

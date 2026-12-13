@@ -1,5 +1,7 @@
 package com.yin.podsdroid.ui
 
+import com.yin.podsdroid.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
@@ -166,7 +168,7 @@ fun ChoiceRow(title: String, options: List<Pair<Int, String>>, selected: Int, on
     BaseRow(title, onClick = { open = true }) {
         Box {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(options.firstOrNull { it.first == selected }?.second ?: "未知", style = Ds.Body, color = p.ink2, maxLines = 1)
+                Text(options.firstOrNull { it.first == selected }?.second ?: stringResource(R.string.unknown), style = Ds.Body, color = p.ink2, maxLines = 1)
                 Spacer(Modifier.width(Ds.s1))
                 Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = p.ink3)
             }
@@ -175,7 +177,7 @@ fun ChoiceRow(title: String, options: List<Pair<Int, String>>, selected: Int, on
                     DropdownMenuItem(
                         text = { Text(label, style = Ds.Body) },
                         trailingIcon = {
-                            if (value == selected) Icon(Icons.Rounded.Check, "已选", Modifier.size(20.dp), tint = p.ink)
+                            if (value == selected) Icon(Icons.Rounded.Check, stringResource(R.string.selected), Modifier.size(20.dp), tint = p.ink)
                             else Spacer(Modifier.size(20.dp))
                         },
                         onClick = { open = false; if (value != selected) onSelect(value) },

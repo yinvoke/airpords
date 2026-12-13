@@ -359,7 +359,7 @@ class PodsRepository(private val app: Application) {
      * 只看控制通道报的电量（精确到 1%，也知道是不是在充电）。
      */
     private suspend fun watchLowBattery() {
-        val labels = listOf("左耳", "右耳", "充电盒")
+        val labels = listOf(R.string.left, R.string.right, R.string.case_label)
         // 每一项已经提醒到哪一档：0 没提醒过，1 提醒过 10%，2 提醒过 5%。
         // 断开重连不清零，否则控制通道闪断一下就会重复提醒；充上电或电量回到 15% 以上才清
         val stages = IntArray(3)
@@ -390,7 +390,7 @@ class PodsRepository(private val app: Application) {
                 dropped && !uiVisible -> {
                     val text = parts.withIndex()
                         .filter { (i, b) -> b != null && stages[i] > 0 }
-                        .joinToString(" · ") { (i, b) -> "${labels[i]} ${b!!.level}%" }
+                        .joinToString(" · ") { (i, b) -> "${app.getString(labels[i])} ${b!!.level}%" }
                     log("低电量提醒：$text")
                     Notifications.showLowBattery(app, s, text, ::log)
                 }

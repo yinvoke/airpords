@@ -1,5 +1,7 @@
 package com.yin.podsdroid.ui
 
+import com.yin.podsdroid.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -176,15 +178,15 @@ fun PermissionScreen(onRequest: () -> Unit) {
     ) {
         PairIcon(pro = false, color = p.ink, modifier = Modifier.size(120.dp))
         Spacer(Modifier.height(Ds.s8))
-        Text("连接你的 AirPods", style = Ds.Num, color = p.ink)
+        Text(stringResource(R.string.perm_title), style = Ds.Num, color = p.ink)
         Spacer(Modifier.height(Ds.s3))
         Text(
-            "需要「附近的设备」权限来连接耳机。「位置」权限只用于接收充电盒的电量广播，App 不会读取或上传你的位置。",
+            stringResource(R.string.perm_body),
             textAlign = TextAlign.Center,
             style = Ds.Body,
             color = p.ink2,
         )
         Spacer(Modifier.height(Ds.s8))
-        PrimaryButton("继续", onClick = onRequest)
+        PrimaryButton(stringResource(R.string.perm_continue), onClick = onRequest)
     }
 }

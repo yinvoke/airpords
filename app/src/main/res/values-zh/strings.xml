@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">AirPords</string>
+
+    <!-- Pages -->
+    <string name="page_gestures">控制与手势</string>
+    <string name="page_audio">音频与路径</string>
+    <string name="equalizer">均衡器</string>
+    <string name="page_background">弹窗与通知</string>
+    <string name="page_about">关于设备</string>
+    <string name="page_faq">常见问题</string>
+    <string name="page_support">支持作者</string>
+    <string name="page_other">其他</string>
+    <string name="page_logs">调试日志</string>
+    <string name="back">返回</string>
+    <string name="cancel">取消</string>
+    <string name="unknown">未知</string>
+    <string name="selected">已选</string>
+
+    <!-- Main page -->
+    <string name="overlay_off">悬浮窗未开启</string>
+    <string name="tap_to_update">点击更新</string>
+    <string name="bt_off">蓝牙已关闭</string>
+    <string name="connected">已连接</string>
+    <string name="connecting_short">连接中</string>
+    <string name="connect_failed">连接失败</string>
+    <string name="not_paired">未配对</string>
+    <string name="not_connected">未连接</string>
+    <string name="charging">充电中</string>
+    <string name="lid_open">已开盖</string>
+    <string name="pods">耳机</string>
+    <string name="system_record">系统记录</string>
+    <string name="left">左耳</string>
+    <string name="right">右耳</string>
+    <string name="case_label">充电盒</string>
+
+    <!-- Status panel -->
+    <string name="bt_off_body">打开蓝牙后会自动连接耳机。</string>
+    <string name="cant_connect_title">无法连接耳机</string>
+    <string name="cant_connect_body">请确认耳机已连接这台手机并能播放声音，然后再试一次。如果耳机正连着其他设备，先在蓝牙设置里切换回来。</string>
+    <string name="connecting">正在连接…</string>
+    <string name="please_wait">请稍候。</string>
+    <string name="no_paired_title">尚未配对 AirPods</string>
+    <string name="no_paired_body">请先在「设置」&gt;「蓝牙」中配对耳机。</string>
+    <string name="disconnected_title">耳机未连接</string>
+    <string name="disconnected_body">打开充电盒盖或戴上耳机，连接后会自动显示。</string>
+    <string name="retry">重试</string>
+    <string name="connect_now">立即连接</string>
+    <string name="hide_details">收起详情</string>
+    <string name="show_details">查看详情</string>
+    <string name="fail_no_socket">无法创建 L2CAP socket：%1$s</string>
+    <string name="fail_refused">连接被拒绝：%1$s</string>
+    <string name="fail_hidden_api">系统不支持隐藏 API</string>
+    <string name="unknown_error">未知错误</string>
+
+    <!-- Listening modes -->
+    <string name="mode_off">关闭</string>
+    <string name="mode_anc">降噪</string>
+    <string name="mode_transparency">通透</string>
+    <string name="mode_adaptive">自适应</string>
+    <string name="mode_off_desc">关闭降噪和通透</string>
+    <string name="mode_transparency_desc">让外界声音进来，方便留意周围环境</string>
+    <string name="mode_adaptive_desc">根据环境自动调节降噪强度</string>
+    <string name="mode_anc_desc">隔绝外界噪声</string>
+    <string name="more_ambient">更多环境声</string>
+    <string name="less_ambient">更少环境声</string>
+    <string name="reading_mode">正在读取当前模式…</string>
+
+    <!-- Audio -->
+    <string name="adaptive_volume">个性化音量</string>
+    <string name="adaptive_volume_note">根据所处环境调整媒体音量</string>
+    <string name="conversation_awareness">对话感知</string>
+    <string name="conversation_awareness_note">开始与他人讲话时降低媒体音量并减少背景噪声。</string>
+    <string name="ear_detection">自动人耳检测</string>
+    <string name="sleep_pause">入睡时暂停媒体</string>
+    <string name="case_sounds">启用充电盒声音</string>
+    <string name="eq_recommended">推荐</string>
+    <string name="eq_custom">自定义</string>
+    <string name="microphone">麦克风</string>
+    <string name="mic_auto">自动切换</string>
+    <string name="mic_left">始终用左耳</string>
+    <string name="mic_right">始终用右耳</string>
+    <string name="caption_audio">音频</string>
+    <string name="band_low">低</string>
+    <string name="band_mid">中</string>
+    <string name="band_high">高</string>
+    <string name="eq_note">AirPods 由 Apple 设计并研发，旨在忠实呈现音乐、电视节目、电影和通话。若偏好其他的声音档案，你也可以自定义 AirPods 的音频播放效果。</string>
+    <string name="eq_restore">还原</string>
+
+    <!-- Find -->
+    <string name="find_title">查找耳机</string>
+    <string name="stop">停止</string>
+    <string name="play_sound">播放声音</string>
+    <string name="find_note">安卓不支持 Apple 的「查找」网络，无法在地图上定位，只能在耳机连着手机时让耳机响铃。</string>
+    <string name="play_sound_q">播放声音？</string>
+    <string name="play">播放</string>
+    <string name="find_no_audio">耳机未连接音频，无法播放</string>
+    <string name="find_warning">声音会逐渐变大。如果正戴着耳机，请先取下。</string>
+    <string name="update_badge">有新版本</string>
+
+    <!-- Controls & gestures -->
+    <string name="caption_hold">按住来回切换</string>
+    <string name="min_two_modes">至少保留两种模式</string>
+    <string name="hold_hint">按住耳柄，在所选模式间循环切换。至少选择两种。</string>
+    <string name="caption_call">通话控制</string>
+    <string name="answer_call">接听通话</string>
+    <string name="press_once">按一下</string>
+    <string name="press_twice">按两下</string>
+    <string name="mute_unmute">静音与取消静音</string>
+    <string name="end_call">结束通话</string>
+
+    <!-- About device -->
+    <string name="fw_available">可更新至 %1$s</string>
+    <string name="fw_note">安卓手机无法为 AirPods 更新固件。将耳机放入充电盒并接通电源，靠近已联网的 iPhone、iPad 或 Mac，稍后会自动更新。</string>
+    <string name="reading_info">正在读取设备信息…</string>
+    <string name="info_placeholder">连接耳机后显示型号、固件版本和序列号。</string>
+    <string name="info_name">名称</string>
+    <string name="info_model_name">型号名称</string>
+    <string name="info_model_number">型号</string>
+    <string name="info_serial">序列号</string>
+    <string name="info_serial_left">左耳序列号</string>
+    <string name="info_serial_right">右耳序列号</string>
+    <string name="info_firmware">固件版本</string>
+    <string name="info_case_firmware">充电盒固件版本</string>
+    <string name="info_bt_address">蓝牙地址</string>
+    <string name="tap_to_copy">轻点一行即可复制</string>
+    <string name="copied_fmt">已复制%1$s</string>
+    <string name="forget_q">忽略此设备？</string>
+    <string name="forget">忽略</string>
+    <string name="forget_done">已忽略这副耳机</string>
+    <string name="forget_manual">请在蓝牙设置里删除这副耳机</string>
+    <string name="forget_body">这副耳机会从手机的蓝牙里删除，之后不会再自动连接。想再用的话，需要让耳机进入配对状态后重新配对。</string>
+    <string name="forget_device">忽略此设备</string>
+    <string name="rename_title">重命名耳机</string>
+    <string name="save">保存</string>
+    <string name="rename_note">新名称会存入耳机，在其他设备上也会同步显示。</string>
+
+    <!-- Debug log -->
+    <string name="logs_empty">（空）</string>
+    <string name="copy_all">复制全部</string>
+    <string name="logs_copied">已复制日志</string>
+    <string name="clear">清空</string>
+    <string name="logs_hint">和耳机之间收发的数据包，只显示最近 150 条。在「其他」里连点五次「当前版本」可以关闭调试模式。</string>
+
+    <!-- More -->
+    <string name="no_browser">没有找到可以打开链接的浏览器</string>
+    <string name="current_version">当前版本</string>
+    <string name="debug_off">已关闭调试模式</string>
+    <string name="debug_on">已打开调试模式</string>
+    <string name="check_update">检查更新</string>
+    <string name="checking">正在检查…</string>
+    <string name="up_to_date">已是最新版本</string>
+    <string name="found_version">发现新版本 %1$s</string>
+    <string name="no_release">暂无已发布的版本</string>
+    <string name="check_failed">检查失败</string>
+    <string name="changelog">更新日志</string>
+    <string name="homepage">项目主页</string>
+    <string name="new_version">新版本 %1$s</string>
+    <string name="download_apk">下载安装包</string>
+    <string name="download_hint">会用浏览器下载，下载完成后点开安装包即可覆盖安装，设置不会丢。</string>
+    <string name="update_rate_limited">GitHub 暂时限制了访问，请稍后再试</string>
+    <string name="update_http">GitHub 返回 %1$d</string>
+    <string name="update_network">无法连接 GitHub，请检查网络</string>
+    <string name="reset_q">恢复初始状态？</string>
+    <string name="reset">恢复</string>
+    <string name="reset_body">AirPords 的全部设置和已经给的权限都会清空，然后 App 会关闭，再打开时和刚安装时一样。耳机本身的设置、手机里的蓝牙配对不受影响。</string>
+    <string name="reset_row">恢复初始状态</string>
+
+    <!-- FAQ -->
+    <string name="faq_q1">支持哪些手机？</string>
+    <string name="faq_a1">需要 Android 17 或更高版本。更早的系统不允许普通 App 连接 AirPods 的控制通道，App 能打开，但会一直连不上。</string>
+    <string name="faq_q2">为什么一直显示「未连接」？</string>
+    <string name="faq_a2">先在系统的蓝牙设置里配对并连上耳机，然后打开充电盒盖或戴上耳机，回到主页下拉刷新。\n如果耳机正在给 iPhone、iPad 或 Mac 用，它可能连在那边：在手机的蓝牙列表里点一下耳机，把它切回来。</string>
+    <string name="faq_q3">为什么戴上耳机不会自动连手机？</string>
+    <string name="faq_a3">如果耳机也在 Mac、iPhone 或 iPad 上用过，戴上时多半是被附近的 Apple 设备先接走了，手机这边就连不上。\n在主页点「立即连接」，或在手机的蓝牙列表里点一下耳机，可以把它拉回手机。\n想让它每次都回手机，只能在那台 Apple 设备的蓝牙设置里忽略这副耳机，或者用手机时关掉那台设备的蓝牙。</string>
+    <string name="faq_q4">为什么充电盒电量显示「—」？</string>
+    <string name="faq_a4">充电盒自己不连手机，电量是耳机代报的：盒盖打开，并且至少有一只耳机在盒里时才有。两只都戴着时显示「—」是正常的。</string>
+    <string name="faq_q5">为什么戴上耳机没有弹窗？</string>
+    <string name="faq_a5">弹窗要显示在别的 App 上面，需要在「弹窗与通知」里开启悬浮窗权限和自启动。\nAirPords 正开着时不弹；锁屏或息屏时改用通知提示。</string>
+    <string name="faq_q6">为什么通知栏的电量不见了？</string>
+    <string name="faq_a6">多半是系统把 AirPords 清理掉了。在「弹窗与通知」里允许自启动、不限制电池用量（小米上叫省电策略），并在最近任务里锁定 AirPords。</string>
+    <string name="faq_q7">手机提示有未知的 AirPods 跟着我，怎么办？</string>
+    <string name="faq_a7">耳机绑定过 Apple 账户后会加入「查找」网络，离开你的 Apple 设备时会定期发信号，安卓会把它当成陌生追踪器。\n这是你自己的耳机，在那条提醒里选择忽略即可。蓝牙列表里名字后面的「- Find My」也是这个原因。</string>
+    <string name="faq_q8">为什么没有空间音频？</string>
+    <string name="faq_a8">空间音频和头部追踪是由播放设备计算的，耳机里没有对应的开关，安卓上用不了。</string>
+    <string name="faq_q9">能给耳机更新固件吗？</string>
+    <string name="faq_a9">不能，固件只能由 Apple 设备更新。把耳机放进充电盒并接上电源，放在联网的 iPhone、iPad 或 Mac 旁边，过一段时间会自动更新。</string>
+    <string name="faq_q10">为什么有的开关我这里没有？</string>
+    <string name="faq_a10">只显示你这副耳机支持的设置。型号或固件版本不同，能调的项目也不同。</string>
+
+    <!-- Support -->
+    <string name="support_intro">AirPords 免费、开源，没有广告。\n觉得好用的话，去 GitHub 点个 Star，或者请作者喝杯咖啡。</string>
+    <string name="star_on_github">去 GitHub 点个 Star</string>
+    <string name="caption_wechat">微信赞赏</string>
+    <string name="wechat_code">微信赞赏码</string>
+    <string name="wechat_hint">截图后用微信「扫一扫」从相册里选这张图。</string>
+
+    <!-- Permission screen -->
+    <string name="perm_title">连接你的 AirPods</string>
+    <string name="perm_body">需要「附近的设备」权限来连接耳机。「位置」权限只用于接收充电盒的电量广播，App 不会读取或上传你的位置。</string>
+    <string name="perm_continue">继续</string>
+
+    <!-- Popup & notifications -->
+    <string name="notif_permission">通知权限</string>
+    <string name="turn_on">去开启</string>
+    <string name="battery_in_notif">通知栏显示电量</string>
+    <string name="low_battery_alerts">低电量提醒</string>
+    <string name="low_battery_note" formatted="false">耳机或充电盒电量降到 10% 和 5% 时提醒充电</string>
+    <string name="popup_on_connect">连接时弹窗</string>
+    <string name="overlay_permission">悬浮窗权限</string>
+    <string name="allowed">已允许</string>
+    <string name="preview_popup">预览弹窗</string>
+    <string name="caption_keep_alive">保持后台运行</string>
+    <string name="auto_start">自启动</string>
+    <string name="go_settings">去设置</string>
+    <string name="battery_saver">省电策略</string>
+    <string name="battery_optimization">电池优化</string>
+    <string name="unrestricted">无限制</string>
+    <string name="app_lock">应用锁定</string>
+    <string name="how_to">查看方法</string>
+    <string name="hide_recents">在最近任务中隐藏</string>
+    <string name="lock_title">在最近任务里锁定</string>
+    <string name="got_it">知道了</string>
+    <string name="lock_steps_xiaomi">1. 从屏幕底部上滑并停住，打开最近任务\n2. 长按 AirPords 的卡片\n3. 点锁形图标，卡片上出现小锁就好了</string>
+    <string name="lock_steps">1. 打开最近任务\n2. 长按 AirPords 的卡片，或点卡片上方的图标\n3. 选择「锁定」</string>
+
+    <!-- Battery text & notifications -->
+    <string name="bat_left">左 %1$d%%</string>
+    <string name="bat_right">右 %1$d%%</string>
+    <string name="bat_case">充电盒 %1$d%%</string>
+    <string name="bat_system">耳机 %1$d%%</string>
+    <string name="reading_battery">正在读取电量…</string>
+    <string name="ch_status">耳机电量</string>
+    <string name="ch_status_desc">耳机连接期间持续显示电量</string>
+    <string name="ch_connected">连接提示</string>
+    <string name="ch_connected_desc">耳机连接时弹出提示</string>
+    <string name="ch_low_desc">耳机或充电盒电量低时提醒充电</string>
+    <string name="notif_connected">%1$s 已连接</string>
+    <string name="notif_low_title">%1$s 电量低</string>
+    <string name="notif_low_text">%1$s，请及时充电</string>
+
+    <!-- Model names (the English text is what the code stores) -->
+    <string name="model_gen_1">第1代</string>
+    <string name="model_gen_2">第2代</string>
+    <string name="model_gen_3">第3代</string>
+    <string name="model_anc">主动降噪</string>
+    <string name="model_wireless_case">无线充电盒</string>
+    <string name="model_apple_headphones">Apple 耳机</string>
+</resources>

@@ -1,5 +1,7 @@
 package com.yin.podsdroid.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 import android.provider.Settings
 import android.content.Intent
 import com.yin.podsdroid.notify.ConnectPopup
@@ -143,15 +145,15 @@ fun PodsScreen(state: UiState, logs: StateFlow<List<String>>, actions: PodsActio
             val back = { page = Page.Main }
             when (current) {
                 Page.Main -> MainPage(state, mainScroll, actions) { page = it }
-                Page.Gestures -> SubPage("控制与手势", back) { GesturesContent(state, actions.control) }
-                Page.Audio -> SubPage("音频与路径", back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
-                Page.Equalizer -> SubPage("均衡器", { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
-                Page.Background -> SubPage("弹窗与通知", back) { BackgroundContent(state, actions) }
-                Page.About -> SubPage("关于设备", back) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
-                Page.Faq -> SubPage("常见问题", { page = Page.Version }) { FaqContent() }
-                Page.Support -> SubPage("支持作者", back) { SupportContent() }
-                Page.Version -> SubPage("其他", back) { VersionContent(state, actions) { page = Page.Faq } }
-                Page.Logs -> SubPage("调试日志", back) { LogsContent(logs, actions.clearLogs) }
+                Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) }
+                Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
+                Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
+                Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) }
+                Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
+                Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
+                Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
+                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions) { page = Page.Faq } }
+                Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
         }
     }
@@ -173,7 +175,7 @@ private fun MainPage(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    // 只有用户自己下拉才显示刷新圈；自动连接时页面上已经有"连接中"的状态了
+    // 只有用户自己下拉才显示刷新圈；自动连接时页面上已经有stringResource(R.string.connecting_short)的状态了
     var pulled by remember { mutableStateOf(false) }
     LaunchedEffect(pulled, connecting) {
         if (pulled && !connecting) {
@@ -212,18 +214,18 @@ private fun MainPage(
                 Rows(buildList {
                     if (connected) add {
                         LinkRow(
-                            "关于设备",
+                            stringResource(R.string.page_about),
                             value = info?.firmware ?: info?.firmwareInternal,
                             badge = if (state.updateAvailable) ({ UpdateBadge() }) else null,
                         ) { onOpen(Page.About) }
                     }
                     add {
                         // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
-                        LinkRow("弹窗与通知", "悬浮窗未开启".takeIf { state.settings.connectPopup && !overlay }) { onOpen(Page.Background) }
+                        LinkRow(stringResource(R.string.page_background), stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }) { onOpen(Page.Background) }
                     }
-                    add { LinkRow("支持作者") { onOpen(Page.Support) } }
-                    add { LinkRow("其他", "点击更新".takeIf { state.newAppVersion != null }) { onOpen(Page.Version) } }
-                    if (state.settings.debug) add { LinkRow("调试日志") { onOpen(Page.Logs) } }
+                    add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
+                    add { LinkRow(stringResource(R.string.page_other), stringResource(R.string.tap_to_update).takeIf { state.newAppVersion != null }) { onOpen(Page.Version) } }
+                    if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs)) { onOpen(Page.Logs) } }
                 })
             }
         }
@@ -236,14 +238,14 @@ fun Header(state: UiState) {
     val p = LocalPalette.current
     val info = state.aap.info
     val title = info?.name ?: state.pairedDevice ?: "AirPods"
-    val model = (AirPodsModels.nameOf(info?.modelNumber) ?: state.ble?.modelName)?.substringBefore(" (")
+    val model = modelLabel(AirPodsModels.nameOf(info?.modelNumber) ?: state.ble?.modelName)?.substringBefore(" (")
     val (dot, status) = when {
-        !state.bluetoothOn -> p.danger to "蓝牙已关闭"
+        !state.bluetoothOn -> p.danger to stringResource(R.string.bt_off)
         else -> when (state.aap.connection) {
-            is AapConnection.Connected -> p.on to "已连接"
-            is AapConnection.Connecting -> p.ink3 to "连接中"
-            is AapConnection.Failed -> p.danger to "连接失败"
-            AapConnection.Idle -> p.ink3 to if (state.pairedDevice == null) "未配对" else "未连接"
+            is AapConnection.Connected -> p.on to stringResource(R.string.connected)
+            is AapConnection.Connecting -> p.ink3 to stringResource(R.string.connecting_short)
+            is AapConnection.Failed -> p.danger to stringResource(R.string.connect_failed)
+            AapConnection.Idle -> p.ink3 to if (state.pairedDevice == null) stringResource(R.string.not_paired) else stringResource(R.string.not_connected)
         }
     }
     Column(
@@ -274,16 +276,15 @@ fun Stage(state: UiState, inCard: Boolean = false) {
 
     // 入耳状态：优先 AAP（按 BLE 的主耳信息映射左右），否则用 BLE
     val primaryLeft = ble?.primaryIsLeft ?: true
-    fun earLabel(isLeft: Boolean): String? {
-        if (ear != null) {
-            val pl = if (isLeft == primaryLeft) ear.primary else ear.secondary
-            return pl.takeIf { it != PodPlacement.UNKNOWN }?.label
-        }
-        if (ble != null) return if (if (isLeft) ble.leftInEar else ble.rightInEar) "佩戴中" else null
-        return null
+    /** 这只耳机确定没戴在耳朵上；只有 BLE 广播、或者耳机没报时不算 */
+    fun notWorn(isLeft: Boolean): Boolean {
+        if (ear == null) return false
+        val pl = if (isLeft == primaryLeft) ear.primary else ear.secondary
+        return pl != PodPlacement.UNKNOWN && pl != PodPlacement.IN_EAR
     }
+    val chargingText = stringResource(R.string.charging)
     fun pod(level: Int?, charging: Boolean, isLeft: Boolean) =
-        PodView(level, charging, "充电中".takeIf { charging && level != null }, dim = earLabel(isLeft).let { it != null && it != "佩戴中" })
+        PodView(level, charging, chargingText.takeIf { charging && level != null }, dim = notWorn(isLeft))
 
     val left = pod(aapBat?.left?.level ?: ble?.left, aapBat?.left?.charging ?: ble?.leftCharging ?: false, true)
     val right = pod(aapBat?.right?.level ?: ble?.right, aapBat?.right?.charging ?: ble?.rightCharging ?: false, false)
@@ -292,9 +293,9 @@ fun Stage(state: UiState, inCard: Boolean = false) {
     val case = PodView(
         caseLevel, caseCharging,
         when {
-            caseLevel == null -> "未连接"
-            caseCharging -> "充电中"
-            ble?.lidOpen == true -> "已开盖"
+            caseLevel == null -> stringResource(R.string.not_connected)
+            caseCharging -> stringResource(R.string.charging)
+            ble?.lidOpen == true -> stringResource(R.string.lid_open)
             else -> null
         },
     )
@@ -305,11 +306,11 @@ fun Stage(state: UiState, inCard: Boolean = false) {
     val content: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(horizontal = Ds.s2, vertical = Ds.s6)) {
             if (noData && sys != null) {
-                Readout("耳机", PodView(sys, false, "系统记录"), if (pro) R.drawable.ic_pods_pro_pair else R.drawable.ic_pods_pair, Modifier.weight(1f))
+                Readout(stringResource(R.string.pods), PodView(sys, false, stringResource(R.string.system_record)), if (pro) R.drawable.ic_pods_pro_pair else R.drawable.ic_pods_pair, Modifier.weight(1f))
             } else {
-                Readout("左耳", left, if (pro) R.drawable.ic_pod_pro_left else R.drawable.ic_pod_left, Modifier.weight(1f))
-                Readout("右耳", right, if (pro) R.drawable.ic_pod_pro_right else R.drawable.ic_pod_right, Modifier.weight(1f))
-                Readout("充电盒", case, if (pro) R.drawable.ic_case_pro else R.drawable.ic_case, Modifier.weight(1f))
+                Readout(stringResource(R.string.left), left, if (pro) R.drawable.ic_pod_pro_left else R.drawable.ic_pod_left, Modifier.weight(1f))
+                Readout(stringResource(R.string.right), right, if (pro) R.drawable.ic_pod_pro_right else R.drawable.ic_pod_right, Modifier.weight(1f))
+                Readout(stringResource(R.string.case_label), case, if (pro) R.drawable.ic_case_pro else R.drawable.ic_case, Modifier.weight(1f))
             }
         }
     }
@@ -342,11 +343,11 @@ private fun StatusPanel(state: UiState, onReconnect: () -> Unit) {
     var details by rememberSaveable { mutableStateOf(false) }
     val c = state.aap.connection
     val (title, body) = when {
-        !state.bluetoothOn -> "蓝牙已关闭" to "打开蓝牙后会自动连接耳机。"
-        c is AapConnection.Failed -> "无法连接耳机" to "请确认耳机已连接这台手机并能播放声音，然后再试一次。如果耳机正连着其他设备，先在蓝牙设置里切换回来。"
-        c is AapConnection.Connecting -> "正在连接…" to "请稍候。"
-        state.pairedDevice == null -> "尚未配对 AirPods" to "请先在「设置」>「蓝牙」中配对耳机。"
-        else -> "耳机未连接" to "打开充电盒盖或戴上耳机，连接后会自动显示。"
+        !state.bluetoothOn -> stringResource(R.string.bt_off) to stringResource(R.string.bt_off_body)
+        c is AapConnection.Failed -> stringResource(R.string.cant_connect_title) to stringResource(R.string.cant_connect_body)
+        c is AapConnection.Connecting -> stringResource(R.string.connecting) to stringResource(R.string.please_wait)
+        state.pairedDevice == null -> stringResource(R.string.no_paired_title) to stringResource(R.string.no_paired_body)
+        else -> stringResource(R.string.disconnected_title) to stringResource(R.string.disconnected_body)
     }
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
         Column(Modifier.padding(Ds.s5)) {
@@ -355,31 +356,24 @@ private fun StatusPanel(state: UiState, onReconnect: () -> Unit) {
             Text(body, style = Ds.Body, color = p.ink2)
             if (details && c is AapConnection.Failed) {
                 Spacer(Modifier.height(Ds.s2))
-                Text(c.reason, style = Ds.Foot, fontFamily = FontFamily.Monospace, color = p.ink2)
+                val detail = c.detail ?: stringResource(if (c.noSocket) R.string.fail_hidden_api else R.string.unknown_error)
+                Text(stringResource(if (c.noSocket) R.string.fail_no_socket else R.string.fail_refused, detail), style = Ds.Foot, fontFamily = FontFamily.Monospace, color = p.ink2)
             }
             if (state.bluetoothOn && state.pairedDevice != null && c !is AapConnection.Connecting) {
                 Spacer(Modifier.height(Ds.s4))
-                PrimaryButton(if (c is AapConnection.Failed) "重试" else "立即连接", onClick = onReconnect)
+                PrimaryButton(if (c is AapConnection.Failed) stringResource(R.string.retry) else stringResource(R.string.connect_now), onClick = onReconnect)
             }
             if (c is AapConnection.Failed) {
                 Box(
                     Modifier.fillMaxWidth().padding(top = Ds.s1).height(48.dp).clip(Ds.FullShape).clickable { details = !details },
                     contentAlignment = Alignment.Center,
-                ) { Text(if (details) "收起详情" else "查看详情", style = Ds.Label, color = p.ink2) }
+                ) { Text(if (details) stringResource(R.string.hide_details) else stringResource(R.string.show_details), style = Ds.Label, color = p.ink2) }
             }
         }
     }
 }
 
 // ───────────────────────── 聆听模式 ─────────────────────────
-
-private val ListeningMode.description: String
-    get() = when (this) {
-        ListeningMode.OFF -> "关闭降噪和通透"
-        ListeningMode.TRANSPARENCY -> "让外界声音进来，方便留意周围环境"
-        ListeningMode.ADAPTIVE -> "根据环境自动调节降噪强度"
-        ListeningMode.ANC -> "隔绝外界噪声"
-    }
 
 // 与 iPhone 一致的顺序
 private val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
@@ -428,7 +422,7 @@ private fun ModeDock(state: UiState, onListeningMode: (ListeningMode) -> Unit, o
                     ) {
                         ModeIcon(mode, tint, Modifier.size(24.dp))
                         Spacer(Modifier.height(Ds.s2))
-                        Text(mode.label, style = Ds.Label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
+                        Text(stringResource(mode.labelRes), style = Ds.Label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
                     }
                 }
             }
@@ -441,36 +435,36 @@ private fun ModeDock(state: UiState, onListeningMode: (ListeningMode) -> Unit, o
                     onControl(Aap.Ctl.AUTO_ANC_STRENGTH, slider.toInt(), 0)
                 }
                 Row {
-                    Text("更多环境声", style = Ds.Foot, color = p.ink2, modifier = Modifier.weight(1f))
-                    Text("更少环境声", style = Ds.Foot, color = p.ink2)
+                    Text(stringResource(R.string.more_ambient), style = Ds.Foot, color = p.ink2, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.less_ambient), style = Ds.Foot, color = p.ink2)
                 }
             }
         }
     }
-    Hint(current?.description ?: "正在读取当前模式…")
+    Hint(stringResource(current?.descriptionRes ?: R.string.reading_mode))
 }
 
 // ───────────────────────── 音频 ─────────────────────────
 
 private data class Toggle(
     val id: Int,
-    val title: String,
+    @StringRes val title: Int,
     /** 耳机没上报这个值时的默认显示 */
     val default: Boolean,
     /** 只有耳机上报过这个设置才显示（说明该型号 / 固件支持） */
     val onlyIfReported: Boolean,
-    val note: String? = null,
+    @StringRes val note: Int? = null,
 )
 
 // 顺序、名称、说明都跟 Mac「音频与路径」里的一致
 private val volumeToggles = listOf(
-    Toggle(Aap.Ctl.ADAPTIVE_VOLUME, "个性化音量", false, true, "根据所处环境调整媒体音量"),
-    Toggle(Aap.Ctl.CONVERSATION_DETECT, "对话感知", false, false, "开始与他人讲话时降低媒体音量并减少背景噪声。"),
+    Toggle(Aap.Ctl.ADAPTIVE_VOLUME, R.string.adaptive_volume, false, true, R.string.adaptive_volume_note),
+    Toggle(Aap.Ctl.CONVERSATION_DETECT, R.string.conversation_awareness, false, false, R.string.conversation_awareness_note),
 )
-private val earToggle = Toggle(Aap.Ctl.EAR_DETECTION, "自动人耳检测", true, false)
+private val earToggle = Toggle(Aap.Ctl.EAR_DETECTION, R.string.ear_detection, true, false)
 private val tailToggles = listOf(
-    Toggle(Aap.Ctl.SLEEP_DETECTION, "入睡时暂停媒体", false, true),
-    Toggle(Aap.Ctl.IN_CASE_TONE, "启用充电盒声音", true, false),
+    Toggle(Aap.Ctl.SLEEP_DETECTION, R.string.sleep_pause, false, true),
+    Toggle(Aap.Ctl.IN_CASE_TONE, R.string.case_sounds, true, false),
 )
 
 @Composable
@@ -481,26 +475,26 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
             if (s.onlyIfReported && s.id !in controls) continue
             add {
                 val checked = controls[s.id]?.let { it == 1 } ?: s.default
-                ToggleRow(s.title, checked, s.note) { onControl(s.id, if (it) 1 else 2, 0) }
+                ToggleRow(stringResource(s.title), checked, s.note?.let { stringResource(it) }) { onControl(s.id, if (it) 1 else 2, 0) }
             }
         }
     }
     // 分组跟 Mac 一样：每组一张卡片
     val groups = buildList {
         add(rows(volumeToggles) + listOfNotNull<@Composable () -> Unit>(
-            state.aap.eq?.let { eq -> { LinkRow("均衡器", if (eq.flat) "推荐" else "自定义", onClick = onEq) } },
+            state.aap.eq?.let { eq -> { LinkRow(stringResource(R.string.equalizer), if (eq.flat) stringResource(R.string.eq_recommended) else stringResource(R.string.eq_custom), onClick = onEq) } },
         ))
         add(rows(listOf(earToggle)))
         add(listOf<@Composable () -> Unit>({
             ChoiceRow(
-                "麦克风",
-                options = listOf(0 to "自动切换", 2 to "始终用左耳", 1 to "始终用右耳"),
+                stringResource(R.string.microphone),
+                options = listOf(0 to stringResource(R.string.mic_auto), 2 to stringResource(R.string.mic_left), 1 to stringResource(R.string.mic_right)),
                 selected = controls[Aap.Ctl.MIC_MODE] ?: 0,
             ) { onControl(Aap.Ctl.MIC_MODE, it, 0) }
         }))
         tailToggles.forEach { add(rows(listOf(it))) }
     }.filter { it.isNotEmpty() }
-    Caption("音频")
+    Caption(stringResource(R.string.caption_audio))
     groups.forEachIndexed { i, group ->
         Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = if (i == 0) 0.dp else Ds.s3)) { Rows(group) }
     }
@@ -515,8 +509,8 @@ private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (P
     var confirm by remember { mutableStateOf(false) }
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
         Rows(listOf(
-            { LinkRow("音频与路径") { onOpen(Page.Audio) } },
-            { LinkRow("控制与手势") { onOpen(Page.Gestures) } },
+            { LinkRow(stringResource(R.string.page_audio)) { onOpen(Page.Audio) } },
+            { LinkRow(stringResource(R.string.page_gestures)) { onOpen(Page.Gestures) } },
             {
                 // 标题和按钮在同一行，说明放在下面占满整行
                 Column(
@@ -526,16 +520,16 @@ private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (P
                         .padding(horizontal = Ds.s5, vertical = Ds.s3),
                 ) {
                     Row(Modifier.fillMaxWidth().heightIn(min = Ds.s8), verticalAlignment = Alignment.CenterVertically) {
-                        Text("查找耳机", style = Ds.Body, color = p.ink, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.find_title), style = Ds.Body, color = p.ink, modifier = Modifier.weight(1f))
                         // 黑色胶囊：这一行是个动作，不是进下一级
                         Box(
                             Modifier.height(Ds.s8).background(if (state.finding) p.danger else p.ink, Ds.FullShape).padding(horizontal = Ds.s4),
                             contentAlignment = Alignment.Center,
-                        ) { Text(if (state.finding) "停止" else "播放声音", style = Ds.Label, color = if (state.finding) Color.White else p.onInk) }
+                        ) { Text(if (state.finding) stringResource(R.string.stop) else stringResource(R.string.play_sound), style = Ds.Label, color = if (state.finding) Color.White else p.onInk) }
                     }
                     Spacer(Modifier.height(Ds.s2))
                     Text(
-                        "安卓不支持 Apple 的「查找」网络，无法在地图上定位，只能在耳机连着手机时让耳机响铃。",
+                        stringResource(R.string.find_note),
                         style = Ds.Label.copy(fontWeight = FontWeight.Normal), color = p.ink2,
                     )
                 }
@@ -544,14 +538,14 @@ private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (P
     }
     if (confirm) {
         PodsDialog(
-            title = "播放声音？",
-            confirm = "播放",
+            title = stringResource(R.string.play_sound_q),
+            confirm = stringResource(R.string.play),
             onDismiss = { confirm = false },
             onConfirm = {
                 confirm = false
-                if (!onFind(true)) Toast.makeText(ctx, "耳机未连接音频，无法播放", Toast.LENGTH_SHORT).show()
+                if (!onFind(true)) Toast.makeText(ctx, ctx.getString(R.string.find_no_audio), Toast.LENGTH_SHORT).show()
             },
-        ) { Text("声音会逐渐变大。如果正戴着耳机，请先取下。", style = Ds.Body) }
+        ) { Text(stringResource(R.string.find_warning), style = Ds.Body) }
     }
 }
 
@@ -560,7 +554,7 @@ private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (P
 private fun UpdateBadge() {
     val p = LocalPalette.current
     Box(Modifier.size(16.dp).background(p.ink, Ds.FullShape), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.ArrowUpward, "有新版本", Modifier.size(12.dp), tint = p.onInk)
+        Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.update_badge), Modifier.size(12.dp), tint = p.onInk)
     }
 }
 
@@ -574,7 +568,7 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable Colu
     Column(Modifier.fillMaxSize().padding(top = statusBar)) {
         // 返回按钮的可点区域是 48、圆是 40，所以左边距用 16，看起来仍然对齐 20 的页边距
         Box(Modifier.fillMaxWidth().padding(top = Ds.s2).height(Ds.Row).padding(horizontal = Ds.s4)) {
-            RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", solid = false, modifier = Modifier.align(Alignment.CenterStart), onClick = onBack)
+            RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), solid = false, modifier = Modifier.align(Alignment.CenterStart), onClick = onBack)
             Text(title, style = Ds.Title, color = p.ink, modifier = Modifier.align(Alignment.Center))
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = navBar + Ds.s8), content = content)
@@ -594,7 +588,7 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
     // 按住耳柄来回切换的模式；耳机没上报时按苹果的出厂默认（通透 + 降噪）显示
     val mask = controls[Aap.Ctl.LISTENING_MODE_CONFIGS]
         ?: (Aap.cycleBit(ListeningMode.TRANSPARENCY) or Aap.cycleBit(ListeningMode.ANC))
-    Caption("按住来回切换")
+    Caption(stringResource(R.string.caption_hold))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Row(Modifier.padding(Ds.s2).fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(Ds.s1)) {
             modeOrder.forEach { mode ->
@@ -611,7 +605,7 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
                         .clickable(remember { MutableInteractionSource() }, indication = null) {
                             val next = if (on) mask and bit.inv() else mask or bit
                             if (Integer.bitCount(next and 0x0F) < 2) {
-                                Toast.makeText(ctx, "至少保留两种模式", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, ctx.getString(R.string.min_two_modes), Toast.LENGTH_SHORT).show()
                             } else {
                                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                 // 循环里包含「关闭」时，要同时打开耳机的"允许关闭"开关
@@ -624,27 +618,27 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
                 ) {
                     ModeIcon(mode, tint, Modifier.size(24.dp))
                     Spacer(Modifier.height(Ds.s2))
-                    Text(mode.label, style = Ds.Label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
+                    Text(stringResource(mode.labelRes), style = Ds.Label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
                 }
             }
         }
     }
-    Hint("按住耳柄，在所选模式间循环切换。至少选择两种。")
+    Hint(stringResource(R.string.hold_hint))
 
     // 通话控制：第二个字节 3 = 按一下静音、按两下挂断；2 = 反过来
     val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
-    Caption("通话控制")
+    Caption(stringResource(R.string.caption_call))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(listOf(
             // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
-            { BaseRow("接听通话") { Text("按一下", style = Ds.Body, color = p.ink3) } },
+            { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
             {
-                ChoiceRow("静音与取消静音", listOf(1 to "按一下", 2 to "按两下"), if (muteOnce) 1 else 2) {
+                ChoiceRow(stringResource(R.string.mute_unmute), listOf(1 to stringResource(R.string.press_once), 2 to stringResource(R.string.press_twice)), if (muteOnce) 1 else 2) {
                     onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 1) 3 else 2)
                 }
             },
             {
-                ChoiceRow("结束通话", listOf(2 to "按两下", 1 to "按一下"), if (muteOnce) 2 else 1) {
+                ChoiceRow(stringResource(R.string.end_call), listOf(2 to stringResource(R.string.press_twice), 1 to stringResource(R.string.press_once)), if (muteOnce) 2 else 1) {
                     onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
                 }
             },
@@ -674,10 +668,10 @@ private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget
                 Box(Modifier.padding(top = Ds.s1)) { UpdateBadge() }
                 Spacer(Modifier.width(Ds.s3))
                 Column {
-                    Text("可更新至 ${state.latestFirmware}", style = Ds.Title, color = p.ink)
+                    Text(stringResource(R.string.fw_available, state.latestFirmware.orEmpty()), style = Ds.Title, color = p.ink)
                     Spacer(Modifier.height(Ds.s1))
                     Text(
-                        "安卓手机无法为 AirPods 更新固件。将耳机放入充电盒并接通电源，靠近已联网的 iPhone、iPad 或 Mac，稍后会自动更新。",
+                        stringResource(R.string.fw_note),
                         style = Ds.Body, color = p.ink2,
                     )
                 }
@@ -687,60 +681,61 @@ private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget
     if (info == null) {
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
             Text(
-                if (c is AapConnection.Connected) "正在读取设备信息…" else "连接耳机后显示型号、固件版本和序列号。",
+                if (c is AapConnection.Connected) stringResource(R.string.reading_info) else stringResource(R.string.info_placeholder),
                 modifier = Modifier.padding(Ds.s5),
                 style = Ds.Body,
                 color = p.ink2,
             )
         }
     } else {
+        val modelName = modelLabel(AirPodsModels.nameOf(info.modelNumber))
         val rows = buildList<@Composable () -> Unit> {
-            fun row(label: String, value: String?, secondary: String? = null) {
-                if (!value.isNullOrBlank()) add { InfoRow(label, value, secondary) }
+            fun row(@StringRes label: Int, value: String?, secondary: String? = null) {
+                if (!value.isNullOrBlank()) add { InfoRow(stringResource(label), value, secondary) }
             }
-            if (onRename != null) add { LinkRow("名称", info.name.orEmpty()) { renaming = true } }
-            else row("名称", info.name)
-            row("型号名称", AirPodsModels.nameOf(info.modelNumber))
-            row("型号", info.modelNumber)
-            row("序列号", info.serial)
-            row("左耳序列号", info.leftSerial)
-            row("右耳序列号", info.rightSerial)
-            row("固件版本", info.firmware ?: info.firmwareInternal, info.firmwareInternal.takeIf { info.firmware != null })
-            row("充电盒固件版本", info.caseFirmware, info.caseFirmwareInternal.takeIf { it != info.caseFirmware })
-            if (c is AapConnection.Connected) row("蓝牙地址", c.address)
+            if (onRename != null) add { LinkRow(stringResource(R.string.info_name), info.name.orEmpty()) { renaming = true } }
+            else row(R.string.info_name, info.name)
+            row(R.string.info_model_name, modelName)
+            row(R.string.info_model_number, info.modelNumber)
+            row(R.string.info_serial, info.serial)
+            row(R.string.info_serial_left, info.leftSerial)
+            row(R.string.info_serial_right, info.rightSerial)
+            row(R.string.info_firmware, info.firmware ?: info.firmwareInternal, info.firmwareInternal.takeIf { info.firmware != null })
+            row(R.string.info_case_firmware, info.caseFirmware, info.caseFirmwareInternal.takeIf { it != info.caseFirmware })
+            if (c is AapConnection.Connected) row(R.string.info_bt_address, c.address)
         }
         Panel(Modifier.padding(horizontal = Ds.Margin)) { Rows(rows) }
-        Hint("轻点一行即可复制")
+        Hint(stringResource(R.string.tap_to_copy))
     }
 
     var forgetting by remember { mutableStateOf(false) }
     if (forgetting) {
         PodsDialog(
-            title = "忽略此设备？",
-            confirm = "忽略",
+            title = stringResource(R.string.forget_q),
+            confirm = stringResource(R.string.forget),
             danger = true,
             onDismiss = { forgetting = false },
             onConfirm = {
                 forgetting = false
                 if (onForget()) {
-                    Toast.makeText(ctx, "已忽略这副耳机", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.forget_done), Toast.LENGTH_SHORT).show()
                 } else {
                     // 系统不让 App 直接取消配对：带用户去蓝牙设置里手动删
-                    Toast.makeText(ctx, "请在蓝牙设置里删除这副耳机", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.forget_manual), Toast.LENGTH_LONG).show()
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
                 onDone()
             },
         ) {
             Text(
-                "这副耳机会从手机的蓝牙里删除，之后不会再自动连接。想再用的话，需要让耳机进入配对状态后重新配对。",
+                stringResource(R.string.forget_body),
                 style = Ds.Body, color = p.ink2,
             )
         }
     }
     Spacer(Modifier.height(Ds.s6))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOf { BaseRow("忽略此设备", onClick = { forgetting = true }, titleColor = p.danger) {} })
+        Rows(listOf { BaseRow(stringResource(R.string.forget_device), onClick = { forgetting = true }, titleColor = p.danger) {} })
     }
 }
 
@@ -750,7 +745,8 @@ private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget
 private fun LogsContent(flow: StateFlow<List<String>>, onClear: () -> Unit) {
     // 日志只在这一页读：别的页面不会因为多了一行日志而重画
     val logs by flow.collectAsStateWithLifecycle()
-    val text = remember(logs) { logs.takeLast(150).joinToString("\n").ifEmpty { "（空）" } }
+    val empty = stringResource(R.string.logs_empty)
+    val text = remember(logs, empty) { logs.takeLast(150).joinToString("\n").ifEmpty { empty } }
     val p = LocalPalette.current
     val clipboard = LocalClipboardManager.current
     val ctx = LocalContext.current
@@ -758,15 +754,15 @@ private fun LogsContent(flow: StateFlow<List<String>>, onClear: () -> Unit) {
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(listOf(
             {
-                BaseRow("复制全部", onClick = {
+                BaseRow(stringResource(R.string.copy_all), onClick = {
                     clipboard.setText(AnnotatedString(logs.joinToString("\n")))
-                    Toast.makeText(ctx, "已复制日志", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.logs_copied), Toast.LENGTH_SHORT).show()
                 }) {}
             },
-            { BaseRow("清空", onClick = onClear, titleColor = p.danger) {} },
+            { BaseRow(stringResource(R.string.clear), onClick = onClear, titleColor = p.danger) {} },
         ))
     }
-    Hint("和耳机之间收发的数据包，只显示最近 150 条。在「其他」里连点五次「当前版本」可以关闭调试模式。")
+    Hint(stringResource(R.string.logs_hint))
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         SelectionContainer {
@@ -791,7 +787,7 @@ private fun InfoRow(label: String, value: String, secondary: String?) {
             .fillMaxWidth()
             .clickable {
                 clipboard.setText(AnnotatedString(value))
-                Toast.makeText(ctx, "已复制$label", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, ctx.getString(R.string.copied_fmt, label), Toast.LENGTH_SHORT).show()
             }
             .heightIn(min = Ds.Row)
             .padding(horizontal = Ds.s5, vertical = Ds.s2),
@@ -829,7 +825,7 @@ fun PodsDialog(
         confirmButton = {
             TextButton(enabled = confirmEnabled, onClick = onConfirm) { Text(confirm, style = Ds.Body, fontWeight = FontWeight.SemiBold, color = if (!confirmEnabled) p.ink3 else if (danger) p.danger else p.ink) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", style = Ds.Body, color = p.ink2) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), style = Ds.Body, color = p.ink2) } },
     )
 }
 
@@ -839,8 +835,8 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (Str
     // 耳机名称最多 32 字节左右，这里按字节数限制
     val valid = text.isNotBlank() && text.trim().toByteArray().size <= 32
     PodsDialog(
-        title = "重命名耳机",
-        confirm = "保存",
+        title = stringResource(R.string.rename_title),
+        confirm = stringResource(R.string.save),
         onDismiss = onDismiss,
         onConfirm = { onConfirm(text.trim()) },
         confirmEnabled = valid && text.trim() != current,
@@ -851,7 +847,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onConfirm: (Str
             singleLine = true,
             isError = !valid,
             shape = Ds.SmallShape,
-            supportingText = { Text("新名称会存入耳机，在其他设备上也会同步显示。", style = Ds.Foot) },
+            supportingText = { Text(stringResource(R.string.rename_note), style = Ds.Foot) },
         )
     }
 }

@@ -169,19 +169,19 @@ object Aap {
     private fun ByteArray.u(i: Int) = this[i].toInt() and 0xFF
 }
 
-enum class ListeningMode(val code: Int, val label: String) {
-    OFF(1, "关闭"),
-    ANC(2, "降噪"),
-    TRANSPARENCY(3, "通透"),
-    ADAPTIVE(4, "自适应");
+enum class ListeningMode(val code: Int) {
+    OFF(1),
+    ANC(2),
+    TRANSPARENCY(3),
+    ADAPTIVE(4);
 
     companion object {
         fun of(code: Int) = entries.firstOrNull { it.code == code }
     }
 }
 
-enum class PodPlacement(val label: String) {
-    IN_EAR("佩戴中"), OUT_OF_EAR("未佩戴"), IN_CASE("在盒中"), UNKNOWN("未知");
+enum class PodPlacement {
+    IN_EAR, OUT_OF_EAR, IN_CASE, UNKNOWN;
 
     companion object {
         fun of(v: Int) = when (v) {
@@ -235,14 +235,15 @@ sealed interface AapMessage {
 }
 
 object AirPodsModels {
+    // 名字一律存英文；括号里要翻译的词在界面上按当前语言替换（见 ui/Strings.kt 的 modelLabel）
     private val byModelNumber = mapOf(
-        "A1523" to "AirPods (第1代)", "A1722" to "AirPods (第1代)",
-        "A2032" to "AirPods (第2代)", "A2031" to "AirPods (第2代)",
-        "A2565" to "AirPods (第3代)", "A2564" to "AirPods (第3代)",
+        "A1523" to "AirPods (1st generation)", "A1722" to "AirPods (1st generation)",
+        "A2032" to "AirPods (2nd generation)", "A2031" to "AirPods (2nd generation)",
+        "A2565" to "AirPods (3rd generation)", "A2564" to "AirPods (3rd generation)",
         "A3053" to "AirPods 4", "A3050" to "AirPods 4", "A3054" to "AirPods 4",
-        "A3056" to "AirPods 4 (主动降噪)", "A3055" to "AirPods 4 (主动降噪)", "A3057" to "AirPods 4 (主动降噪)",
+        "A3056" to "AirPods 4 (Active Noise Cancellation)", "A3055" to "AirPods 4 (Active Noise Cancellation)", "A3057" to "AirPods 4 (Active Noise Cancellation)",
         "A3531" to "AirPods 5", "A3532" to "AirPods 5", "A3533" to "AirPods 5",
-        "A3439" to "AirPods 5 (无线充电盒)", "A3440" to "AirPods 5 (无线充电盒)", "A3441" to "AirPods 5 (无线充电盒)",
+        "A3439" to "AirPods 5 (Wireless Charging Case)", "A3440" to "AirPods 5 (Wireless Charging Case)", "A3441" to "AirPods 5 (Wireless Charging Case)",
         "A2084" to "AirPods Pro", "A2083" to "AirPods Pro",
         "A2931" to "AirPods Pro 2 (Lightning)", "A2699" to "AirPods Pro 2 (Lightning)", "A2698" to "AirPods Pro 2 (Lightning)",
         "A3047" to "AirPods Pro 2 (USB-C)", "A3048" to "AirPods Pro 2 (USB-C)", "A3049" to "AirPods Pro 2 (USB-C)",

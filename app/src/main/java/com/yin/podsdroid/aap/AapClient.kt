@@ -24,7 +24,11 @@ sealed interface AapConnection {
     data object Idle : AapConnection
     data class Connecting(val deviceName: String) : AapConnection
     data class Connected(val deviceName: String, val address: String) : AapConnection
-    data class Failed(val reason: String) : AapConnection
+    /**
+     * @param noSocket true：连 L2CAP socket 都建不出来；false：建出来了但耳机没接受
+     * @param detail 系统给的原始错误，没有时为 null。给人看的文字由界面按当前语言拼
+     */
+    data class Failed(val noSocket: Boolean, val detail: String?) : AapConnection
 }
 
 data class AapState(
@@ -140,7 +144,7 @@ class AapClient(
             else -> "连接被拒绝：${lastError?.rootMessage() ?: "未知错误"}"
         }
         log("❌ $reason")
-        _state.update { it.copy(connection = AapConnection.Failed(reason)) }
+        _state.update { it.copy(connection = AapConnection.Failed(noSocket = attempts == 0, detail = lastError?.rootMessage())) }
     }
 
     private suspend fun onConnected(s: BluetoothSocket, name: String, address: String) {
@@ -194,7 +198,7 @@ class AapClient(
                 _state.update { it.copy(battery = msg) }
             }
             is AapMessage.EarDetection -> {
-                log("← 入耳 主=${msg.primary.label} 副=${msg.secondary.label}")
+                log("← 入耳 主=${msg.primary.name} 副=${msg.secondary.name}")
                 _state.update { it.copy(ear = msg) }
             }
             is AapMessage.Control -> {

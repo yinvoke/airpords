@@ -33,14 +33,14 @@ object Notifications {
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CH_STATUS, "耳机电量", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "耳机连接期间持续显示电量"
+            NotificationChannel(CH_STATUS, context.getString(R.string.ch_status), NotificationManager.IMPORTANCE_LOW).apply {
+                description = context.getString(R.string.ch_status_desc)
                 setShowBadge(false)
             },
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_CONNECTED, "连接提示", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "耳机连接时弹出提示"
+            NotificationChannel(CH_CONNECTED, context.getString(R.string.ch_connected), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.ch_connected_desc)
                 setSound(null, null)
                 enableVibration(false)
                 setShowBadge(false)
@@ -48,8 +48,8 @@ object Notifications {
         )
         nm.createNotificationChannel(
             // 不出声：耳机电量低时自己会响，手机再响一声也是从耳机里出来
-            NotificationChannel(CH_LOW_BATTERY, "低电量提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "耳机或充电盒电量低时提醒充电"
+            NotificationChannel(CH_LOW_BATTERY, context.getString(R.string.low_battery_alerts), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.ch_low_desc)
                 setSound(null, null)
                 setShowBadge(false)
             },
@@ -78,7 +78,7 @@ object Notifications {
         NotificationCompat.Builder(context, CH_STATUS)
             .setSmallIcon(smallIcon(state))
             .setContentTitle(state.deviceName)
-            .setContentText(state.levels().text())
+            .setContentText(state.levels().text(context))
             .setContentIntent(openApp(context))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -104,8 +104,8 @@ object Notifications {
         val levels = state.levels()
         val builder = NotificationCompat.Builder(context, CH_CONNECTED)
             .setSmallIcon(smallIcon(state))
-            .setContentTitle("${state.deviceName} 已连接")
-            .setContentText(levels.text())
+            .setContentTitle(context.getString(R.string.notif_connected, state.deviceName))
+            .setContentText(levels.text(context))
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -128,8 +128,8 @@ object Notifications {
         }
         val notification = NotificationCompat.Builder(context, CH_LOW_BATTERY)
             .setSmallIcon(smallIcon(state))
-            .setContentTitle("${state.deviceName} 电量低")
-            .setContentText("$parts，请及时充电")
+            .setContentTitle(context.getString(R.string.notif_low_title, state.deviceName))
+            .setContentText(context.getString(R.string.notif_low_text, parts))
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

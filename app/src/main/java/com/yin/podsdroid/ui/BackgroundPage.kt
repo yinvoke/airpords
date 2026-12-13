@@ -1,5 +1,7 @@
 package com.yin.podsdroid.ui
 
+import com.yin.podsdroid.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Text
 import android.Manifest
@@ -46,41 +48,41 @@ fun ColumnScope.BackgroundContent(state: UiState, actions: PodsActions) {
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
-            if (!canNotify) add { LinkRow("通知权限", "去开启") { askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) } }
-            add { ToggleRow("通知栏显示电量", state.settings.batteryNotification, onChange = actions.batteryNotification) }
+            if (!canNotify) add { LinkRow(stringResource(R.string.notif_permission), stringResource(R.string.turn_on)) { askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+            add { ToggleRow(stringResource(R.string.battery_in_notif), state.settings.batteryNotification, onChange = actions.batteryNotification) }
             add {
                 ToggleRow(
-                    "低电量提醒", state.settings.lowBatteryAlert,
-                    note = "耳机或充电盒电量降到 10% 和 5% 时提醒充电",
+                    stringResource(R.string.low_battery_alerts), state.settings.lowBatteryAlert,
+                    note = stringResource(R.string.low_battery_note),
                     onChange = actions.lowBattery,
                 )
             }
-            add { ToggleRow("连接时弹窗", state.settings.connectPopup, onChange = actions.connectPopup) }
-            add { LinkRow("悬浮窗权限", if (overlay) "已允许" else "去开启") { KeepAlive.openOverlaySettings(ctx) } }
-            if (overlay) add { LinkRow("预览弹窗") { ConnectPopup.show(ctx) {} } }
+            add { ToggleRow(stringResource(R.string.popup_on_connect), state.settings.connectPopup, onChange = actions.connectPopup) }
+            add { LinkRow(stringResource(R.string.overlay_permission), if (overlay) stringResource(R.string.allowed) else stringResource(R.string.turn_on)) { KeepAlive.openOverlaySettings(ctx) } }
+            if (overlay) add { LinkRow(stringResource(R.string.preview_popup)) { ConnectPopup.show(ctx) {} } }
         })
     }
-    Caption("保持后台运行")
+    Caption(stringResource(R.string.caption_keep_alive))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(listOf<@Composable () -> Unit>(
             {
-                LinkRow("自启动", when (autoStart) { true -> "已允许"; false -> "去开启"; null -> "去设置" }) { KeepAlive.openAutoStart(ctx) }
+                LinkRow(stringResource(R.string.auto_start), when (autoStart) { true -> stringResource(R.string.allowed); false -> stringResource(R.string.turn_on); null -> stringResource(R.string.go_settings) }) { KeepAlive.openAutoStart(ctx) }
             },
             {
-                LinkRow(if (KeepAlive.isXiaomi) "省电策略" else "电池优化", if (batteryOk) "无限制" else "去设置") { KeepAlive.openBattery(ctx) }
+                LinkRow(if (KeepAlive.isXiaomi) stringResource(R.string.battery_saver) else stringResource(R.string.battery_optimization), if (batteryOk) stringResource(R.string.unrestricted) else stringResource(R.string.go_settings)) { KeepAlive.openBattery(ctx) }
             },
         ) + buildList<@Composable () -> Unit> {
             // 最近任务里的锁定只能手动操作，App 既不能代劳也读不到状态，所以这一行只教怎么做。
             // 在最近任务中隐藏后就没有卡片可锁了，这一行也不显示
-            if (!state.settings.hideRecents) add { LinkRow("应用锁定", "查看方法") { showLock = true } }
-            add { ToggleRow("在最近任务中隐藏", state.settings.hideRecents, onChange = actions.hideRecents) }
+            if (!state.settings.hideRecents) add { LinkRow(stringResource(R.string.app_lock), stringResource(R.string.how_to)) { showLock = true } }
+            add { ToggleRow(stringResource(R.string.hide_recents), state.settings.hideRecents, onChange = actions.hideRecents) }
         })
     }
     if (showLock) {
-        PodsDialog(title = "在最近任务里锁定", confirm = "知道了", onDismiss = { showLock = false }, onConfirm = { showLock = false }) {
+        PodsDialog(title = stringResource(R.string.lock_title), confirm = stringResource(R.string.got_it), onDismiss = { showLock = false }, onConfirm = { showLock = false }) {
             Text(
-                (if (KeepAlive.isXiaomi) "1. 从屏幕底部上滑并停住，打开最近任务\n2. 长按 AirPords 的卡片\n3. 点锁形图标，卡片上出现小锁就好了"
-                else "1. 打开最近任务\n2. 长按 AirPords 的卡片，或点卡片上方的图标\n3. 选择「锁定」"),
+                (if (KeepAlive.isXiaomi) stringResource(R.string.lock_steps_xiaomi)
+                else stringResource(R.string.lock_steps)),
                 style = Ds.Body, color = LocalPalette.current.ink2,
             )
         }

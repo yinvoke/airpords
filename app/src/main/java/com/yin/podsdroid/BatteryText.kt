@@ -1,5 +1,7 @@
 package com.yin.podsdroid
 
+import android.content.Context
+
 /** 界面、通知共用的电量取值：优先 AAP，其次 BLE 广播，最后是系统记录的总电量 */
 data class Levels(val left: Int?, val right: Int?, val case: Int?, val system: Int?) {
     /** 两只耳机里电量较低的那只 */
@@ -14,12 +16,16 @@ fun UiState.levels() = Levels(
 )
 
 /** 一行文字的电量，例如"左 96% · 右 95% · 充电盒 80%" */
-fun Levels.text(): String {
-    val parts = listOfNotNull(left?.let { "左 $it%" }, right?.let { "右 $it%" }, case?.let { "充电盒 $it%" })
+fun Levels.text(context: Context): String {
+    val parts = listOfNotNull(
+        left?.let { context.getString(R.string.bat_left, it) },
+        right?.let { context.getString(R.string.bat_right, it) },
+        case?.let { context.getString(R.string.bat_case, it) },
+    )
     return when {
         parts.isNotEmpty() -> parts.joinToString(" · ")
-        system != null -> "耳机 $system%"
-        else -> "正在读取电量…"
+        system != null -> context.getString(R.string.bat_system, system)
+        else -> context.getString(R.string.reading_battery)
     }
 }
 

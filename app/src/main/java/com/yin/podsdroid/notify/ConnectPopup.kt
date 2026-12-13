@@ -1,5 +1,6 @@
 package com.yin.podsdroid.notify
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -282,7 +283,7 @@ object ConnectPopup {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusDot(ready)
                     Spacer(Modifier.width(Ds.s2))
-                    Text(if (ready) "已连接" else "正在连接…", style = Ds.Label, color = p.ink2, maxLines = 1)
+                    Text(if (ready) stringResource(R.string.connected) else stringResource(R.string.connecting), style = Ds.Label, color = p.ink2, maxLines = 1)
                 }
             }
             Spacer(Modifier.width(Ds.s3))

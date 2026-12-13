@@ -25,15 +25,19 @@ object AppUpdate {
         data class Available(val version: String, val notes: String, val downloadUrl: String) : Result
         /** 仓库里还没有发布过版本 */
         data object NoRelease : Result
-        data class Failed(val reason: String) : Result
+        /** @param code [Failure.HTTP] 时 GitHub 返回的状态码 */
+        data class Failed(val reason: Failure, val code: Int = 0) : Result
     }
+
+    /** 检查失败的原因；给人看的文字由界面按当前语言显示 */
+    enum class Failure { RATE_LIMITED, HTTP, NETWORK }
 
     suspend fun check(current: String): Result = withContext(Dispatchers.IO) {
         when (val r = get("releases/latest")) {
             is Http.Ok -> parse(r.body, current)
             Http.NotFound -> Result.NoRelease
-            Http.RateLimited -> viaWebPage(current) ?: Result.Failed("GitHub 暂时限制了访问，请稍后再试")
-            is Http.Error -> Result.Failed(r.reason)
+            Http.RateLimited -> viaWebPage(current) ?: Result.Failed(Failure.RATE_LIMITED)
+            is Http.Error -> if (r.code == null) Result.Failed(Failure.NETWORK) else Result.Failed(Failure.HTTP, r.code)
         }
     }
 
@@ -80,7 +84,8 @@ object AppUpdate {
         data class Ok(val body: String) : Http
         data object NotFound : Http
         data object RateLimited : Http
-        data class Error(val reason: String) : Http
+        /** @param code HTTP 状态码；连不上时为 null */
+        data class Error(val code: Int?) : Http
     }
 
     private fun get(path: String): Http = runCatching {
@@ -94,12 +99,12 @@ object AppUpdate {
                 200 -> Http.Ok(c.inputStream.bufferedReader().use { it.readText() })
                 404 -> Http.NotFound
                 403, 429 -> Http.RateLimited
-                else -> Http.Error("GitHub 返回 $code")
+                else -> Http.Error(code)
             }
         } finally {
             c.disconnect()
         }
-    }.getOrElse<Http, Http> { Http.Error("无法连接 GitHub，请检查网络") }
+    }.getOrElse<Http, Http> { Http.Error(null) }
 
     private fun parse(json: String, current: String): Result {
         val o = JSONObject(json)

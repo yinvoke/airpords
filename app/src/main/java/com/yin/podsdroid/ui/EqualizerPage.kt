@@ -1,5 +1,7 @@
 package com.yin.podsdroid.ui
 
+import com.yin.podsdroid.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,7 +43,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
-private val bandNames = listOf("低", "中", "高")
+private val bandNames = listOf(R.string.band_low, R.string.band_mid, R.string.band_high)
 private const val Dots = 61
 
 /**
@@ -64,13 +66,13 @@ fun ColumnScope.EqualizerContent(eq: AapMessage.Eq?, onChange: (Int, Int, Int) -
     Spacer(Modifier.height(Ds.s3))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(listOf {
-            ChoiceRow("均衡器", options = listOf(0 to "推荐", 1 to "自定义"), selected = if (flat) 0 else 1) {
+            ChoiceRow(stringResource(R.string.equalizer), options = listOf(0 to stringResource(R.string.eq_recommended), 1 to stringResource(R.string.eq_custom)), selected = if (flat) 0 else 1) {
                 if (it == 0 && !flat) { local = listOf(50, 50, 50); onChange(50, 50, 50) }
             }
         })
     }
     Text(
-        "AirPods 由 Apple 设计并研发，旨在忠实呈现音乐、电视节目、电影和通话。若偏好其他的声音档案，你也可以自定义 AirPods 的音频播放效果。",
+        stringResource(R.string.eq_note),
         modifier = Modifier.fillMaxWidth().padding(horizontal = Ds.Margin + Ds.s5).padding(top = Ds.s3),
         style = Ds.Label, color = p.ink2,
     )
@@ -130,7 +132,7 @@ fun ColumnScope.EqualizerContent(eq: AapMessage.Eq?, onChange: (Int, Int, Int) -
             }
             Row(Modifier.fillMaxWidth().padding(bottom = Ds.s4)) {
                 bandNames.forEachIndexed { i, name ->
-                    Text(name, Modifier.weight(1f), style = Ds.Title, color = if (active == i) p.ink else p.ink2, textAlign = TextAlign.Center)
+                    Text(stringResource(name), Modifier.weight(1f), style = Ds.Title, color = if (active == i) p.ink else p.ink2, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -145,6 +147,6 @@ fun ColumnScope.EqualizerContent(eq: AapMessage.Eq?, onChange: (Int, Int, Int) -
                 .clip(Ds.FullShape).background(p.ghost)
                 .then(if (flat) Modifier else Modifier.clickable { local = listOf(50, 50, 50); onChange(50, 50, 50) }),
             contentAlignment = Alignment.Center,
-        ) { Text("还原", style = Ds.Body, color = if (flat) p.ink3 else p.ink) }
+        ) { Text(stringResource(R.string.eq_restore), style = Ds.Body, color = if (flat) p.ink3 else p.ink) }
     }
 }

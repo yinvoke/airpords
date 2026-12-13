@@ -133,11 +133,11 @@ class BleScanner(
         private const val MIN_RSSI = -85
 
         private val models = mapOf(
-            0x0220 to "AirPods (第1代)",
-            0x0F20 to "AirPods (第2代)",
-            0x1320 to "AirPods (第3代)",
+            0x0220 to "AirPods (1st generation)",
+            0x0F20 to "AirPods (2nd generation)",
+            0x1320 to "AirPods (3rd generation)",
             0x1920 to "AirPods 4",
-            0x1B20 to "AirPods 4 (主动降噪)",
+            0x1B20 to "AirPods 4 (Active Noise Cancellation)",
             0x0E20 to "AirPods Pro",
             0x1420 to "AirPods Pro 2",
             0x2420 to "AirPods Pro 2 (USB-C)",
@@ -172,7 +172,7 @@ class BleScanner(
 
             return BleStatus(
                 modelId = modelId,
-                modelName = models[modelId] ?: "Apple 耳机 (0x%04X)".format(modelId),
+                modelName = models[modelId] ?: "Apple headphones (0x%04X)".format(modelId),
                 left = nibble(leftNibble),
                 right = nibble(rightNibble),
                 case = nibble(flagsCase and 0xF),
