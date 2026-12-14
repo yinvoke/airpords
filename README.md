@@ -52,6 +52,8 @@
 
 GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com/b00oeeydyf)（密码 `4z4x`）：打开后选版本号最大的那个 `AirPords-x.x.x.apk`。两边是同一个安装包。
 
+从 v0.5.0 或更早的调试签名版换到正式签名版，需要先卸载旧版再安装。卸载会清除应用的本地设置。
+
 以后有新版本，App 里「其他 → 检查更新」会提示。
 
 第一次打开：
@@ -73,7 +75,7 @@ GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com
 遇到问题后打开「其他 → 问题反馈」。未连接、尚未授予蓝牙权限或模式切换未获确认时，也可以直接在对应页面点「问题反馈」。
 
 - **[在 GitHub 提交 Issue](https://github.com/yinvoke/airpords/issues/new)**。通常处理更快，还能跟踪进度。请写明手机型号、系统版本、耳机型号、应用版本和复现步骤。内容公开，请勿贴出原始日志、序列号或个人信息。
-- **应用内反馈**无需登录。可以选填联系邮箱，方便我们跟进问题或在修复后通知你。复制文字时不包含该邮箱。点击「提交反馈」后，[邮件转发服务](feedback/README.md) 会将反馈发至开发者邮箱，文字保留 30 天。最多可选 3 张图片。有图时，图片和勾选的诊断日志（TXT）随同一封邮件发送。无图时，勾选的日志放在正文。请先遮挡个人信息。未配置表单或接收地址时，调试包仅连接本地收件箱，正式包可复制报告。
+- **应用内反馈**无需登录。可以选填联系邮箱，方便我们跟进问题或在修复后通知你。复制文字时不包含该邮箱。点击「提交反馈」后，[邮件转发服务](feedback/README.md) 会将反馈发至开发者邮箱，文字保留 30 天。最多可选 3 张图片。有图时，图片和勾选的诊断日志（TXT）随同一封邮件发送。无图时，勾选的日志放在正文。请先遮挡个人信息。
 
 ## 常见问题
 
@@ -91,56 +93,6 @@ AirPods 和 Apple 设备之间用一套私有协议（AAP）通信，跑在经�
 - 协议字节参考了社区的逆向文档（[LibrePods](https://github.com/kavishdevar/librepods)），代码为独立实现
 - 均衡器（opcode `0x63`）和固件构建号的解码（如 `9503472` → `9B47`）是本项目自己对照出来的，见 `aap/AapProtocol.kt`
 - 自动联网仅用于查询 Apple 公开固件清单和检查本仓库的 Release。反馈表单只在你点提交后发送，诊断日志不含蓝牙地址、设备名称、序列号和原始数据包。打开 GitHub 不会携带表单内容。
-
-## 从源码构建
-
-需要 JDK 17 和 Android SDK。
-
-普通开发不需要发布密钥：
-
-```bash
-./gradlew testDebugUnitTest assembleDebug
-```
-
-这样打出来的是测试包：名字叫 AirPords Dev，包名 `com.yin.podsdroid.alpha`，版本号带 `-alpha`。
-它和正式版互不覆盖，可以同时装在一台手机上；两个同时开着会抢耳机的控制通道，测试时先把正式版停掉。
-
-把测试包装到手机上逐页检查的完整步骤见 [docs/debug-testing.md](docs/debug-testing.md)。
-
-### 发布正式版
-
-正式版用独立的 PKCS#12 密钥库签名（别名 `airpords`），每个版本都必须是同一张证书，否则用户没法覆盖安装。
-密钥库和密码只放在维护者本机，不要提交到 Git。
-
-发版步骤：
-
-1. 改 `app/build.gradle.kts` 里的 `versionCode` 和 `versionName`，提交并推送到 `main`
-2. 把更新说明写到 `dist/release-notes-<版本>.md`
-3. 运行 `scripts/release.sh`
-
-脚本会依次：跑单元测试并打正式包、核对签名证书和版本号、打标签并发 GitHub Release、把安装包传到蓝奏云。
-证书不对、版本号对不上、工作区有没提交的改动时会直接停下，不会发出去。
-`scripts/release.sh --dry-run` 只打包和核对，不对外发布。
-
-本机需要准备：
-
-- 密钥库：默认在 `~/.config/airpords/airpords-release.p12`，也可以用 `AIRPORDS_KEYSTORE` 指到别处
-- 密钥库密码：macOS 钥匙串条目「AirPords Release Signing」，或环境变量 `AIRPORDS_KEYSTORE_PASSWORD`
-- 登录好的 `gh`
-- 蓝奏云（可选）：登录信息和文件夹的配置方法写在 `scripts/lanzou-upload.py` 开头；没配时只发 GitHub
-
-只想手动打包的话，设好上面两个环境变量后运行 `./gradlew assembleRelease`，
-产物在 `app/build/outputs/apk/release/app-release.apk`。缺少签名配置时构建会失败，不会改用调试证书。
-
-从 v0.5.0 或更早的调试签名版换到正式签名版，需要先卸载旧版再安装。卸载会清除应用的本地设置。
-
-代码结构：
-
-- `aap/` 协议定义、L2CAP 连接、收发
-- `ble/` 解析耳机的蓝牙广播
-- `notify/` 常驻通知、低电量提醒、连接弹窗、连接唤醒
-- `firmware/` `update/` 耳机固件和 App 版本的检查
-- `ui/` 界面（Jetpack Compose），设计规范在 `ui/Theme.kt`
 
 ## 支持作者
 

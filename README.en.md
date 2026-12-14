@@ -54,6 +54,8 @@ Free, open source, no ads, no root<br>
 
 If GitHub is slow or unreachable, use the [Lanzou mirror](https://wwbou.lanzouq.com/b00oeeydyf) (password `4z4x`) and pick the `AirPords-x.x.x.apk` with the highest version number. Both places host the same file.
 
+Moving from v0.5.0 or earlier (debug-signed) to a release-signed version requires uninstalling the old one first, which clears the app's local settings.
+
 The app tells you when a new version is out, under 其他 → 检查更新 (Other → Check for updates).
 
 On first launch:
@@ -75,7 +77,7 @@ Other phones and AirPods models have not been tested yet.
 Open **More → Send Feedback**. You can also report a problem from the permission screen, the disconnected card or an unconfirmed mode change.
 
 - **[Open a GitHub issue](https://github.com/yinvoke/airpords/issues/new)** for faster handling and progress updates. Include phone, OS, AirPods model, app version and steps to reproduce. Issues are public. Keep raw logs, serial numbers and personal information private.
-- **Send feedback in the app** without signing in. The [forwarding service](feedback/README.md) emails your report to the developer and keeps the text for 30 days. You can leave an email address for follow-up. Copying the report omits the contact email. Attach up to three images. If you include diagnostics, they appear in the email body for text-only reports or as a TXT file alongside your images in the same email. Hide personal information before sharing. Without a form or endpoint, debug builds use the local inbox and release builds let you copy the report.
+- **Send feedback in the app** without signing in. The [forwarding service](feedback/README.md) emails your report to the developer and keeps the text for 30 days. You can leave an email address for follow-up. Copying the report omits the contact email. Attach up to three images. If you include diagnostics, they appear in the email body for text-only reports or as a TXT file alongside your images in the same email. Hide personal information before sharing.
 
 ## FAQ
 
@@ -93,54 +95,6 @@ AirPods talk to Apple devices over a private protocol (AAP) on a classic Bluetoo
 - The packet layout follows the community's reverse-engineering notes ([LibrePods](https://github.com/kavishdevar/librepods)). The code is an independent implementation
 - The equalizer (opcode `0x63`) and the firmware build number decoding (for example `9503472` → `9B47`) were worked out in this project. See `aap/AapProtocol.kt`
 - Automatic network requests check Apple’s firmware catalog and this repository’s releases. The feedback form only sends a report when you submit it. Diagnostic events exclude Bluetooth addresses, device names, serial numbers and raw packets. Opening GitHub does not share the form.
-
-## Build from source
-
-You need JDK 17 and the Android SDK.
-
-Everyday development needs no release key:
-
-```bash
-./gradlew testDebugUnitTest assembleDebug
-```
-
-This produces the test build: it is named AirPords Dev, uses the package name `com.yin.podsdroid.alpha`, and its version ends in `-alpha`.
-It installs next to the release build without replacing it. Running both at once makes them fight over the earbuds' control channel, so stop the release build while testing.
-
-### Publishing a release
-
-Releases are signed with a dedicated PKCS#12 keystore (alias `airpords`). Every release must use the same certificate, or users cannot update in place.
-The keystore and its password stay on the maintainer's machine. Do not commit them.
-
-Steps:
-
-1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`, commit, and push to `main`
-2. Write the release notes to `dist/release-notes-<version>.md`
-3. Run `scripts/release.sh`
-
-The script runs the unit tests and builds the signed APK, checks the signing certificate and version, tags and creates the GitHub release, then uploads the APK to Lanzou.
-It stops before publishing if the certificate is wrong, the version does not match, or the working tree has uncommitted changes.
-`scripts/release.sh --dry-run` builds and checks without publishing anything.
-
-What the machine needs:
-
-- The keystore, by default at `~/.config/airpords/airpords-release.p12`, or wherever `AIRPORDS_KEYSTORE` points
-- Its password, in the macOS Keychain item "AirPords Release Signing" or in `AIRPORDS_KEYSTORE_PASSWORD`
-- A logged-in `gh`
-- Lanzou (optional): how to set up the login and folder is described at the top of `scripts/lanzou-upload.py`. Without it, only GitHub is published
-
-To build by hand instead, set the two environment variables above and run `./gradlew assembleRelease`.
-The APK is written to `app/build/outputs/apk/release/app-release.apk`. Without the signing configuration the build fails rather than falling back to the debug certificate.
-
-Moving from v0.5.0 or earlier (debug-signed) to a release-signed version requires uninstalling the old one first, which clears the app's local settings.
-
-Code layout:
-
-- `aap/` protocol definitions, the L2CAP connection, sending and receiving
-- `ble/` parsing the earbuds' Bluetooth advertisements
-- `notify/` persistent notification, low battery alerts, connection popup, wake-up on connect
-- `firmware/` `update/` checks for earbud firmware and app versions
-- `ui/` the interface (Jetpack Compose). Design rules live in `ui/Theme.kt`
 
 ## Support the author
 
