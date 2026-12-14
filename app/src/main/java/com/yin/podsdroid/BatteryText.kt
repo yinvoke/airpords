@@ -1,6 +1,8 @@
 package com.yin.podsdroid
 
 import android.content.Context
+import com.yin.podsdroid.aap.AapMessage
+import com.yin.podsdroid.ble.BleStatus
 
 /** 界面、通知共用的电量取值：优先 AAP，其次 BLE 广播，最后是系统记录的总电量 */
 data class Levels(val left: Int?, val right: Int?, val case: Int?, val system: Int?) {
@@ -14,6 +16,16 @@ fun UiState.levels() = Levels(
     case = aap.battery?.case?.level ?: ble?.case,
     system = systemBattery,
 )
+
+internal fun batterySources(aap: AapMessage.Battery?, ble: BleStatus?): String {
+    fun source(level: Int?, fallback: Int?) = when {
+        level != null -> "AAP"
+        fallback != null -> "BLE"
+        else -> "?"
+    }
+    return listOf(source(aap?.left?.level, ble?.left), source(aap?.right?.level, ble?.right),
+        source(aap?.case?.level, ble?.case)).joinToString("/")
+}
 
 /** 一行文字的电量，例如"左 96% · 右 95% · 充电盒 80%" */
 fun Levels.text(context: Context): String {

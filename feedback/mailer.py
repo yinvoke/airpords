@@ -45,9 +45,13 @@ def classify(description, logs):
             return group
     # 仅在描述没有线索时参考最近的失败事件，正常握手和状态上报不参与分类。
     for line in reversed(logs.splitlines()):
-        match = re.fullmatch(r"\+\d+ms (MODE_UNCONFIRMED|STRENGTH_UNCONFIRMED|STRENGTH_WRITE_FAILED|SOCKET_FAILED|SOCKET_TIMEOUT|NO_SOCKET)(?: \d+)?", line)
+        match = re.fullmatch(r"\+\d+ms (MODE_UNCONFIRMED|MODE_UNAVAILABLE|STRENGTH_UNCONFIRMED|STRENGTH_WRITE_FAILED|SOCKET_FAILED|SOCKET_TIMEOUT|NO_SOCKET|CONNECT_FAILED|NO_DEVICE_DATA|BLE_SCAN_FAILED|SERVICE_BLOCKED|SERVICE_START_FAILED|POPUP_FAILED|NOTIFICATION_BLOCKED|LOW_BATTERY_BLOCKED)(?: \d+)?", line)
         if match:
-            return "降噪模式" if match[1].startswith(("MODE_", "STRENGTH_")) else "连接识别"
+            if match[1].startswith(("MODE_", "STRENGTH_")):
+                return "降噪模式"
+            if match[1].startswith(("SERVICE_", "POPUP_", "NOTIFICATION_", "LOW_")):
+                return "弹窗通知"
+            return "电量显示" if match[1].startswith("BLE_") else "连接识别"
     return "其他"
 
 

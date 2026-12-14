@@ -3,6 +3,7 @@ package com.yin.podsdroid.aap
 import android.annotation.SuppressLint
 import com.yin.podsdroid.feedback.Diagnostics
 import com.yin.podsdroid.feedback.Diagnostics.Event
+import com.yin.podsdroid.feedback.Diagnostics.EqStage
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,11 +36,12 @@ sealed interface AapConnection {
     data class Failed(val noSocket: Boolean, val detail: String?) : AapConnection
 }
 
-class ModeRequest(val mode: ListeningMode)
+class ModeRequest(val mode: ListeningMode, val previous: ListeningMode? = null)
 class StrengthRequest(val value: Int)
 
 data class AapState(
     val pendingMode: ModeRequest? = null,
+    val modeQueued: Boolean = false,
     val modeUnconfirmed: Boolean = false,
     val pendingStrength: StrengthRequest? = null,
     val reportedStrength: Int? = null,
@@ -53,24 +56,35 @@ data class AapState(
     /** 耳机上报过才有：支持自定义均衡器 */
     val eq: AapMessage.Eq? = null,
 ) {
+    val reportedMode get() = controls[Aap.Ctl.LISTENING_MODE]?.let(ListeningMode::of)
+    // 中途回包保留在 controls 供诊断和超时回退使用，不能抢走最后一次点击的选中态。
+    val displayMode get() = if (pendingMode != null) pendingMode.previous else reportedMode
+
+    fun requestMode(mode: ListeningMode): AapState {
+        if (pendingMode?.mode == mode) return this
+        return copy(pendingMode = ModeRequest(mode, displayMode), modeQueued = true, modeUnconfirmed = false)
+    }
+
+    fun beginModeWrite(request: ModeRequest) =
+        if (pendingMode === request) copy(modeQueued = false) else this
+
     fun reported(msg: AapMessage.Control): AapState {
         val isMode = msg.id == Aap.Ctl.LISTENING_MODE && ListeningMode.of(msg.value) != null
         val isStrength = msg.id == Aap.Ctl.AUTO_ANC_STRENGTH
         return copy(
             controls = controls + (msg.id to msg.value),
             controls2 = controls2 + (msg.id to msg.value2),
-            pendingMode = pendingMode?.takeUnless { isMode && it.mode.code == msg.value },
+            pendingMode = pendingMode?.takeUnless { !modeQueued && isMode && it.mode.code == msg.value },
             modeUnconfirmed = modeUnconfirmed && !isMode,
             pendingStrength = pendingStrength?.takeUnless { isStrength && it.value == msg.value },
             reportedStrength = if (isStrength) msg.value else reportedStrength,
         )
     }
 
-    fun needsModeRetry() = AirPodsModels.supportsAnc(info?.modelNumber) &&
-        controls[Aap.Ctl.LISTENING_MODE]?.let(ListeningMode::of) == null
+    fun needsModeRetry() = AirPodsModels.supportsAnc(info?.modelNumber) && reportedMode == null
 
     fun expire(request: ModeRequest) =
-        if (pendingMode === request) copy(pendingMode = null, modeUnconfirmed = true) else this
+        if (pendingMode === request) copy(pendingMode = null, modeQueued = false, modeUnconfirmed = true) else this
 
     fun expire(request: StrengthRequest) =
         if (pendingStrength === request) copy(pendingStrength = null) else this
@@ -137,10 +151,13 @@ class AapClient(
             }
             // 正在连接时再来的请求排队等待，而不是直接丢掉（例如耳机刚连上时触发的重连）
             connectLock.withLock {
-                if (gen != generation) return@withLock // 等待期间已经被 disconnect() 取消
+                if (gen != generation) return@withLock diagnostics.record(Event.CONNECT_CANCELLED)
                 val cur = _state.value.connection
                 if (cur is AapConnection.Connected) {
-                    if (cur.address == device.address) return@withLock
+                    if (cur.address == device.address) {
+                        diagnostics.record(Event.ALREADY_CONNECTED)
+                        return@withLock
+                    }
                     // 要连的是另一副耳机：先断开现在这副
                     disconnect()
                     gen = generation
@@ -204,7 +221,7 @@ class AapClient(
             }
         }
         if (gen != generation) return
-        if (attempts == 0) diagnostics.record(Event.NO_SOCKET)
+        if (attempts == 0) diagnostics.record(Event.NO_SOCKET) else diagnostics.record(Event.CONNECT_FAILED, attempts)
         val reason = when {
             attempts == 0 -> "无法创建 L2CAP socket：${lastError?.rootMessage() ?: "系统不支持隐藏 API"}"
             else -> "连接被拒绝：${lastError?.rootMessage() ?: "未知错误"}"
@@ -225,6 +242,13 @@ class AapClient(
             diagnostics.record(Event.HANDSHAKE_RETRY)
             log("未收到设备信息和电量，重新握手")
             handshake(s)
+            scope.launch {
+                delay(CONFIRM_TIMEOUT_MS)
+                val latest = _state.value
+                if (socket === s && latest.info == null && latest.battery == null) {
+                    diagnostics.record(Event.NO_DEVICE_DATA)
+                }
+            }
         } else if (state.needsModeRetry()) {
             // 收到电量不代表已经收到模式。只补订阅一次，不向耳机写入猜测的模式。
             diagnostics.record(Event.SUBSCRIBE_RETRY)
@@ -248,7 +272,10 @@ class AapClient(
             val input = s.inputStream
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) break
+                if (n < 0) {
+                    if (socket === s) diagnostics.record(Event.READ_EOF)
+                    break
+                }
                 if (n == 0) continue
                 if (socket !== s) break // 这条连接已经被换掉了
                 if (first) {
@@ -275,11 +302,12 @@ class AapClient(
         val msg = Aap.parse(packet)
         when (msg) {
             is AapMessage.Battery -> {
-                if (_state.value.battery == null) diagnostics.record(Event.BATTERY)
+                if (_state.value.battery != msg) diagnostics.battery(msg)
                 log("← 电量 L=${msg.left?.level} R=${msg.right?.level} 盒=${msg.case?.level}")
                 _state.update { it.copy(battery = msg) }
             }
             is AapMessage.EarDetection -> {
+                if (_state.value.ear != msg) diagnostics.ear(msg)
                 log("← 入耳 主=${msg.primary.name} 副=${msg.secondary.name}")
                 _state.update { it.copy(ear = msg) }
             }
@@ -287,37 +315,45 @@ class AapClient(
                 log("← 控制 0x%02X = %d, %d".format(msg.id, msg.value, msg.value2))
                 val before = _state.getAndUpdate { it.reported(msg) }
                 when (msg.id) {
-                    Aap.Ctl.LISTENING_MODE -> diagnostics.modeReported(msg.value, before.pendingMode?.mode)
+                    Aap.Ctl.LISTENING_MODE -> diagnostics.modeReported(msg.value,
+                        if (before.modeQueued) null else before.pendingMode?.mode)
                     Aap.Ctl.AUTO_ANC_STRENGTH -> {
                         diagnostics.record(Event.STRENGTH_REPORTED, msg.value)
                         if (before.pendingStrength?.value == msg.value) diagnostics.record(Event.STRENGTH_CONFIRMED, msg.value)
                     }
+                    else -> diagnostics.controlReported(msg)
                 }
             }
             is AapMessage.DeviceInfo -> {
-                diagnostics.record(Event.DEVICE_INFO)
+                diagnostics.deviceInfo(msg)
                 log("← 设备信息 ${msg.tokens.withIndex().joinToString(" | ") { "${it.index}=${it.value}" }}")
                 _state.update { it.copy(info = msg) }
             }
             is AapMessage.Eq -> {
+                diagnostics.eq(EqStage.REPORTED, msg.low, msg.mid, msg.high)
                 log("← 均衡器 低=${msg.low} 中=${msg.mid} 高=${msg.high}（头 ${msg.h0} ${msg.h1}）")
                 _state.update { it.copy(eq = msg) }
             }
-            is AapMessage.Other -> log("← opcode 0x%02X: %s".format(msg.opcode, packet.hex()))
-            null -> log("← ${packet.hex(48)}")
+            is AapMessage.Other -> {
+                diagnostics.unhandledPacket(knownHeader = true)
+                log("← opcode 0x%02X: %s".format(msg.opcode, packet.hex()))
+            }
+            null -> {
+                diagnostics.unhandledPacket(knownHeader = false)
+                log("← ${packet.hex(48)}")
+            }
         }
     }
 
     fun setListeningMode(mode: ListeningMode) {
         val s = socket ?: return diagnostics.record(Event.MODE_UNAVAILABLE, mode.code)
-        val request = ModeRequest(mode)
-        _state.update {
-            if (it.pendingMode != null) return diagnostics.record(Event.MODE_TAP_BUSY, mode.code)
+        val request = _state.updateAndGet {
+            if (it.pendingMode?.mode == mode) return diagnostics.record(Event.MODE_TAP_BUSY, mode.code)
             if (it.connection !is AapConnection.Connected || socket !== s) {
                 return diagnostics.record(Event.MODE_UNAVAILABLE, mode.code)
             }
-            it.copy(pendingMode = request, modeUnconfirmed = false)
-        }
+            it.requestMode(mode)
+        }.pendingMode ?: return
         diagnostics.record(Event.MODE_REQUEST, mode.code)
         scope.launch(Dispatchers.IO) {
             val timeout = launch {
@@ -342,9 +378,15 @@ class AapClient(
     }
 
     fun setControl(id: Int, value: Int, value2: Int = 0) {
-        val s = socket ?: return
         val strength = if (id == Aap.Ctl.AUTO_ANC_STRENGTH) StrengthRequest(value) else null
-        if (strength != null) diagnostics.record(Event.STRENGTH_REQUEST, value)
+        val request = if (strength == null) AapMessage.Control(id, value, value2) else null
+        if (request != null) diagnostics.controlRequested(request) else diagnostics.record(Event.STRENGTH_REQUEST, value)
+        val s = socket
+        if (s == null) {
+            if (request != null) diagnostics.controlWritten(request, false)
+            else diagnostics.record(Event.STRENGTH_WRITE_FAILED, value)
+            return
+        }
         scope.launch(Dispatchers.IO) {
             // 滑块先更新显示，诊断摘要只取耳机实际回报的值。
             _state.update {
@@ -352,7 +394,15 @@ class AapClient(
                 it.copy(controls = it.controls + (id to value), controls2 = it.controls2 + (id to value2),
                     pendingStrength = strength ?: it.pendingStrength)
             }
-            val written = send(Aap.control(id, value, value2), s)
+            val written = send(Aap.control(id, value, value2), s, control = request)
+            if (request != null) {
+                diagnostics.controlWritten(request, written)
+                if (written) {
+                    delay(CONFIRM_TIMEOUT_MS)
+                    diagnostics.controlTimeout(request)
+                }
+                return@launch
+            }
             if (strength == null) return@launch
             if (written) {
                 diagnostics.record(Event.STRENGTH_WRITTEN, value)
@@ -366,28 +416,37 @@ class AapClient(
     }
 
     fun setEq(low: Int, mid: Int, high: Int) {
+        diagnostics.eq(EqStage.REQUEST, low, mid, high)
         scope.launch(Dispatchers.IO) {
-            val cur = _state.value.eq ?: return@launch
+            val cur = _state.value.eq ?: return@launch diagnostics.eq(EqStage.FAILED, low, mid, high)
             val next = cur.with(low, mid, high)
             _state.update { it.copy(eq = next) }
-            send(Aap.eq(next))
+            val written = send(Aap.eq(next))
+            diagnostics.eq(if (written) EqStage.WRITTEN else EqStage.FAILED, next.low, next.mid, next.high)
         }
     }
 
     fun rename(name: String) {
+        diagnostics.record(Event.RENAME_REQUEST)
         scope.launch(Dispatchers.IO) {
-            send(Aap.rename(name))
+            diagnostics.record(if (send(Aap.rename(name))) Event.RENAME_WRITTEN else Event.RENAME_FAILED)
             _state.update { s -> s.copy(info = s.info?.copy(name = name)) }
         }
     }
 
     private suspend fun send(
         bytes: ByteArray, s: BluetoothSocket? = socket, request: ModeRequest? = null,
+        control: AapMessage.Control? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         writeLock.withLock {
             if (s == null || socket !== s) return@withLock false
-            if (request != null && _state.value.pendingMode !== request) return@withLock false
+            if (request != null) {
+                // 快速点 A → B → A 时，最后一次 A 排队期间收到的旧 A 不能取消新写入。
+                val before = _state.getAndUpdate { it.beginModeWrite(request) }
+                if (before.pendingMode !== request) return@withLock false
+            }
             try {
+                if (control != null) diagnostics.controlWriting(control)
                 s.outputStream.write(bytes)
                 s.outputStream.flush()
                 log("→ ${bytes.hex(32)}")
@@ -402,6 +461,7 @@ class AapClient(
 
     private fun recordClosure() {
         _state.value.pendingMode?.let { diagnostics.record(Event.MODE_INTERRUPTED, it.mode.code) }
+        _state.value.pendingStrength?.let { diagnostics.record(Event.STRENGTH_INTERRUPTED, it.value) }
         diagnostics.record(Event.SOCKET_CLOSED)
     }
 

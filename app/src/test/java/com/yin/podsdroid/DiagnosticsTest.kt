@@ -1,0 +1,177 @@
+package com.yin.podsdroid
+
+import com.yin.podsdroid.aap.*
+import com.yin.podsdroid.ble.BleStatus
+import com.yin.podsdroid.feedback.*
+import com.yin.podsdroid.feedback.Diagnostics.Event
+import org.junit.Assert.*
+import org.junit.Test
+
+class DiagnosticsTest {
+    private val info = AapMessage.DeviceInfo(
+        "secret-name", "A3441", "vendor", "serial", "9B47", "private",
+        null, null, null, "left-secret", "right-secret", listOf("raw"),
+    )
+
+    @Test fun lastSeenIsSanitizedAndNeverPresentedAsCurrent() {
+        val trace = Diagnostics { 0L }
+        fun render(state: AapState) = deviceSummary("test", "phone", "17", "OS", true, true,
+            true, false, state, lastHeadset = trace.lastHeadset())
+        trace.deviceInfo(info)
+        trace.record(Event.SOCKET_CLOSED)
+        val disconnected = render(AapState())
+        assertTrue("Last seen · AirPods A3441 · firmware 9B47" in disconnected)
+        assertFalse("A3441" in render(AapState(connection = AapConnection.Connected("secret", "address"))))
+        assertFalse("A3441" in trace.snapshot())
+        assertFalse("9B47" in trace.snapshot())
+        for (word in listOf("secret", "vendor", "serial", "private", "raw")) {
+            assertFalse(word in disconnected || word in trace.snapshot())
+        }
+        trace.deviceInfo(info.copy(modelNumber = "private", firmware = "serial"))
+        assertNull(trace.lastHeadset())
+        for (event in listOf(Event.TARGET_CHANGED, Event.FORGOTTEN)) {
+            trace.deviceInfo(info)
+            trace.record(event)
+            assertNull(trace.lastHeadset())
+        }
+        trace.deviceInfo(info)
+        trace.clear()
+        assertNull(trace.lastHeadset())
+    }
+
+    @Test fun faultContextSurvivesOverflowWithOneExplicitGapAndNoDuplicates() {
+        var ms = 0L
+        val trace = Diagnostics { ms }
+        trace.record(Event.SOCKET_CONNECTED)
+        trace.modeTap(ListeningMode.ANC, ListeningMode.ADAPTIVE, null)
+        trace.record(Event.MODE_REQUEST, 4)
+        trace.record(Event.MODE_WRITTEN, 4)
+        ms = 3000
+        trace.record(Event.MODE_UNCONFIRMED, 4)
+        repeat(200) { trace.record(Event.MODE_REPORTED, it) }
+        val history = trace.snapshot(true).lines()
+        assertEquals(120, history.size)
+        assertEquals(1, history.count { "MODE_UNCONFIRMED" in it })
+        assertTrue("+0ms MODE_TAP 2->4" in history)
+        assertTrue("+3000ms MODE_REPORTED 4" in history)
+        assertTrue("+3000ms EVENTS_OMITTED 87" in history)
+        assertEquals("+3000ms MODE_REPORTED 199", history[118])
+        assertEquals("+3000ms MODE_WAIT_MS 3000", history.last())
+        assertTrue(trace.snapshot().length < 16000)
+        trace.record(Event.CONNECT_FAILED, 3)
+        repeat(130) { trace.record(Event.BLE_AVAILABLE) }
+        assertTrue("CONNECT_FAILED 3" in trace.snapshot())
+        assertFalse("MODE_UNCONFIRMED" in trace.snapshot())
+        trace.clear()
+        repeat(150) { trace.record(Event.STARTUP) }
+        assertFalse("CONNECT_FAILED" in trace.snapshot())
+    }
+
+    @Test fun equalMillisecondEntriesArePreservedAtWindowBoundary() {
+        val trace = Diagnostics { 0L }
+        trace.record(Event.NO_SOCKET)
+        repeat(119) { trace.record(Event.AUTO_RETRY) }
+        assertEquals(119, trace.snapshot().lines().count { it == "+0ms AUTO_RETRY" })
+        assertFalse("OMITTED" in trace.snapshot())
+        trace.record(Event.AUTO_RETRY)
+        assertTrue("EVENTS_OMITTED 2" in trace.snapshot())
+        assertEquals(120, trace.snapshot().lines().size)
+    }
+
+    @Test fun controlOnlyConfirmsAfterWriteStartsAndUsesTheCorrectByte() {
+        val trace = Diagnostics { 0L }
+        val request = AapMessage.Control(Aap.Ctl.CALL_MANAGEMENT, 0, 3)
+        trace.controlReported(request)
+        assertEquals("", trace.snapshot())
+        trace.controlRequested(request)
+        trace.controlReported(request)
+        trace.controlWriting(request)
+        trace.controlWritten(request, true)
+        trace.controlReported(request.copy(value2 = 2))
+        trace.controlReported(request.copy(value = 1))
+        trace.controlTimeout(request)
+        assertEquals(listOf("REQUEST", "WRITTEN", "MISMATCH", "CONFIRMED"),
+            trace.snapshot().lines().map { it.substringAfter("CONTROL_").substringBefore(' ') })
+        assertTrue("CONTROL_MISMATCH CALL_MANAGEMENT=2" in trace.snapshot())
+        assertTrue("CONTROL_CONFIRMED CALL_MANAGEMENT=3" in trace.snapshot())
+    }
+
+    @Test fun controlRetriesDoNotInheritTimeoutsOrSurviveDisconnect() {
+        val trace = Diagnostics { 0L }
+        val old = AapMessage.Control(Aap.Ctl.MIC_MODE, 1, 0)
+        val retry = old.copy()
+        trace.controlRequested(old)
+        trace.controlRequested(retry)
+        trace.controlTimeout(old)
+        assertFalse("UNCONFIRMED" in trace.snapshot())
+        trace.controlTimeout(retry)
+        assertTrue("CONTROL_UNCONFIRMED MIC_MODE=1" in trace.snapshot())
+        trace.controlRequested(retry)
+        trace.record(Event.SOCKET_CLOSED)
+        trace.controlTimeout(retry)
+        trace.controlReported(retry)
+        assertTrue("CONTROL_INTERRUPTED MIC_MODE=1" in trace.snapshot())
+        assertEquals(1, trace.snapshot().lines().count { "UNCONFIRMED" in it })
+        trace.controlRequested(old)
+        trace.controlWritten(old, false)
+        trace.controlTimeout(old)
+        assertTrue(trace.snapshot().endsWith("CONTROL_FAILED MIC_MODE=1"))
+        trace.controlRequested(retry)
+        trace.clear()
+        trace.controlTimeout(retry)
+        assertEquals("", trace.snapshot())
+    }
+
+    @Test fun packetCountersAreBoundedAndSeparatedByConnection() {
+        val trace = Diagnostics { 0L }
+        trace.record(Event.SOCKET_CONNECTED)
+        repeat(500) { trace.unhandledPacket(knownHeader = true) }
+        trace.unhandledPacket(knownHeader = false)
+        val summary = "+0ms PACKET_COUNTS unparsed=1 unsupported=500"
+        assertEquals(listOf("+0ms SOCKET_CONNECTED", summary), trace.snapshot().lines())
+        trace.record(Event.SOCKET_CLOSED)
+        trace.record(Event.SOCKET_CONNECTED)
+        assertEquals(1, trace.snapshot().lines().count { it == summary })
+        trace.unhandledPacket(knownHeader = false)
+        assertTrue(trace.snapshot().endsWith("unparsed=1 unsupported=0"))
+        trace.clear()
+        assertEquals("", trace.snapshot())
+    }
+
+    @Test fun onlyFailureSignalsProvideFallbackMailCategories() {
+        fun category(event: String) = Feedback("id", "?", "", "+7ms $event").category()
+        assertEquals("弹窗通知", category("SERVICE_BLOCKED"))
+        assertEquals("电量显示", category("BLE_SCAN_FAILED 2"))
+        assertEquals("连接识别", category("NO_DEVICE_DATA"))
+        assertEquals("其他", category("SERVICE_STARTED"))
+        assertEquals("其他", category("SERVICE_BLOCKED untrusted"))
+    }
+
+    @Test fun mixedBatterySourcesDoNotExposeBleIdentity() {
+        val trace = Diagnostics { 0L }
+        val battery = AapMessage.Battery(PodBattery(72, false), null, PodBattery(40, true))
+        val ble = BleStatus(123, "private", 60, 80, 50, false, false, true, false, false, true, false, -45, 1000)
+        assertEquals("AAP/BLE/AAP", batterySources(battery, ble))
+        assertEquals("AAP/?/AAP", batterySources(battery, null))
+        trace.battery(battery)
+        trace.ear(AapMessage.EarDetection(PodPlacement.IN_EAR, PodPlacement.IN_CASE))
+        assertEquals("+0ms BATTERY L=72 R=? C=40+\n+0ms EAR IN_EAR/IN_CASE", trace.snapshot())
+    }
+
+    @Test fun textAndPhotoFormsRespectIndependentSelectionsEvenAfterOverflow() {
+        val trace = Diagnostics { 0L }
+        trace.deviceInfo(info)
+        trace.record(Event.CONNECT_FAILED, 2)
+        repeat(150) { trace.record(Event.AUTO_RETRY) }
+        val report = Feedback("abcdef01-1122-43aa-bbcc-0123456789ab", "test", "A3441", trace.snapshot())
+        for (photos in listOf(emptyList(), listOf(byteArrayOf(42)))) {
+            val logsOnly = report.copy(device = "").multipart("boundary", photos).decodeToString()
+            assertTrue(report.logs in logsOnly)
+            assertFalse("A3441" in logsOnly)
+            val deviceOnly = report.copy(logs = "").multipart("boundary", photos).decodeToString()
+            assertTrue("A3441" in deviceOnly)
+            assertFalse("CONNECT_FAILED" in deviceOnly)
+            assertFalse(".txt" in deviceOnly)
+        }
+    }
+}

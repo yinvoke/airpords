@@ -11,6 +11,7 @@ import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.levels
 import com.yin.podsdroid.deviceName
 import com.yin.podsdroid.repo
+import com.yin.podsdroid.feedback.Diagnostics.Event
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,9 +44,11 @@ class PodsService : Service() {
             )
         } catch (e: Exception) {
             // 没有蓝牙权限，或者系统不允许此刻从后台启动
+            repo.diagnostics.record(Event.SERVICE_BLOCKED)
             stopSelf()
             return START_NOT_STICKY
         }
+        if (watching == null) repo.diagnostics.record(Event.SERVICE_STARTED)
         repo.start()
         if (watching == null) watching = scope.launch {
             launch {
@@ -81,6 +84,7 @@ class PodsService : Service() {
     }
 
     override fun onDestroy() {
+        repo.diagnostics.record(Event.SERVICE_STOPPED)
         scope.cancel()
         super.onDestroy()
     }
@@ -91,7 +95,10 @@ class PodsService : Service() {
 
         fun start(context: Context, log: (String) -> Unit) {
             runCatching { ContextCompat.startForegroundService(context, Intent(context, PodsService::class.java)) }
-                .onFailure { log("启动常驻通知失败: $it") }
+                .onFailure {
+                    context.repo.diagnostics.record(Event.SERVICE_START_FAILED)
+                    log("启动常驻通知失败: $it")
+                }
         }
     }
 }

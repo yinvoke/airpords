@@ -101,6 +101,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.yin.podsdroid.MainActivity
 import com.yin.podsdroid.repo
+import com.yin.podsdroid.feedback.Diagnostics.Event
 import com.yin.podsdroid.ui.Ds
 import com.yin.podsdroid.ui.Header
 import com.yin.podsdroid.ui.Panel
@@ -127,13 +128,12 @@ object ConnectPopup {
 
     fun canShow(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    /** @return 弹出来了没有 */
-    fun show(context: Context, log: (String) -> Unit): Boolean {
+    fun show(context: Context, log: (String) -> Unit): Event {
         val app = context.applicationContext
-        if (!canShow(app)) return false
+        if (!canShow(app)) return Event.POPUP_DENIED
         // 息屏或锁屏时卡片看不到，交给通知（会显示在锁屏上）
         val locked = app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        if (locked || !app.getSystemService(PowerManager::class.java).isInteractive) return false
+        if (locked || !app.getSystemService(PowerManager::class.java).isInteractive) return Event.POPUP_INACTIVE
         dismissNow(app)
 
         // 悬浮窗拿不到系统栏的边距，自己读状态栏高度，让弹窗从状态栏下面出来
@@ -186,11 +186,11 @@ object ConnectPopup {
             app.getSystemService(WindowManager::class.java).addView(view, params)
             current = Shown(view, owner, visible)
             handler.postDelayed(::dismiss, MAX_MS)
-            true
+            Event.POPUP_SHOWN
         } catch (e: Exception) {
             owner.stop()
             log("弹窗显示失败: $e")
-            false
+            Event.POPUP_FAILED
         }
     }
 

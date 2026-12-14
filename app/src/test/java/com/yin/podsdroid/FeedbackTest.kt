@@ -84,6 +84,40 @@ class FeedbackTest {
         assertTrue(snapshot.endsWith("MODE_REPORTED 121"))
     }
 
+    @Test fun connectionActionsAreDistinctFromAutomaticConnection() {
+        val trace = Diagnostics { 0L }
+        trace.record(Diagnostics.Event.ACL_CONNECTED)
+        trace.record(ConnectAction.CONNECT_TAP)
+        trace.record(ConnectAction.MANUAL_RETRY)
+        trace.record(ConnectAction.PULL_REFRESH)
+        trace.record(Diagnostics.Event.ALREADY_CONNECTED)
+        assertEquals(listOf("ACL_CONNECTED", "CONNECT_TAP", "MANUAL_RETRY", "PULL_REFRESH", "ALREADY_CONNECTED"),
+            trace.snapshot().lines().map { it.removePrefix("+0ms ") })
+    }
+
+    @Test fun modeTapDistinguishesPendingTargetFromHighlightAndEarbudReport() {
+        var now = 0L
+        val trace = Diagnostics { now }
+        trace.modeTap(null, ListeningMode.TRANSPARENCY, null)
+        trace.record(Diagnostics.Event.MODE_SHOWN, 3)
+        trace.modeTap(ListeningMode.TRANSPARENCY, ListeningMode.OFF, null)
+        now += 977
+        trace.modeTap(ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.OFF)
+        now += 732
+        trace.modeReported(1, ListeningMode.ADAPTIVE)
+        now += 1303
+        trace.modeReported(4, ListeningMode.ADAPTIVE)
+        trace.record(Diagnostics.Event.MODE_SHOWN, 4)
+        val log = trace.snapshot().lines()
+        assertEquals("+0ms MODE_TAP ?->3", log.first())
+        assertTrue("+977ms MODE_TAP 3->4 pending=1" in log)
+        assertTrue("+1709ms MODE_MISMATCH 1" in log)
+        assertTrue("+3012ms MODE_CONFIRMED 4" in log)
+        assertEquals(listOf("+0ms MODE_SHOWN 3", "+3012ms MODE_SHOWN 4"), log.filter { "MODE_SHOWN" in it })
+        trace.clear()
+        assertEquals("", trace.snapshot())
+    }
+
     @Test fun firstModeTimingIgnoresInvalidReportsAndResetsOnReconnect() {
         var ms = 100L
         val trace = Diagnostics { ms }
@@ -114,7 +148,7 @@ class FeedbackTest {
     @Test fun missingModeDurationIsSnapshotOnlyAndBounded() {
         var now = 0L
         val trace = Diagnostics { now }
-        repeat(120) { trace.record(Diagnostics.Event.MANUAL_RETRY) }
+        repeat(120) { trace.record(ConnectAction.MANUAL_RETRY) }
         now = 500
         trace.record(Diagnostics.Event.SOCKET_CONNECTED)
         now = 6200

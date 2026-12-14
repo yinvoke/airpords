@@ -159,6 +159,10 @@ class InboxTest(unittest.TestCase):
         self.assertEqual(classify("?", "+2ms STRENGTH_WRITE_FAILED 50"), "降噪模式")
         self.assertEqual(classify("?", "+54ms STRENGTH_CONFIRMED 75"), "其他")
         self.assertEqual(classify("?", "+60ms NO_SOCKET"), "连接识别")
+        self.assertEqual(classify("?", "+7ms SERVICE_BLOCKED"), "弹窗通知")
+        self.assertEqual(classify("?", "+7ms BLE_SCAN_FAILED 2"), "电量显示")
+        self.assertEqual(classify("?", "+7ms NO_DEVICE_DATA"), "连接识别")
+        self.assertEqual(classify("?", "+7ms SERVICE_STARTED"), "其他")
         path = self.db.parent / "recipient"
         path.write_text("owner@example.test\n")
         with patch("mailer.RECIPIENT_FILE", path), patch.dict(os.environ, {}, clear=True):

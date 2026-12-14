@@ -6,6 +6,8 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import com.yin.podsdroid.feedback.Diagnostics
+import com.yin.podsdroid.feedback.Diagnostics.Event
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,6 +43,7 @@ class BleScanner(
     private val adapter: BluetoothAdapter,
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
+    private val diagnostics: Diagnostics,
 ) {
     private val _status = MutableStateFlow<BleStatus?>(null)
     val status: StateFlow<BleStatus?> = _status.asStateFlow()
@@ -54,13 +57,18 @@ class BleScanner(
         override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::onResult)
         override fun onScanFailed(errorCode: Int) {
             scanning = false
+            diagnostics.record(Event.BLE_SCAN_FAILED, errorCode)
             log("BLE 扫描失败，错误码 $errorCode")
         }
     }
 
     fun start() {
         if (scanning) return
-        val scanner = adapter.bluetoothLeScanner ?: run { log("蓝牙未开启，无法扫描"); return }
+        val scanner = adapter.bluetoothLeScanner ?: run {
+            diagnostics.record(Event.BLE_UNAVAILABLE)
+            log("蓝牙未开启，无法扫描")
+            return
+        }
         // 只按厂商 ID 过滤：部分 ROM（如 HyperOS）对带数据前缀的硬件过滤器处理有问题，收不到结果
         val filter = ScanFilter.Builder()
             .setManufacturerData(APPLE_ID, ByteArray(0))
@@ -70,8 +78,15 @@ class BleScanner(
             .build()
         // 不加任何过滤器：HyperOS 的硬件过滤会吞掉 AirPods 5 的双记录广播；前台时允许无过滤扫描
         runCatching { scanner.startScan(null, settings, callback) }
-            .onSuccess { scanning = true; log("开始 BLE 扫描 AirPods 广播") }
-            .onFailure { log("启动 BLE 扫描失败: ${it.message}") }
+            .onSuccess {
+                scanning = true
+                diagnostics.record(Event.BLE_SCAN_STARTED)
+                log("开始 BLE 扫描 AirPods 广播")
+            }
+            .onFailure {
+                diagnostics.record(Event.BLE_SCAN_FAILED)
+                log("启动 BLE 扫描失败: ${it.message}")
+            }
 
         janitor?.cancel()
         janitor = scope.launch {
@@ -91,6 +106,7 @@ class BleScanner(
         if (!scanning) return
         runCatching { adapter.bluetoothLeScanner?.stopScan(callback) }
         scanning = false
+        diagnostics.record(Event.BLE_SCAN_STOPPED)
     }
 
     private var appleSeen = 0
@@ -121,6 +137,7 @@ class BleScanner(
     private fun publish() {
         val best = pickBest()
         val cur = _status.value
+        if ((best == null) != (cur == null)) diagnostics.record(if (best == null) Event.BLE_LOST else Event.BLE_AVAILABLE)
         if (best == null || cur == null || best.copy(rssi = cur.rssi, seenAt = cur.seenAt) != cur) _status.value = best
     }
 

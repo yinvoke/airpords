@@ -121,10 +121,10 @@ object Notifications {
      * 低电量提醒，留在通知栏里直到用户划掉、电量恢复或耳机断开。
      * @param parts 电量低的那几项，例如"左耳 9% · 右耳 10%"
      */
-    fun showLowBattery(context: Context, state: UiState, parts: String, log: (String) -> Unit) {
+    fun showLowBattery(context: Context, state: UiState, parts: String, log: (String) -> Unit): Boolean {
         if (!canPost(context)) {
             log("没有通知权限，不发低电量提醒")
-            return
+            return false
         }
         val notification = NotificationCompat.Builder(context, CH_LOW_BATTERY)
             .setSmallIcon(smallIcon(state))
@@ -136,6 +136,7 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .build()
         context.getSystemService(NotificationManager::class.java).notify(ID_LOW_BATTERY, notification)
+        return true
     }
 
     fun cancelLowBattery(context: Context) {

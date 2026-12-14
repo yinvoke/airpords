@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yin.podsdroid.UiState
+import com.yin.podsdroid.feedback.ConnectAction
 import com.yin.podsdroid.feedback.DiagnosticSnapshot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
@@ -104,8 +105,9 @@ private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, F
 
 /** 界面能发出的全部操作 */
 class PodsActions(
-    val reconnect: () -> Unit,
-    val listeningMode: (ListeningMode) -> Unit,
+    val reconnect: (ConnectAction) -> Unit,
+    val listeningMode: (shown: ListeningMode?, target: ListeningMode, pending: ListeningMode?) -> Unit,
+    val modeShown: (ListeningMode) -> Unit,
     val ignoredModeTap: (ListeningMode, Boolean) -> Unit,
     val control: (Int, Int, Int) -> Unit,
     /** 均衡器：低 / 中 / 高频 0..100 */
@@ -204,7 +206,7 @@ private fun MainPage(
     val refreshState = rememberPullToRefreshState()
     PullToRefreshBox(
         isRefreshing = pulled,
-        onRefresh = { pulled = true; actions.reconnect() },
+        onRefresh = { pulled = true; actions.reconnect(ConnectAction.PULL_REFRESH) },
         modifier = Modifier.fillMaxSize(),
         state = refreshState,
         indicator = {
@@ -369,7 +371,7 @@ private fun Readout(label: String, pod: PodView, icon: Int, modifier: Modifier =
 // ───────────────────────── 未连接时的状态卡片 ─────────────────────────
 
 @Composable
-private fun StatusPanel(state: UiState, onReconnect: () -> Unit, onFeedback: () -> Unit) {
+private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, onFeedback: () -> Unit) {
     val p = LocalPalette.current
     var details by rememberSaveable { mutableStateOf(false) }
     val c = state.aap.connection
@@ -392,7 +394,10 @@ private fun StatusPanel(state: UiState, onReconnect: () -> Unit, onFeedback: () 
             }
             if (state.bluetoothOn && state.pairedDevice != null && c !is AapConnection.Connecting) {
                 Spacer(Modifier.height(Ds.s4))
-                PrimaryButton(if (c is AapConnection.Failed) stringResource(R.string.retry) else stringResource(R.string.connect_now), onClick = onReconnect)
+                val retry = c is AapConnection.Failed
+                PrimaryButton(stringResource(if (retry) R.string.retry else R.string.connect_now)) {
+                    onReconnect(if (retry) ConnectAction.MANUAL_RETRY else ConnectAction.CONNECT_TAP)
+                }
             }
             Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
                 if (c is AapConnection.Failed) {
@@ -428,12 +433,11 @@ private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Uni
     val p = LocalPalette.current
     val view = LocalView.current
     val controls = state.aap.controls
-    val reported = controls[Aap.Ctl.LISTENING_MODE]?.let(ListeningMode::of)
-    // 耳机放回充电盒、取出来时会连着报好几次模式，选中块会左右横跳：
-    // 只高亮耳机实际回报的模式，手动切换确认后不额外等待防抖。
+    val reported = state.aap.displayMode
     val pending = state.aap.pendingMode
     var current by remember { mutableStateOf(reported) }
     var requested by remember { mutableStateOf<ListeningMode?>(null) }
+    LaunchedEffect(current) { current?.let(actions.modeShown) }
     LaunchedEffect(reported, pending, state.aap.modeUnconfirmed) {
         if (pending != null) return@LaunchedEffect
         if (current != null && reported != requested && !state.aap.modeUnconfirmed) delay(MODE_SETTLE_MS)
@@ -459,10 +463,10 @@ private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Uni
                             .weight(1f)
                             .fillMaxHeight()
                             .clickable(remember { MutableInteractionSource() }, indication = null) {
-                                if (!on && pending == null) {
+                                if (mode != (pending?.mode ?: current)) {
                                     view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                     requested = mode
-                                    actions.listeningMode(mode)
+                                    actions.listeningMode(current, mode, pending?.mode)
                                 } else {
                                     actions.ignoredModeTap(mode, pending != null)
                                 }

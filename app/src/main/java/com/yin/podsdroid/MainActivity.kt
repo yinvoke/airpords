@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.yin.podsdroid.feedback.Diagnostics.Event
 import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.ui.PodsActions
 import com.yin.podsdroid.ui.PodsScreen
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
         val actions = PodsActions(
             reconnect = repo::connect,
             listeningMode = repo::setListeningMode,
+            modeShown = repo::onModeShown,
             ignoredModeTap = repo::onIgnoredModeTap,
             control = repo::setControl,
             eq = repo::setEq,
@@ -64,9 +66,14 @@ class MainActivity : ComponentActivity() {
             PodsTheme {
                 val launcher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
-                ) { granted = hasPermissions() }
+                ) {
+                    granted = hasPermissions()
+                    repo.diagnostics.record(Event.BT_PERMISSION_RESULT, if (granted) 1 else 0)
+                }
                 // 通知权限是可选的：不给也能用，只是没有常驻电量和连接提示
-                val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+                val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+                    repo.diagnostics.record(Event.NOTIFICATION_PERMISSION_RESULT, if (allowed) 1 else 0)
+                }
 
                 LaunchedEffect(granted) {
                     if (granted) {
@@ -78,7 +85,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val state by repo.state.collectAsStateWithLifecycle()
-                PodsScreen(state, repo.logs, actions, granted) { launcher.launch(permissions) }
+                PodsScreen(state, repo.logs, actions, granted) {
+                    repo.diagnostics.record(Event.BT_PERMISSION_REQUEST)
+                    launcher.launch(permissions)
+                }
             }
         }
     }

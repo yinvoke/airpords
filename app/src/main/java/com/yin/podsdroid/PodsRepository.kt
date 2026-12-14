@@ -1,8 +1,10 @@
 package com.yin.podsdroid
 
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.os.SystemClock
 import android.os.Build
+import com.yin.podsdroid.feedback.ConnectAction
 import com.yin.podsdroid.feedback.DiagnosticSnapshot
 import com.yin.podsdroid.feedback.Diagnostics
 import com.yin.podsdroid.feedback.Diagnostics.Event
@@ -36,6 +38,7 @@ import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.notify.PodsService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,6 +110,10 @@ class PodsRepository(private val app: Application) {
 
     /** 界面是否在前台：在前台时不再弹"已连接"的提示 */
     @Volatile var uiVisible = false
+        set(value) {
+            if (value != field) diagnostics.record(if (value) Event.UI_FOREGROUND else Event.UI_BACKGROUND)
+            field = value
+        }
     /** 这次连接已经提前弹过窗了（收到系统的已连接广播时），拿到电量后不用再弹 */
     @Volatile private var popupShown = false
 
@@ -115,9 +122,9 @@ class PodsRepository(private val app: Application) {
         _logs.update { (it + "${LocalTime.now().format(timeFmt)}  $msg").takeLast(300) }
     }
 
-    private val diagnostics = Diagnostics()
+    internal val diagnostics = Diagnostics(SystemClock::elapsedRealtime)
     private val aap = AapClient(scope, ::log, diagnostics)
-    private val ble = adapter?.let { BleScanner(it, scope, ::log) }
+    private val ble = adapter?.let { BleScanner(it, scope, ::log, diagnostics) }
     private val findSound = FindSound(app, scope)
 
     private val base = combine(btOn, pairedName, systemBattery) { on, paired, sys -> Triple(on, paired, sys) }
@@ -168,7 +175,25 @@ class PodsRepository(private val app: Application) {
         }
     }
 
+    // 只取本应用上次退出的原因类别，不读取堆栈、描述、时间或系统日志。
+    private var previousExit: String? = null
+
     init {
+        scope.launch {
+            previousExit = withContext(Dispatchers.IO) {
+                val reason = runCatching {
+                    app.getSystemService(ActivityManager::class.java)
+                        .getHistoricalProcessExitReasons(app.packageName, 0, 1).firstOrNull()?.reason
+                }.getOrNull()
+                when (reason) {
+                    ApplicationExitInfo.REASON_CRASH -> "CRASH"
+                    ApplicationExitInfo.REASON_CRASH_NATIVE -> "NATIVE_CRASH"
+                    ApplicationExitInfo.REASON_ANR -> "ANR"
+                    ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+                    else -> null
+                }
+            }
+        }
         scope.launch { watchConnection() }
         scope.launch { watchFirmware() }
         scope.launch { watchLowBattery() }
@@ -204,7 +229,7 @@ class PodsRepository(private val app: Application) {
     /** BLE 电量广播是可选的：没有扫描权限就不扫，其他功能照常 */
     private fun startScan() {
         val granted = ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-        if (granted) ble?.start()
+        if (granted) ble?.start() else diagnostics.record(Event.SCAN_PERMISSION_MISSING)
     }
 
     /**
@@ -215,11 +240,12 @@ class PodsRepository(private val app: Application) {
         if (!hasBluetoothPermission() || !isAirPods(d)) return false
         // 冷启动时也只走下面等待链路加密的连接，避免 start() 抢先发起一次。
         diagnostics.record(Event.ACL_CONNECTED)
+        lastPopupResult = null
         start(connectImmediately = false)
         log("检测到 ${d.name} 已连接，链路加密后连接控制通道（最多等 2 秒）")
         // 弹窗不等控制通道：耳机一连上手机就弹，电量读到后再填进去
         pairedName.value = displayName(d.name)
-        if (!popupShown && !uiVisible && prefs.settings.value.connectPopup && !aap.isConnected) popupShown = ConnectPopup.show(app, ::log)
+        if (!popupShown && !uiVisible && prefs.settings.value.connectPopup && !aap.isConnected) popupShown = tryPopup()
         // 耳机刚连上时链路还没加密，这时去连控制通道会和耳机自己发起的加密撞车。
         // 加密一般几百毫秒就好，好了就连，不用每次都等满 2 秒；读不到加密状态时还是等 2 秒
         connect(delayMs = 2000, force = true, target = d, ready = { isDeviceEncrypted(d) })
@@ -248,18 +274,31 @@ class PodsRepository(private val app: Application) {
     fun checkAppUpdate(silent: Boolean = false) {
         if (checkingUpdate.value) return
         lastUpdateCheck = SystemClock.elapsedRealtime()
-        if (!silent) checkingUpdate.value = true
+        if (!silent) {
+            checkingUpdate.value = true
+            diagnostics.record(Event.UPDATE_CHECK)
+        }
         scope.launch {
             val current = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
             val r = AppUpdate.check(current)
+            if (!silent) when (r) {
+                is AppUpdate.Result.Available -> diagnostics.record(Event.UPDATE_AVAILABLE)
+                is AppUpdate.Result.UpToDate -> diagnostics.record(Event.UP_TO_DATE)
+                AppUpdate.Result.NoRelease -> diagnostics.record(Event.NO_RELEASE)
+                is AppUpdate.Result.Failed -> when (r.reason) {
+                    AppUpdate.Failure.HTTP -> diagnostics.record(Event.UPDATE_HTTP, r.code)
+                    AppUpdate.Failure.NETWORK -> diagnostics.record(Event.UPDATE_NETWORK)
+                    AppUpdate.Failure.RATE_LIMITED -> diagnostics.record(Event.UPDATE_RATE_LIMITED)
+                }
+            }
             if (!silent || r is AppUpdate.Result.Available) appUpdate.value = r
             checkingUpdate.value = false
         }
     }
 
     /** 界面上手动点的连接：即使系统说耳机没连着也试一次 */
-    fun connect() {
-        diagnostics.record(Event.MANUAL_RETRY)
+    fun connect(action: ConnectAction) {
+        diagnostics.record(action)
         connect(0, force = true)
     }
 
@@ -282,6 +321,7 @@ class PodsRepository(private val app: Application) {
             if (candidates.isNotEmpty()) return
         }
         if (candidates.isEmpty()) {
+            diagnostics.forgetHeadset()
             currentDevice = null
             systemBattery.value = null
             pairedName.value = null
@@ -292,6 +332,7 @@ class PodsRepository(private val app: Application) {
         val device = target ?: candidates.keys.firstOrNull { deviceLink(it) == true } ?: candidates.keys.first()
         diagnostics.record(candidates.getValue(device))
         pairedName.value = displayName(device.name)
+        if (currentDevice != null && currentDevice != device) diagnostics.record(Event.TARGET_CHANGED)
         currentDevice = device
         systemBattery.value = readSystemBattery(device)
         val linked = deviceLink(device)
@@ -311,7 +352,11 @@ class PodsRepository(private val app: Application) {
         aap.connect(a, device, delayMs, ready)
     }
 
-    fun setListeningMode(mode: ListeningMode) = aap.setListeningMode(mode)
+    fun setListeningMode(shown: ListeningMode?, target: ListeningMode, pending: ListeningMode?) {
+        diagnostics.modeTap(shown, target, pending)
+        aap.setListeningMode(target)
+    }
+    fun onModeShown(mode: ListeningMode) = diagnostics.record(Event.MODE_SHOWN, mode.code)
     fun onIgnoredModeTap(mode: ListeningMode, busy: Boolean) =
         diagnostics.record(if (busy) Event.MODE_TAP_BUSY else Event.MODE_TAP_SELECTED, mode.code)
     fun setControl(id: Int, value: Int, value2: Int = 0) = aap.setControl(id, value, value2)
@@ -322,14 +367,24 @@ class PodsRepository(private val app: Application) {
         val n = name.trim()
         if (n.isEmpty()) return
         aap.rename(n)
-        runCatching { currentDevice?.setAlias(n) }.onFailure { log("设置系统别名失败: $it") }
+        runCatching { currentDevice?.setAlias(n) }.onFailure {
+            diagnostics.record(Event.ALIAS_FAILED)
+            log("设置系统别名失败: $it")
+        }
         pairedName.value = n
         log("已改名为 $n")
     }
 
     /** @return false 表示没找到可以出声的蓝牙耳机 */
     fun startFinding(): Boolean {
-        val ok = runCatching { findSound.start() }.onFailure { log("播放查找提示音失败: $it") }.getOrDefault(false)
+        diagnostics.record(Event.FIND_REQUEST)
+        val result = runCatching { findSound.start() }.onFailure { log("播放查找提示音失败: $it") }
+        val ok = result.getOrDefault(false)
+        diagnostics.record(when {
+            ok -> Event.FIND_STARTED
+            result.isFailure -> Event.FIND_FAILED
+            else -> Event.FIND_NO_OUTPUT
+        })
         finding.value = ok
         log(if (ok) "开始播放查找提示音" else "没有可用的蓝牙音频输出，无法播放查找提示音")
         return ok
@@ -338,6 +393,7 @@ class PodsRepository(private val app: Application) {
     fun stopFinding() {
         if (!finding.value) return
         findSound.stop()
+        diagnostics.record(Event.FIND_STOPPED)
         finding.value = false
     }
 
@@ -348,15 +404,28 @@ class PodsRepository(private val app: Application) {
 
     fun feedbackSnapshot(): DiagnosticSnapshot {
         val permission = hasBluetoothPermission()
-        val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+        val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})"
         val state = aap.state.value
+        val settings = prefs.settings.value
+        val broadcast = ble?.status?.value
+        fun granted(name: String) = ContextCompat.checkSelfPermission(app, name) == PackageManager.PERMISSION_GRANTED
+        fun status(check: () -> Boolean?) = runCatching(check).getOrNull()?.toString() ?: "?"
         return DiagnosticSnapshot(
             deviceSummary(
                 version, "${Build.MANUFACTURER} ${Build.MODEL}", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                 Build.VERSION.INCREMENTAL, permission, btOn.value, currentDevice != null,
                 if (permission) currentDevice?.let(::deviceLink) else null, state,
-                if (permission) audioProfileState() else null,
-            ),
+                if (permission) audioProfileState() else null, diagnostics.lastHeadset(),
+            ) + buildString {
+                appendLine()
+                previousExit?.let { appendLine("Previous app exit (system)=$it") }
+                append("BLE scanPermission=${granted(Manifest.permission.BLUETOOTH_SCAN)}")
+                appendLine(" finePermission=${granted(Manifest.permission.ACCESS_FINE_LOCATION)} available=${broadcast != null}")
+                appendLine("Battery sources L/R/C=${batterySources(state.battery, broadcast)} system=${systemBattery.value ?: "?"}")
+                appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert}")
+                append("System overlay=${status { ConnectPopup.canShow(app) }} notifications=${status { Notifications.canPost(app) }}")
+                append(" batteryExempt=${status { KeepAlive.isIgnoringBatteryOptimizations(app) }} autoStart=${status { KeepAlive.isAutoStartAllowed(app) }}")
+            },
             diagnostics.snapshot(state.connection is AapConnection.Connected && state.needsModeRetry()),
         )
     }
@@ -367,6 +436,7 @@ class PodsRepository(private val app: Application) {
     }.getOrNull() ?: -1
 
     fun setBatteryNotification(on: Boolean) {
+        diagnostics.record(Event.SET_NOTIFICATION, if (on) 1 else 0)
         prefs.setBatteryNotification(on)
         if (on && aap.isConnected) PodsService.start(app, ::log)
     }
@@ -376,14 +446,19 @@ class PodsRepository(private val app: Application) {
      * @return 取消配对成功了没有；失败时要用户自己到系统蓝牙设置里删除
      */
     fun forgetDevice(): Boolean {
+        diagnostics.record(Event.FORGET_REQUEST)
         val d = currentDevice
         stopFinding()
         aap.disconnect()
-        if (d == null) return false
+        if (d == null) {
+            diagnostics.record(Event.FORGET_FAILED)
+            return false
+        }
         // removeBond 是隐藏接口，被系统拦下时返回 false
         val ok = runCatching { d.javaClass.getMethod("removeBond").invoke(d) as? Boolean == true }
             .onFailure { log("取消配对失败: $it") }.getOrDefault(false)
         log("忽略设备 ${d.address}：${if (ok) "已取消配对" else "系统没有允许"}")
+        diagnostics.record(if (ok) Event.FORGOTTEN else Event.FORGET_FAILED)
         if (ok) {
             currentDevice = null
             pairedName.value = null
@@ -398,31 +473,63 @@ class PodsRepository(private val app: Application) {
         app.getSystemService(ActivityManager::class.java).clearApplicationUserData()
     }
 
-    fun setConnectPopup(on: Boolean) = prefs.setConnectPopup(on)
-    fun setLowBatteryAlert(on: Boolean) = prefs.setLowBatteryAlert(on)
+    fun setConnectPopup(on: Boolean) {
+        diagnostics.record(Event.SET_POPUP, if (on) 1 else 0)
+        prefs.setConnectPopup(on)
+    }
+    fun setLowBatteryAlert(on: Boolean) {
+        diagnostics.record(Event.SET_LOW_BATTERY, if (on) 1 else 0)
+        prefs.setLowBatteryAlert(on)
+    }
     fun setDebug(on: Boolean) = prefs.setDebug(on)
     fun setHideRecents(on: Boolean) = prefs.setHideRecents(on)
+
+    // 状态刷新时可能反复重试，仅记录结果变化。
+    private var lastPopupResult: Event? = null
+    private fun tryPopup(): Boolean {
+        val result = ConnectPopup.show(app, ::log)
+        if (lastPopupResult != result) diagnostics.record(result)
+        lastPopupResult = result
+        return result == Event.POPUP_SHOWN
+    }
 
     /** 连上耳机：启动常驻通知；拿到电量后弹一次"已连接" */
     private suspend fun watchConnection() {
         var wasConnected = false
         var announced = false
+        var notificationBlocked = false
         state.collect { s ->
             val connected = s.aap.connection is AapConnection.Connected
             if (connected && !wasConnected) {
                 announced = false
+                notificationBlocked = false
                 if (s.settings.batteryNotification) PodsService.start(app, ::log)
             }
             if (connected && !announced && s.aap.battery != null) {
                 // 界面开着、或者用户关了提示：这次连接不用再弹。
                 // 优先弹底部卡片；没有悬浮窗权限就发横幅通知；两样都不行则下次有机会再试
-                announced = popupShown || uiVisible || !s.settings.connectPopup ||
-                    ConnectPopup.show(app, ::log) || Notifications.showConnected(app, s, ::log)
+                announced = when {
+                    popupShown -> true
+                    uiVisible || !s.settings.connectPopup -> {
+                        diagnostics.record(if (uiVisible) Event.POPUP_FOREGROUND else Event.POPUP_DISABLED)
+                        true
+                    }
+                    tryPopup() -> true
+                    else -> {
+                        val posted = Notifications.showConnected(app, s, ::log)
+                        if (posted || !notificationBlocked) {
+                            diagnostics.record(if (posted) Event.CONNECT_NOTIFIED else Event.NOTIFICATION_BLOCKED)
+                        }
+                        notificationBlocked = !posted
+                        posted
+                    }
+                }
             }
             if (!connected && wasConnected) {
                 Notifications.cancelConnected(app)
                 ConnectPopup.dismiss()
                 popupShown = false
+                lastPopupResult = null
                 stopFinding()
                 // 控制通道偶尔会自己断开而耳机还连着手机：过几秒再接一次（耳机真断开了这里什么也不做）
                 if (btOn.value) scope.launch {
@@ -473,7 +580,8 @@ class PodsRepository(private val app: Application) {
                         .filter { (i, b) -> b != null && stages[i] > 0 }
                         .joinToString(" · ") { (i, b) -> "${app.getString(labels[i])} ${b!!.level}%" }
                     log("低电量提醒：$text")
-                    Notifications.showLowBattery(app, s, text, ::log)
+                    val posted = Notifications.showLowBattery(app, s, text, ::log)
+                    diagnostics.record(if (posted) Event.LOW_BATTERY_NOTIFIED else Event.LOW_BATTERY_BLOCKED)
                 }
             }
         }
