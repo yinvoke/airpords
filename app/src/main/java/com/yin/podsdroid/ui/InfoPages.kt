@@ -1,5 +1,9 @@
 package com.yin.podsdroid.ui
 
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.res.stringResource
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.R
@@ -58,7 +62,13 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFaq: () -
     }
 
     Spacer(Modifier.height(Ds.s4))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
+    Panel(Modifier.padding(horizontal = Ds.Margin)) {
+        Rows(buildList {
+            add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
+            // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有
+            if (Build.VERSION.SDK_INT >= 33) add { LanguageRow() }
+        })
+    }
     Spacer(Modifier.height(Ds.s3))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(listOf(
@@ -121,6 +131,33 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFaq: () -
         else -> {}
     }
     ResetSection(actions.reset)
+}
+
+/** 语言：默认跟随系统，也可以单独指定。和系统设置里的「应用语言」是同一个开关，两边改了都算数 */
+@RequiresApi(33)
+@Composable
+private fun LanguageRow() {
+    val ctx = LocalContext.current
+    val locales = remember { ctx.getSystemService(LocaleManager::class.java) }
+    // 0 跟随系统，1 中文，2 英文
+    var selected by remember {
+        val current = locales.applicationLocales
+        mutableIntStateOf(if (current.isEmpty) 0 else if (current[0].language == "zh") 1 else 2)
+    }
+    ChoiceRow(
+        stringResource(R.string.language),
+        // 语言名字用各自的写法，不跟着界面语言翻译
+        options = listOf(0 to stringResource(R.string.language_system), 1 to "中文", 2 to "English"),
+        selected = selected,
+    ) {
+        selected = it
+        // 语言变了系统会重建界面；所在的页面记在 rememberSaveable 里，不会跳回主页
+        locales.applicationLocales = when (it) {
+            1 -> LocaleList.forLanguageTags("zh")
+            2 -> LocaleList.forLanguageTags("en")
+            else -> LocaleList.getEmptyLocaleList()
+        }
+    }
 }
 
 // 接在「其他」页最下面

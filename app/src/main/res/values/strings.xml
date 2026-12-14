@@ -118,10 +118,10 @@
     <string name="info_model_name">Model Name</string>
     <string name="info_model_number">Model Number</string>
     <string name="info_serial">Serial Number</string>
-    <string name="info_serial_left">Left Serial Number</string>
-    <string name="info_serial_right">Right Serial Number</string>
+    <string name="info_serial_left">Serial (Left)</string>
+    <string name="info_serial_right">Serial (Right)</string>
     <string name="info_firmware">Firmware Version</string>
-    <string name="info_case_firmware">Case Firmware Version</string>
+    <string name="info_case_firmware">Case Firmware</string>
     <string name="info_bt_address">Bluetooth Address</string>
     <string name="tap_to_copy">Tap a row to copy</string>
     <string name="copied_fmt">%1$s copied</string>
@@ -143,6 +143,8 @@
     <string name="logs_hint">Packets exchanged with your AirPods. Only the latest 150 entries are shown. To turn off debug mode, tap Current Version in More five times.</string>
 
     <!-- More -->
+    <string name="language">Language / 语言</string>
+    <string name="language_system">System Default</string>
     <string name="no_browser">No browser found to open the link</string>
     <string name="current_version">Current Version</string>
     <string name="debug_off">Debug mode off</string>

@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">AirPords</string>
 
     <!-- Pages -->
     <string name="page_gestures">控制与手势</string>
@@ -143,6 +142,8 @@
     <string name="logs_hint">和耳机之间收发的数据包，只显示最近 150 条。在「其他」里连点五次「当前版本」可以关闭调试模式。</string>
 
     <!-- More -->
+    <string name="language">语言 / Language</string>
+    <string name="language_system">跟随系统</string>
     <string name="no_browser">没有找到可以打开链接的浏览器</string>
     <string name="current_version">当前版本</string>
     <string name="debug_off">已关闭调试模式</string>

@@ -1,5 +1,7 @@
 package com.yin.podsdroid.ui
 
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import android.provider.Settings
@@ -331,7 +333,18 @@ private fun Readout(label: String, pod: PodView, icon: Int, modifier: Modifier =
             color = if (level == null) p.ink3 else levelColor(level, pod.charging) ?: p.ink,
         )
         Spacer(Modifier.height(Ds.s1))
-        Text(listOfNotNull(label, pod.sub).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // 「充电盒 · 未连接」这样并排放；一行放不下时（英文比较长）状态换到第二行
+        val sub = pod.sub
+        var stacked by remember(label, sub) { mutableStateOf(false) }
+        if (sub == null || !stacked) {
+            Text(
+                listOfNotNull(label, sub).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (sub != null && it.hasVisualOverflow) stacked = true },
+            )
+        } else {
+            Text(label, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -374,6 +387,18 @@ private fun StatusPanel(state: UiState, onReconnect: () -> Unit) {
 }
 
 // ───────────────────────── 聆听模式 ─────────────────────────
+
+/** 模式名：只占一行，格子里放不下时（英文的 Transparency 加粗后）自动缩小一点 */
+@Composable
+private fun ModeLabel(mode: ListeningMode, on: Boolean, tint: Color) {
+    Text(
+        stringResource(mode.labelRes),
+        modifier = Modifier.padding(horizontal = Ds.s1),
+        style = Ds.Label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint,
+        maxLines = 1, softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = Ds.Label.fontSize, stepSize = 0.5.sp),
+    )
+}
 
 // 与 iPhone 一致的顺序
 private val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
@@ -422,7 +447,7 @@ private fun ModeDock(state: UiState, onListeningMode: (ListeningMode) -> Unit, o
                     ) {
                         ModeIcon(mode, tint, Modifier.size(24.dp))
                         Spacer(Modifier.height(Ds.s2))
-                        Text(stringResource(mode.labelRes), style = Ds.Label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
+                        ModeLabel(mode, on, tint)
                     }
                 }
             }
@@ -618,7 +643,7 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
                 ) {
                     ModeIcon(mode, tint, Modifier.size(24.dp))
                     Spacer(Modifier.height(Ds.s2))
-                    Text(stringResource(mode.labelRes), style = Ds.Label, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = tint)
+                    ModeLabel(mode, on, tint)
                 }
             }
         }
