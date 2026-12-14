@@ -5,7 +5,34 @@ local.properties
 *.iml
 .kotlin/
 dist/
-/docs/private/
+
+# Local drafts, exports and tool caches
+/promo/
+.DS_Store
+__pycache__/
+*.pyc
+*.tmp
+*.bak
+*~
+
+# Only reviewed public documents and artwork belong in Git (see CLAUDE.md).
+/docs/*
+!/docs/debug-testing.md
+!/docs/downloads.md
+
+/design/**
+!/design/icons/
+!/design/icons/make_icons.py
+!/design/readme/
+!/design/readme/logo.svg
+!/design/readme/title.svg
+!/design/readme/downloads.svg
+!/design/readme/screenshots/
+!/design/readme/screenshots/en/
+!/design/readme/screenshots/**/main.jpg
+!/design/readme/screenshots/**/audio.jpg
+!/design/readme/screenshots/**/gestures.jpg
+!/design/readme/screenshots/**/popup.jpg
 
 # Local signing keys
 *.jks

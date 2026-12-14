@@ -94,7 +94,6 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
     }
     val id = rememberSaveable(description, device, logs, selected, email) { UUID.randomUUID().toString() }
     val report = Feedback(id, description.trim(), if (device) data[0] else "", if (logs) data[1] else "", images, email)
-    val local = BuildConfig.FEEDBACK_URL.startsWith("http://127.0.0.1:")
     val configured = usesFormSubmit || BuildConfig.FEEDBACK_URL.isNotEmpty()
 
     if (receipt != null) {
@@ -132,11 +131,7 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
         FeedbackChannel(
             number = 2,
             title = stringResource(R.string.feedback_form),
-            note = when {
-                !configured -> stringResource(R.string.feedback_offline)
-                local -> stringResource(R.string.feedback_local)
-                else -> null
-            },
+            note = if (configured) null else stringResource(R.string.feedback_offline),
         )
         HorizontalDivider(Modifier.padding(horizontal = Ds.s5), color = p.line)
         Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4)) {

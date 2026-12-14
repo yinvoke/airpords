@@ -2,11 +2,14 @@
 AirPords 的耳机 / 充电盒图标（自绘）。
 全部用多边形近似（曲线采样成足够密的折线），这样能做"挖空"而不需要遮罩，
 之后可以原样转成 Android VectorDrawable 的 pathData。坐标系 24×24。
-运行：python3 make_icons.py  → 生成 *.svg 和 ../icons-preview.svg
+python3 design/icons/make_icons.py          生成本地图标和预览，输出到 design/build/
+python3 design/icons/make_icons.py android  另更新 Android 矢量图和 README 图标
 """
 import math, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+DESIGN = os.path.dirname(HERE)
+BUILD = os.path.join(DESIGN, 'build')
 GAP = 0.85  # 部件之间的缝
 
 
@@ -226,8 +229,10 @@ def icon_svg(name, color):
 
 
 if __name__ == '__main__':
+    icons_dir = os.path.join(BUILD, 'icons')
+    os.makedirs(icons_dir, exist_ok=True)
     for n in ICONS:
-        open(os.path.join(HERE, f'{n}.svg'), 'w').write(
+        open(os.path.join(icons_dir, f'{n}.svg'), 'w').write(
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{icon_svg(n, "#1d1d1f")}</svg>')
     order = ['pod_left', 'pod_right', 'case', 'pods_pair', 'pod_pro_left', 'pod_pro_right', 'case_pro', 'pods_pro_pair']
     labels = dict(zip(order, ['左耳', '右耳', '充电盒', '一对', 'Pro 左耳', 'Pro 右耳', 'Pro 充电盒', 'Pro 一对']))
@@ -258,7 +263,7 @@ if __name__ == '__main__':
             out.append(place(n, 70 + i * 135 + j * 60, y0 + 40 + (48 - sz) // 2, sz, '#1d1d1f'))
     out.append(f'<text x="70" y="{y0 + 160}" font-size="18" fill="#86868b">小尺寸（48 / 24 px，通知栏图标大约是 24）</text>')
     out.append('</svg>')
-    open(os.path.join(HERE, '..', 'icons-preview.svg'), 'w').write('\n'.join(out))
+    open(os.path.join(BUILD, 'icons-preview.svg'), 'w').write('\n'.join(out))
 
 
 # ───────── 导出成 Android VectorDrawable ─────────
@@ -303,8 +308,7 @@ def export_android(res_dir):
     open(os.path.join(d, 'ic_launcher_symbol.xml'), 'w').write(
         vector_xml('pods_pair', '#FF1D1D1F', size_dp=108, viewport=108, scale=round(s, 4), offset=round(54 - 12 * s, 3)))
     # README 用的 logo：和桌面图标同一个画面（中间 72dp），带圆角底色
-    docs = os.path.join(HERE, '..', '..', 'docs')
-    open(os.path.join(docs, 'logo.svg'), 'w').write(logo_svg(s))
+    open(os.path.join(DESIGN, 'readme', 'logo.svg'), 'w').write(logo_svg(s))
 
 
 # 桌面图标里耳机图形的宽度（dp）。44 时图形的外接圆半径约 28，在 33 的安全区内

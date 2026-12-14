@@ -1,13 +1,13 @@
 <p align="right">简体中文 · <a href="README.en.md">English</a></p>
 
-<img src="docs/logo.svg" alt="AirPords 图标" width="150" align="left" hspace="20">
+<img src="design/readme/logo.svg" alt="AirPords 图标" width="150" align="left" hspace="20">
 
-<img src="docs/title.svg" alt="AirPords" height="56"><br>
+<img src="design/readme/title.svg" alt="AirPords" height="56"><br>
 **在安卓手机上像 iPhone 一样管理 AirPods：看电量、切换噪声控制、调均衡器、改手势**<br>
 免费、开源、没有广告，不需要 root<br>
 [![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/yinvoke/airpords?label=stars&color=e3a008)](https://github.com/yinvoke/airpords)
-[![GitHub 和蓝奏云 APK 下载总数](docs/downloads.svg)](docs/downloads.md)
+[![GitHub 和蓝奏云 APK 下载总数](design/readme/downloads.svg)](docs/downloads.md)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#已测试的设备)
 
@@ -22,10 +22,10 @@
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="docs/screenshots/main.jpg" alt="主页"><br>主页</td>
-    <td align="center" width="25%"><img src="docs/screenshots/audio.jpg" alt="音频与路径"><br>音频与路径</td>
-    <td align="center" width="25%"><img src="docs/screenshots/gestures.jpg" alt="控制与手势"><br>控制与手势</td>
-    <td align="center" width="25%"><img src="docs/screenshots/popup.jpg" alt="连接弹窗"><br>连接弹窗</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/main.jpg" alt="主页"><br>主页</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/audio.jpg" alt="音频与路径"><br>音频与路径</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/gestures.jpg" alt="控制与手势"><br>控制与手势</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/popup.jpg" alt="连接弹窗"><br>连接弹窗</td>
   </tr>
 </table>
 
@@ -76,7 +76,7 @@ GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com
 遇到问题后打开「其他 → 问题反馈」。未连接、尚未授予蓝牙权限或模式切换未获确认时，也可以直接在对应页面点「问题反馈」。
 
 - **[在 GitHub 提交 Issue](https://github.com/yinvoke/airpords/issues/new)**。通常处理更快，还能跟踪进度。请写明手机型号、系统版本、耳机型号、应用版本和复现步骤。内容公开，请勿贴出原始日志、序列号或个人信息。
-- **应用内反馈**无需登录。可以选填联系邮箱，方便我们跟进问题或在修复后通知你。复制文字时不包含该邮箱。点击「提交反馈」后，[邮件转发服务](feedback/README.md) 会将反馈发至开发者邮箱，文字保留 30 天。可附上最多 3 张图片，分别勾选设备信息和诊断日志，提交前可以预览。有图时，图片和勾选的诊断日志（TXT）随同一封邮件发送。无图时，勾选的日志放在正文。请先遮挡个人信息。
+- **应用内反馈**无需登录。可以选填联系邮箱，方便我们跟进问题或在修复后通知你。复制文字时不包含该邮箱。点击「提交反馈」后，邮件转发服务 会将反馈发至开发者邮箱，文字保留 30 天。可附上最多 3 张图片，分别勾选设备信息和诊断日志，提交前可以预览。有图时，图片和勾选的诊断日志（TXT）随同一封邮件发送。无图时，勾选的日志放在正文。请先遮挡个人信息。
 
 ## 常见问题
 
@@ -99,7 +99,7 @@ AirPods 和 Apple 设备之间用一套私有协议（AAP）通信，跑在经�
 
 觉得好用的话，欢迎点个 Star ⭐，或者用微信扫下面的赞赏码请作者喝杯咖啡。
 
-<img src="docs/reward.jpg" alt="微信赞赏码" width="320">
+<img src="app/src/main/res/drawable-nodpi/reward_code.jpg" alt="微信赞赏码" width="320">
 
 ### Star 历史
 

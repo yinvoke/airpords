@@ -38,12 +38,12 @@ data class Feedback(
         when {
             description.isBlank() || !validContact(contact) -> false
             usesFormSubmit -> sendForm()
-            BuildConfig.FEEDBACK_URL.isNotEmpty() -> sendToInbox()
+            BuildConfig.FEEDBACK_URL.isNotEmpty() -> sendToEndpoint()
             else -> false
         }
     }
 
-    private fun sendToInbox(): Boolean {
+    private fun sendToEndpoint(): Boolean {
         val payload = JSONObject().put("id", id).put("description", description)
             .put("device", device).put("logs", logs)
         if (contact.isNotEmpty()) payload.put("contact", contact)

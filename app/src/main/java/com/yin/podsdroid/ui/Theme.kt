@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * 设计规范（见 design/mockups-3.html）。界面里的圆角、间距、字号、颜色只从这里取。
+ * 设计规范。界面里的圆角、间距、字号、颜色只从这里取。
  */
 object Ds {
     // 圆角：同心规则，内层圆角 = 外层圆角 − 内边距

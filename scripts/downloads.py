@@ -129,7 +129,7 @@ def main():
     if args.write:
         image = badge(sum(gh.values()), sum(lz.values()), date)
         (ROOT / "docs/downloads.md").write_text(summary, encoding="utf-8")
-        (ROOT / "docs/downloads.svg").write_text(image, encoding="utf-8")
+        (ROOT / "design/readme/downloads.svg").write_text(image, encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 8
         versionName = "0.6.0"
+        buildConfigField("String", "FEEDBACK_URL", "\"$feedbackUrl\"")
         buildConfigField("String", "FORM_ID", "\"$formId\"")
     }
 
@@ -48,11 +49,8 @@ android {
             // 调试包和正式包的签名不同，装不到正式版上面；换个包名就能和正式版并存，用来在发版前真机试一遍
             applicationIdSuffix = ".alpha"
             versionNameSuffix = "-alpha"
-            val url = feedbackUrl.ifEmpty { if (formId.isBlank()) "http://127.0.0.1:8765/v1/feedback" else "" }
-            buildConfigField("String", "FEEDBACK_URL", "\"$url\"")
         }
         release {
-            buildConfigField("String", "FEEDBACK_URL", "\"$feedbackUrl\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -60,7 +58,7 @@ android {
         }
     }
 
-    sourceSets.getByName("androidTest").assets.srcDir("../docs/screenshots")
+    sourceSets.getByName("androidTest").assets.srcDir("../design/readme/screenshots")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -106,6 +104,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    // Compose 间接引入的 Espresso 3.5.0 在 Android 17 上无法初始化输入事件。
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     testImplementation("junit:junit:4.13.2")
 }

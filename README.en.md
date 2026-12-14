@@ -1,13 +1,13 @@
 <p align="right"><a href="README.md">简体中文</a> · English</p>
 
-<img src="docs/logo.svg" alt="AirPords icon" width="150" align="left" hspace="20">
+<img src="design/readme/logo.svg" alt="AirPords icon" width="150" align="left" hspace="20">
 
-<img src="docs/title.svg" alt="AirPords" height="56"><br>
+<img src="design/readme/title.svg" alt="AirPords" height="56"><br>
 **Manage your AirPods on Android. Check battery levels, switch noise control modes, adjust the equalizer and customize gestures.**<br>
 Free, open source, no ads, no root<br>
 [![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
 [![GitHub Stars](https://img.shields.io/github/stars/yinvoke/airpords?label=stars&color=e3a008)](https://github.com/yinvoke/airpords)
-[![APK downloads on GitHub and Lanzou](docs/downloads.svg)](docs/downloads.md)
+[![APK downloads on GitHub and Lanzou](design/readme/downloads.svg)](docs/downloads.md)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#tested-devices)
 
@@ -22,10 +22,10 @@ Free, open source, no ads, no root<br>
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="docs/screenshots/en/main.jpg" alt="Home screen"><br>Home</td>
-    <td align="center" width="25%"><img src="docs/screenshots/en/audio.jpg" alt="Audio settings"><br>Audio</td>
-    <td align="center" width="25%"><img src="docs/screenshots/en/gestures.jpg" alt="Controls and gestures"><br>Controls &amp; Gestures</td>
-    <td align="center" width="25%"><img src="docs/screenshots/en/popup.jpg" alt="Connection popup"><br>Connection popup</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/main.jpg" alt="Home screen"><br>Home</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/audio.jpg" alt="Audio settings"><br>Audio</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/gestures.jpg" alt="Controls and gestures"><br>Controls &amp; Gestures</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/popup.jpg" alt="Connection popup"><br>Connection popup</td>
   </tr>
 </table>
 
@@ -78,7 +78,7 @@ Open **More → Send Feedback**. You can also report a problem from the permissi
 - **[Open a GitHub issue](https://github.com/yinvoke/airpords/issues/new)** for faster handling and progress updates. Include phone, OS, AirPods model, app version and steps to reproduce. Issues are public. Keep raw logs, serial numbers and personal information private.
 - **In-app feedback** works without signing in. You can attach up to three images, choose whether to include device information and diagnostic logs, and preview the report. An optional email address lets us follow up or notify you of a fix. It’s left out when you copy the report text. Hide personal details in images before sending.
 
-When you tap **Send feedback**, the [forwarding service](feedback/README.md) emails your report to the developer and keeps the text for 30 days. If you include logs, they appear in the email body or, when you attach images, as a TXT file in the same email.
+When you tap **Send feedback**, the forwarding service emails your report to the developer and keeps the text for 30 days. If you include logs, they appear in the email body or, when you attach images, as a TXT file in the same email.
 
 ## FAQ
 

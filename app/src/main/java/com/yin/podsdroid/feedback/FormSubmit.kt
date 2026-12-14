@@ -10,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-// 保持与本地收件箱的主题规则一致。主题只使用固定分类和随机编号。
+// 主题只使用固定分类和随机编号。
 private val categories = listOf(
     "闪退卡顿" to Regex("""闪退|崩溃|卡死|应用无响应|打不开应用|\b(crash(?:es|ed|ing)?|freez(?:e|es|ing)|hangs?|anr)\b""", RegexOption.IGNORE_CASE),
     "功能建议" to Regex("""建议|希望增加|希望支持|能否增加|能不能加|功能请求|feature request|suggestion|please add""", RegexOption.IGNORE_CASE),

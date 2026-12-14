@@ -41,7 +41,6 @@
     <string name="feedback_logs">诊断日志</string>
     <string name="feedback_empty">暂无记录</string>
     <string name="feedback_preview">预览反馈内容</string>
-    <string name="feedback_local">发送到本地测试电脑，可转发至开发者邮箱。</string>
     <string name="feedback_offline">此版本仅支持复制反馈。</string>
     <string name="feedback_send">提交反馈</string>
     <string name="feedback_sending">正在提交…</string>

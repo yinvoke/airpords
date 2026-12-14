@@ -42,7 +42,6 @@
     <string name="feedback_logs">Diagnostic log</string>
     <string name="feedback_empty">No logs yet</string>
     <string name="feedback_preview">Preview report</string>
-    <string name="feedback_local">Sent to the test computer for optional email forwarding.</string>
     <string name="feedback_offline">You can only copy feedback in this build.</string>
     <string name="feedback_send">Send feedback</string>
     <string name="feedback_sending">Sending…</string>

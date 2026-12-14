@@ -1,6 +1,0 @@
-<network-security-config>
-    <!-- adb reverse 本地联调，仅调试版的回环地址允许明文。 -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">127.0.0.1</domain>
-    </domain-config>
-</network-security-config>
