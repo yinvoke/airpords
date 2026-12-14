@@ -20,7 +20,7 @@
     <!-- Feedback -->
     <string name="page_feedback">Send Feedback</string>
     <string name="feedback_github">Open a GitHub issue</string>
-    <string name="feedback_github_note">Public, usually faster, with progress updates.</string>
+    <string name="feedback_github_note">Get a faster response, track progress more easily, or contribute a pull request.</string>
     <string name="feedback_form">In-app feedback</string>
     <string name="feedback_description">What happened?</string>
     <string name="feedback_example">For example, music plays but the app says my AirPods are disconnected.</string>
@@ -42,9 +42,7 @@
     <string name="feedback_logs">Diagnostic log</string>
     <string name="feedback_empty">No logs yet</string>
     <string name="feedback_preview">Preview report</string>
-    <string name="feedback_privacy">Send to the developer’s inbox without signing in.</string>
     <string name="feedback_local">Sent to the test computer for optional email forwarding.</string>
-    <string name="feedback_email_note">Email the developer without signing in.</string>
     <string name="feedback_offline">You can only copy feedback in this build.</string>
     <string name="feedback_send">Send feedback</string>
     <string name="feedback_sending">Sending…</string>

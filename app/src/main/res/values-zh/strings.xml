@@ -19,7 +19,7 @@
     <!-- Feedback -->
     <string name="page_feedback">问题反馈</string>
     <string name="feedback_github">在 GitHub 提交 Issue</string>
-    <string name="feedback_github_note">公开提交，通常处理更快，可跟踪进度。</string>
+    <string name="feedback_github_note">处理得更快，可以更好地跟踪进度，同时也可以自己提交MR参与共建</string>
     <string name="feedback_form">应用内反馈</string>
     <string name="feedback_description">问题描述</string>
     <string name="feedback_example">例如，耳机能播放音乐，但应用显示未连接。</string>
@@ -41,9 +41,7 @@
     <string name="feedback_logs">诊断日志</string>
     <string name="feedback_empty">暂无记录</string>
     <string name="feedback_preview">预览反馈内容</string>
-    <string name="feedback_privacy">无需登录，发送至开发者收件箱。</string>
     <string name="feedback_local">发送到本地测试电脑，可转发至开发者邮箱。</string>
-    <string name="feedback_email_note">无需登录，发至开发者邮箱。</string>
     <string name="feedback_offline">此版本仅支持复制反馈。</string>
     <string name="feedback_send">提交反馈</string>
     <string name="feedback_sending">正在提交…</string>

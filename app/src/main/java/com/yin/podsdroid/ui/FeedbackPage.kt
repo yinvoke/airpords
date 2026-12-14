@@ -132,12 +132,11 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
         FeedbackChannel(
             number = 2,
             title = stringResource(R.string.feedback_form),
-            note = stringResource(when {
-                usesFormSubmit -> R.string.feedback_email_note
-                !configured -> R.string.feedback_offline
-                local -> R.string.feedback_local
-                else -> R.string.feedback_privacy
-            }),
+            note = when {
+                !configured -> stringResource(R.string.feedback_offline)
+                local -> stringResource(R.string.feedback_local)
+                else -> null
+            },
         )
         HorizontalDivider(Modifier.padding(horizontal = Ds.s5), color = p.line)
         Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4)) {
@@ -294,7 +293,7 @@ private fun RowScope.FeedbackOption(
 }
 
 @Composable
-private fun FeedbackChannel(number: Int, title: String, note: String, onOpen: (() -> Unit)? = null) {
+private fun FeedbackChannel(number: Int, title: String, note: String?, onOpen: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val action = if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier
     Row(Modifier.fillMaxWidth().then(action).padding(horizontal = Ds.s5, vertical = Ds.s4)) {
@@ -304,8 +303,10 @@ private fun FeedbackChannel(number: Int, title: String, note: String, onOpen: ((
         Spacer(Modifier.width(Ds.s3))
         Column(Modifier.weight(1f)) {
             Text(title, style = Ds.Title, color = p.ink)
-            Spacer(Modifier.height(Ds.s1))
-            Text(note, style = Ds.Foot, color = p.ink2)
+            if (note != null) {
+                Spacer(Modifier.height(Ds.s1))
+                Text(note, style = Ds.Foot, color = p.ink2)
+            }
         }
         if (onOpen != null) {
             Spacer(Modifier.width(Ds.s2))
