@@ -246,7 +246,12 @@ private fun MainPage(
                         LinkRow(stringResource(R.string.page_background), stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }) { onOpen(Page.Background) }
                     }
                     add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
-                    add { LinkRow(stringResource(R.string.page_other), stringResource(R.string.tap_to_update).takeIf { state.newAppVersion != null }) { onOpen(Page.Version) } }
+                    add {
+                        UpdateLinkRow(
+                            stringResource(R.string.page_other),
+                            state.newAppVersion?.let { stringResource(R.string.app_update_available) },
+                        ) { onOpen(Page.Version) }
+                    }
                     if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs)) { onOpen(Page.Logs) } }
                 })
             }

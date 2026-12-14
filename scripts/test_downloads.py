@@ -46,6 +46,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn("**128**", text)
         svg = ET.fromstring(downloads.badge(122, 6, "2026-12-14"))
         self.assertIn("128 (GitHub 122, Lanzou 6)", svg.attrib["aria-label"])
+        self.assertIsNotNone(svg.find(".//{*}rect[@fill='#c45100']"))
 
 
 if __name__ == "__main__":

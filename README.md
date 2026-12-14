@@ -6,6 +6,7 @@
 **在安卓手机上像 iPhone 一样管理 AirPods：看电量、切换噪声控制、调均衡器、改手势**<br>
 免费、开源、没有广告，不需要 root<br>
 [![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
+[![GitHub Stars](https://img.shields.io/github/stars/yinvoke/airpords?label=stars&color=e3a008)](https://github.com/yinvoke/airpords)
 [![GitHub 和蓝奏云 APK 下载总数](docs/downloads.svg)](docs/downloads.md)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#已测试的设备)
@@ -33,10 +34,12 @@
 - 通知栏电量展示
 - 低电量提醒
 - 降噪模式调整
-- 支持耳机原生功能设置
+- 调整均衡器、通话手势等耳机设置
 - 查找耳机
 - 连接弹窗
 - 设备信息
+- 中英文界面，可在「其他 → 语言」选择中文、英文或跟随系统
+- 通过 GitHub Issue 或应用内表单反馈问题
 
 ### 不支持的功能
 
@@ -52,11 +55,9 @@
 
 GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com/b00oeeydyf)（密码 `4z4x`）：打开后选版本号最大的那个 `AirPords-x.x.x.apk`。两边是同一个安装包。
 
-从 v0.5.0 或更早的调试签名版换到正式签名版，需要先卸载旧版再安装。卸载会清除应用的本地设置。
+打开 AirPords 时会自动检查更新。发现新版本后，首页「其他」旁会显示提示。也可以在「其他 → 检查更新」手动检查。
 
-以后有新版本，App 里「其他 → 检查更新」会提示。
-
-第一次打开：
+### 首次使用
 
 1. 先在系统的蓝牙设置里配对并连上 AirPods
 2. 打开 AirPords，允许「附近的设备」权限
@@ -75,7 +76,7 @@ GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com
 遇到问题后打开「其他 → 问题反馈」。未连接、尚未授予蓝牙权限或模式切换未获确认时，也可以直接在对应页面点「问题反馈」。
 
 - **[在 GitHub 提交 Issue](https://github.com/yinvoke/airpords/issues/new)**。通常处理更快，还能跟踪进度。请写明手机型号、系统版本、耳机型号、应用版本和复现步骤。内容公开，请勿贴出原始日志、序列号或个人信息。
-- **应用内反馈**无需登录。可以选填联系邮箱，方便我们跟进问题或在修复后通知你。复制文字时不包含该邮箱。点击「提交反馈」后，[邮件转发服务](feedback/README.md) 会将反馈发至开发者邮箱，文字保留 30 天。最多可选 3 张图片。有图时，图片和勾选的诊断日志（TXT）随同一封邮件发送。无图时，勾选的日志放在正文。请先遮挡个人信息。
+- **应用内反馈**无需登录。可以选填联系邮箱，方便我们跟进问题或在修复后通知你。复制文字时不包含该邮箱。点击「提交反馈」后，[邮件转发服务](feedback/README.md) 会将反馈发至开发者邮箱，文字保留 30 天。可附上最多 3 张图片，分别勾选设备信息和诊断日志，提交前可以预览。有图时，图片和勾选的诊断日志（TXT）随同一封邮件发送。无图时，勾选的日志放在正文。请先遮挡个人信息。
 
 ## 常见问题
 
@@ -84,7 +85,7 @@ App 里「其他 → 常见问题」有更完整的说明，这里列几条最�
 - **一直显示「未连接」**：先在系统蓝牙里连上耳机，再回到主页下拉刷新。耳机正在给 iPhone / Mac 用时可能连在那边，在手机蓝牙列表里点一下耳机切回来。
 - **戴上耳机不会自动连手机**：耳机也在 Mac、iPhone 或 iPad 上用过的话，戴上时多半是被附近的 Apple 设备先接走了。在主页点「立即连接」，或在手机蓝牙列表里点一下耳机，可以把它拉回手机。
 - **充电盒电量显示「—」**：充电盒的电量由耳机代报，盒盖打开并且至少有一只耳机在盒里时才有。
-- **手机提示有未知的 AirPods 跟着我**：耳机绑定过 Apple 账户后会加入「查找」网络，安卓会把它当成陌生追踪器。这是你自己的耳机，在提醒里选择忽略即可。
+- **手机提示有未知的 AirPods 跟着我**：耳机绑定过 Apple 账户后会加入「查找」网络，安卓会把它当成陌生追踪器。先确认提醒对应的是自己的耳机，再决定是否忽略。
 
 ## 工作原理
 

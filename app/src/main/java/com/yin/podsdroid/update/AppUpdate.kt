@@ -17,6 +17,8 @@ object AppUpdate {
     /** 发布安装包的 GitHub 仓库（owner/name） */
     const val REPO = "yinvoke/airpords"
     const val RELEASES_URL = "https://github.com/$REPO/releases"
+    const val LANZOU_URL = "https://wwbou.lanzouq.com/b00oeeydyf"
+    const val LANZOU_CODE = "4z4x"
 
     sealed interface Result {
         /** 已经是最新 */
@@ -32,9 +34,20 @@ object AppUpdate {
     /** 检查失败的原因；给人看的文字由界面按当前语言显示 */
     enum class Failure { RATE_LIMITED, HTTP, NETWORK }
 
+    /** 静默检查失败时只在「其他」页提供备用下载，保留之前已查到的新版。 */
+    fun visibleResult(previous: Result?, result: Result, silent: Boolean): Result? = when {
+        !silent || result is Result.Available -> result
+        result is Result.Failed -> previous as? Result.Available ?: result
+        else -> null
+    }
+
     suspend fun check(current: String): Result = withContext(Dispatchers.IO) {
         when (val r = get("releases/latest")) {
-            is Http.Ok -> parse(r.body, current)
+            is Http.Ok -> try {
+                parse(r.body, current)
+            } catch (_: org.json.JSONException) {
+                Result.Failed(Failure.NETWORK)
+            }
             Http.NotFound -> Result.NoRelease
             Http.RateLimited -> viaWebPage(current) ?: Result.Failed(Failure.RATE_LIMITED)
             is Http.Error -> if (r.code == null) Result.Failed(Failure.NETWORK) else Result.Failed(Failure.HTTP, r.code)

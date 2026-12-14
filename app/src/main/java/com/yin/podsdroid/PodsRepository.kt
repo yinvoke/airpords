@@ -40,6 +40,7 @@ import com.yin.podsdroid.notify.PodsService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -131,6 +132,7 @@ class PodsRepository(private val app: Application) {
     private val appUpdate = MutableStateFlow<AppUpdate.Result?>(null)
     private val checkingUpdate = MutableStateFlow(false)
     private var lastUpdateCheck = 0L
+    private var updateJob: Job? = null
     private val extra = combine(finding, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
         UiState(finding = f, latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
     }
@@ -270,7 +272,7 @@ class PodsRepository(private val app: Application) {
         if (SystemClock.elapsedRealtime() - lastUpdateCheck > UPDATE_CHECK_MS || lastUpdateCheck == 0L) checkAppUpdate(silent = true)
     }
 
-    /** @param silent 自动检查：失败了不改动界面上已有的结果 */
+    /** 自动检查期间手动点检查，复用同一个请求。 */
     fun checkAppUpdate(silent: Boolean = false) {
         if (checkingUpdate.value) return
         lastUpdateCheck = SystemClock.elapsedRealtime()
@@ -278,10 +280,12 @@ class PodsRepository(private val app: Application) {
             checkingUpdate.value = true
             diagnostics.record(Event.UPDATE_CHECK)
         }
-        scope.launch {
+        if (updateJob?.isActive == true) return
+        updateJob = scope.launch {
             val current = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
             val r = AppUpdate.check(current)
-            if (!silent) when (r) {
+            val manual = checkingUpdate.value
+            if (manual) when (r) {
                 is AppUpdate.Result.Available -> diagnostics.record(Event.UPDATE_AVAILABLE)
                 is AppUpdate.Result.UpToDate -> diagnostics.record(Event.UP_TO_DATE)
                 AppUpdate.Result.NoRelease -> diagnostics.record(Event.NO_RELEASE)
@@ -291,7 +295,7 @@ class PodsRepository(private val app: Application) {
                     AppUpdate.Failure.RATE_LIMITED -> diagnostics.record(Event.UPDATE_RATE_LIMITED)
                 }
             }
-            if (!silent || r is AppUpdate.Result.Available) appUpdate.value = r
+            appUpdate.value = AppUpdate.visibleResult(appUpdate.value, r, silent = !manual)
             checkingUpdate.value = false
         }
     }
