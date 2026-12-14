@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         val actions = PodsActions(
             reconnect = repo::connect,
             listeningMode = repo::setListeningMode,
+            ignoredModeTap = repo::onIgnoredModeTap,
             control = repo::setControl,
             eq = repo::setEq,
             rename = repo::rename,

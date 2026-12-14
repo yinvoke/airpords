@@ -14,6 +14,8 @@ import java.lang.reflect.Constructor
  */
 object L2capSockets {
     private const val TYPE_L2CAP = 3
+    enum class Route { SECURE, INSECURE, CONSTRUCTOR }
+    data class Candidate(val socket: BluetoothSocket, val route: Route)
 
     init {
         runCatching { HiddenApiBypass.addHiddenApiExemptions("L") }
@@ -25,7 +27,7 @@ object L2capSockets {
         device: BluetoothDevice,
         psm: Int,
         log: (String) -> Unit,
-    ): Sequence<BluetoothSocket> = sequence {
+    ): Sequence<Candidate> = sequence {
         val uuid = ParcelUuid.fromString(Aap.SERVICE_UUID)
 
         // 1) 隐藏工厂方法 BluetoothDevice.createL2capSocket(int)
@@ -37,7 +39,7 @@ object L2capSockets {
             }.onFailure { log("  $name 不可用: ${it.rootMessage()}") }.getOrNull()
             if (socket != null) {
                 log("  使用 BluetoothDevice.$name($psm)")
-                yield(socket)
+                yield(Candidate(socket, if (name == "createL2capSocket") Route.SECURE else Route.INSECURE))
             }
         }
 
@@ -54,7 +56,7 @@ object L2capSockets {
                 }.onFailure { log("  构造函数 ${ctor.sig()} 失败: ${it.rootMessage()}") }.getOrNull()
                 if (socket != null) {
                     log("  使用构造函数 ${ctor.sig()} ints=$intFill")
-                    yield(socket)
+                    yield(Candidate(socket, Route.CONSTRUCTOR))
                 }
             }
         }

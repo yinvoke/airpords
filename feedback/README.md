@@ -11,6 +11,19 @@
 - FormSubmit 会处理反馈内容并保留文字记录 30 天。附件不在其查询归档中。开发者邮箱有独立副本。请遮挡图片中的个人信息，不要在描述中输入密码等敏感内容。
 - 真机测试使用单独的 Android 测试包，只有传入 `-e sendExample yes` 才会向已配置的收件人提交模拟报告。额外传入 `-e images yes` 会上传项目自带的三张示例图，不读取用户相册。传入 `-e contact yes` 可加上示例联系邮箱。该测试不覆盖界面操作。验证完整流程时，请从调试包「问题反馈」页面选图、预览、提交，并在收件箱按反馈编号核对正文和附件。日常单元测试不联网提交。
 
+## 如何看诊断日志
+
+复现后及时打开「问题反馈」。此时应用会截取当前进程内最近 120 条事件，时间为相对毫秒数。离开反馈页再进入可重新截取。清空日志或重启进程会丢失之前的记录。诊断日志不包含蓝牙地址、设备名称、序列号、原始包或异常文本。
+
+| 现象 | 先看什么 |
+|---|---|
+| 手机能播放音乐，应用显示未连接 | 对照 `A2DP_STATE` 和 `PAIRED_MATCHES`。前者为 2 仅表示系统有蓝牙音频设备连接，不能确认是哪一副。后者为 0 表示没有匹配到已配对的 AirPods。`MATCH_UUID` 和 `MATCH_NAME` 表示匹配依据。 |
+| 已匹配却没有连接 | `LINK_DOWN` 表示系统返回未连接，`LINK_UNKNOWN` 表示无法读取。`CONNECT_SKIPPED` 表示本次未发起控制连接。`MANUAL_RETRY` 是用户手动重试。 |
+| 控制通道连不上 | `ENCRYPTION_UNKNOWN` 表示加密状态不可读。`SOCKET_SECURE`、`SOCKET_INSECURE`、`SOCKET_CONSTRUCTOR` 后是尝试序号。区分 `NO_SOCKET`、`SOCKET_DENIED`、`SOCKET_TIMEOUT` 和 `SOCKET_IO_ERROR`。 |
+| 首次模式识别慢 | 从 `SOCKET_CONNECTED` 看首次回包 `FIRST_PACKET`、握手或订阅重试。`MODE_FIRST_MS` 是连通到首个有效模式的耗时，仍未收到时看 `MODE_WAIT_MS`。 |
+| 点了模式没变化 | `MODE_TAP_BUSY` 表示仍在等待上一次确认，`MODE_TAP_SELECTED` 表示点了已选模式。对照 `MODE_REQUEST`、`MODE_WRITTEN` 和 `MODE_REPORTED`。1 关闭，2 降噪，3 通透，4 自适应。`MODE_MISMATCH` 是回报了其他模式，之后仍可能确认。`MODE_INTERRUPTED` 表示等待期间断连。 |
+| 自适应强度没变化 | 对照 `STRENGTH_REQUEST`、`STRENGTH_WRITTEN` 和 `STRENGTH_REPORTED`。摘要中 `strength` 只取耳机回报值。模式或强度的 `UNCONFIRMED` 表示没有收到匹配回报，不能据此判断耳机实际听感。 |
+
 下文是可选的本地收件箱测试流程。使用 FormSubmit 时无需执行，也不会写入本地数据库。
 
 ## 本地收件箱联调
@@ -25,7 +38,7 @@ python3 feedback/inbox.py serve
 在另一个终端连接测试手机或模拟器。如有多台设备，先用 `adb devices` 查序列号，用 `adb -s 序列号` 指定目标。真机测试请先停掉正式版，避免两个版本争用控制通道。
 
 ```sh
-./gradlew assembleDebug
+./gradlew assembleDebug -PairpordsFormId=
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb reverse tcp:8765 tcp:8765
 ```

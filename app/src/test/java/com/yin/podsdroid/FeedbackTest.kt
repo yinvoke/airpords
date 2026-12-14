@@ -83,4 +83,72 @@ class FeedbackTest {
         assertTrue(snapshot.lines().first().endsWith("MODE_REPORTED 2"))
         assertTrue(snapshot.endsWith("MODE_REPORTED 121"))
     }
+
+    @Test fun firstModeTimingIgnoresInvalidReportsAndResetsOnReconnect() {
+        var ms = 100L
+        val trace = Diagnostics { ms }
+        trace.record(Diagnostics.Event.SOCKET_CONNECTED)
+        ms += 20
+        trace.modeReported(255, null)
+        ms += 380
+        trace.modeReported(3, ListeningMode.ANC)
+        ms += 30
+        trace.modeReported(2, ListeningMode.ANC)
+        trace.record(Diagnostics.Event.SOCKET_CLOSED)
+        ms += 5000
+        trace.record(Diagnostics.Event.SOCKET_CONNECTED)
+        ms += 120
+        trace.modeReported(4, null)
+        val log = trace.snapshot().lines()
+        assertEquals(listOf("+400ms MODE_FIRST_MS 400", "+5550ms MODE_FIRST_MS 120"),
+            log.filter { "MODE_FIRST_MS" in it })
+        assertTrue("+20ms MODE_INVALID 255" in log)
+        assertTrue("+400ms MODE_MISMATCH 3" in log)
+        assertTrue("+430ms MODE_CONFIRMED 2" in log)
+        trace.record(Diagnostics.Event.SOCKET_CONNECTED)
+        trace.clear()
+        trace.modeReported(3, null)
+        assertFalse("MODE_FIRST_MS" in trace.snapshot())
+    }
+
+    @Test fun missingModeDurationIsSnapshotOnlyAndBounded() {
+        var now = 0L
+        val trace = Diagnostics { now }
+        repeat(120) { trace.record(Diagnostics.Event.MANUAL_RETRY) }
+        now = 500
+        trace.record(Diagnostics.Event.SOCKET_CONNECTED)
+        now = 6200
+        val snapshot = trace.snapshot(waitingForMode = true)
+        assertEquals(120, snapshot.lines().size)
+        assertTrue(snapshot.endsWith("+6200ms MODE_WAIT_MS 5700"))
+        assertFalse("MODE_WAIT_MS" in trace.snapshot())
+        trace.record(Diagnostics.Event.SOCKET_CLOSED)
+        assertFalse("MODE_WAIT_MS" in trace.snapshot(waitingForMode = true))
+    }
+
+    @Test fun strengthSummaryRequiresRealReportAndOldTimeoutCannotClearNewRequest() {
+        val id = Aap.Ctl.AUTO_ANC_STRENGTH
+        val first = StrengthRequest(75)
+        val next = StrengthRequest(75)
+        val pending = AapState(pendingStrength = first, controls = mapOf(id to 75))
+        fun render(state: AapState) = deviceSummary("test", "phone", "17", "OS", true, true, true, true, state)
+        assertTrue("strength=? pendingStrength=75" in render(pending))
+        val mismatch = pending.reported(AapMessage.Control(id, 50, 0))
+        assertTrue("strength=50 pendingStrength=75" in render(mismatch))
+        val expired = mismatch.expire(first)
+        assertNull(expired.pendingStrength)
+        assertEquals(50, expired.reportedStrength)
+        val retry = expired.copy(pendingStrength = next).expire(first).reported(mode(ListeningMode.ANC))
+        assertSame(next, retry.pendingStrength)
+        val confirmed = retry.reported(AapMessage.Control(id, 75, 0))
+        assertNull(confirmed.pendingStrength)
+        assertEquals(75, confirmed.reportedStrength)
+    }
+
+    @Test fun categorizeOnlyStrengthFailuresWhenDescriptionIsAmbiguous() {
+        fun category(event: String) = Feedback("id", "?", "", "+50ms $event 50").category()
+        assertEquals("降噪模式", category("STRENGTH_UNCONFIRMED"))
+        assertEquals("降噪模式", category("STRENGTH_WRITE_FAILED"))
+        assertEquals("其他", category("STRENGTH_CONFIRMED"))
+    }
 }

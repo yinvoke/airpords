@@ -14,6 +14,7 @@ import android.app.Application
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -139,6 +140,7 @@ class PodsRepository(private val app: Application) {
             when (intent.action) {
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
                     val on = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON
+                    if (on != btOn.value) diagnostics.record(if (on) Event.BT_ON else Event.BT_OFF)
                     btOn.value = on
                     if (on) { startScan(); connect(0) } else { ble?.stop(); stopFinding(); aap.disconnect() }
                 }
@@ -181,6 +183,7 @@ class PodsRepository(private val app: Application) {
     private fun start(connectImmediately: Boolean) {
         if (started || !hasBluetoothPermission()) return
         started = true
+        diagnostics.record(Event.STARTUP)
         // "耳机已连接"的广播由清单里的 BluetoothReceiver 接收（App 没在运行时也能被叫醒）
         val filter = IntentFilter().apply {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
@@ -193,6 +196,7 @@ class PodsRepository(private val app: Application) {
             startScan()
             if (connectImmediately) connect(0)
         } else {
+            diagnostics.record(Event.BT_OFF)
             log("蓝牙未开启")
         }
     }
@@ -229,7 +233,12 @@ class PodsRepository(private val app: Application) {
     fun onUiVisible() {
         uiVisible = true
         // 系统设置里刚配对，或切到后台时漏收了连接广播。首次启动由 start() 处理。
-        if (started && hasBluetoothPermission() && aap.state.value.connection is AapConnection.Idle) connect(0)
+        if (!hasBluetoothPermission()) {
+            diagnostics.record(Event.CONNECT_PERMISSION_MISSING)
+        } else if (started && aap.state.value.connection is AapConnection.Idle) {
+            diagnostics.record(Event.FOREGROUND_CHECK)
+            connect(0)
+        }
         if (aap.isConnected && prefs.settings.value.batteryNotification) PodsService.start(app, ::log)
         // 打开界面时顺便看一眼有没有新版本，半天最多一次
         if (SystemClock.elapsedRealtime() - lastUpdateCheck > UPDATE_CHECK_MS || lastUpdateCheck == 0L) checkAppUpdate(silent = true)
@@ -255,11 +264,23 @@ class PodsRepository(private val app: Application) {
     }
 
     /** @param target 指定要连哪一副（来自系统广播）；不指定就从已配对的 AirPods 里挑 */
-    private fun connect(delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean)? = null) {
+    private fun connect(delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean?)? = null) {
+        if (!hasBluetoothPermission()) return diagnostics.record(Event.CONNECT_PERMISSION_MISSING)
         val a = adapter ?: return log("本机没有蓝牙")
-        if (!a.isEnabled) return log("蓝牙未开启")
-        val candidates = a.bondedDevices.orEmpty().filter(::isAirPods)
+        if (!a.isEnabled) {
+            diagnostics.record(Event.BT_OFF)
+            return log("蓝牙未开启")
+        }
+        diagnostics.record(Event.A2DP_STATE, audioProfileState())
+        val candidates = a.bondedDevices.orEmpty().mapNotNull { device ->
+            matchAirPods(device)?.let { device to it }
+        }.toMap()
         diagnostics.record(Event.PAIRED_MATCHES, candidates.size)
+        if (target != null && target !in candidates) {
+            diagnostics.record(Event.TARGET_NOT_PAIRED)
+            // 广播早于配对列表刷新时，不要把强制连接误发给另一副耳机。
+            if (candidates.isNotEmpty()) return
+        }
         if (candidates.isEmpty()) {
             currentDevice = null
             systemBattery.value = null
@@ -268,7 +289,8 @@ class PodsRepository(private val app: Application) {
             return
         }
         // 优先选当前已连接的那副
-        val device = target?.takeIf { it in candidates } ?: candidates.firstOrNull { deviceLink(it) == true } ?: candidates.first()
+        val device = target ?: candidates.keys.firstOrNull { deviceLink(it) == true } ?: candidates.keys.first()
+        diagnostics.record(candidates.getValue(device))
         pairedName.value = displayName(device.name)
         currentDevice = device
         systemBattery.value = readSystemBattery(device)
@@ -280,6 +302,7 @@ class PodsRepository(private val app: Application) {
         })
         // 隐藏接口不可用时不等同于断开。只有一副候选时允许尝试控制通道。
         if (!shouldConnect(linked, candidates.size, force)) {
+            diagnostics.record(Event.CONNECT_SKIPPED)
             // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
             log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
             aap.disconnect()
@@ -289,6 +312,8 @@ class PodsRepository(private val app: Application) {
     }
 
     fun setListeningMode(mode: ListeningMode) = aap.setListeningMode(mode)
+    fun onIgnoredModeTap(mode: ListeningMode, busy: Boolean) =
+        diagnostics.record(if (busy) Event.MODE_TAP_BUSY else Event.MODE_TAP_SELECTED, mode.code)
     fun setControl(id: Int, value: Int, value2: Int = 0) = aap.setControl(id, value, value2)
     fun setEq(low: Int, mid: Int, high: Int) = aap.setEq(low, mid, high)
 
@@ -324,15 +349,22 @@ class PodsRepository(private val app: Application) {
     fun feedbackSnapshot(): DiagnosticSnapshot {
         val permission = hasBluetoothPermission()
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+        val state = aap.state.value
         return DiagnosticSnapshot(
             deviceSummary(
                 version, "${Build.MANUFACTURER} ${Build.MODEL}", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                 Build.VERSION.INCREMENTAL, permission, btOn.value, currentDevice != null,
-                if (permission) currentDevice?.let(::deviceLink) else null, aap.state.value,
+                if (permission) currentDevice?.let(::deviceLink) else null, state,
+                if (permission) audioProfileState() else null,
             ),
-            diagnostics.snapshot(),
+            diagnostics.snapshot(state.connection is AapConnection.Connected && state.needsModeRetry()),
         )
     }
+
+    // 系统音频状态覆盖所有已连接设备，只作对照，不能据此选择耳机。
+    private fun audioProfileState() = runCatching {
+        adapter?.getProfileConnectionState(BluetoothProfile.A2DP)
+    }.getOrNull() ?: -1
 
     fun setBatteryNotification(on: Boolean) {
         prefs.setBatteryNotification(on)
@@ -393,7 +425,11 @@ class PodsRepository(private val app: Application) {
                 popupShown = false
                 stopFinding()
                 // 控制通道偶尔会自己断开而耳机还连着手机：过几秒再接一次（耳机真断开了这里什么也不做）
-                if (btOn.value) scope.launch { delay(RECONNECT_MS); connect(0) }
+                if (btOn.value) scope.launch {
+                    delay(RECONNECT_MS)
+                    diagnostics.record(Event.AUTO_RETRY)
+                    connect(0)
+                }
             }
             wasConnected = connected
         }
@@ -462,8 +498,12 @@ class PodsRepository(private val app: Application) {
         }
     }
 
-    private fun isAirPods(d: BluetoothDevice): Boolean {
-        return d.uuids?.contains(aapUuid) == true || (d.name ?: "").contains("AirPods", ignoreCase = true)
+    private fun isAirPods(d: BluetoothDevice) = matchAirPods(d) != null
+
+    private fun matchAirPods(d: BluetoothDevice): Event? = when {
+        d.uuids?.contains(aapUuid) == true -> Event.MATCH_UUID
+        d.name?.contains("AirPods", ignoreCase = true) == true -> Event.MATCH_NAME
+        else -> null
     }
 
     /** BluetoothDevice.getBatteryLevel() 是隐藏 API，返回 -1 表示未知 */
@@ -478,10 +518,10 @@ class PodsRepository(private val app: Application) {
         d.javaClass.getMethod("isConnected").invoke(d) as Boolean
     }.getOrNull()
 
-    /** BluetoothDevice.isEncrypted() 是隐藏 API；读不到就当作没加密 */
-    private fun isDeviceEncrypted(d: BluetoothDevice): Boolean = runCatching {
+    /** 读不到加密状态也要等待，但日志中与明确返回 false 区分。 */
+    private fun isDeviceEncrypted(d: BluetoothDevice): Boolean? = runCatching {
         d.javaClass.getMethod("isEncrypted").invoke(d) as Boolean
-    }.getOrDefault(false)
+    }.getOrNull()
 
     private companion object {
         val aapUuid: ParcelUuid = ParcelUuid.fromString(Aap.SERVICE_UUID)

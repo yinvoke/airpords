@@ -45,9 +45,9 @@ def classify(description, logs):
             return group
     # 仅在描述没有线索时参考最近的失败事件，正常握手和状态上报不参与分类。
     for line in reversed(logs.splitlines()):
-        match = re.fullmatch(r"\+\d+ms (MODE_UNCONFIRMED|SOCKET_FAILED|SOCKET_TIMEOUT|NO_SOCKET)(?: \d+)?", line)
+        match = re.fullmatch(r"\+\d+ms (MODE_UNCONFIRMED|STRENGTH_UNCONFIRMED|STRENGTH_WRITE_FAILED|SOCKET_FAILED|SOCKET_TIMEOUT|NO_SOCKET)(?: \d+)?", line)
         if match:
-            return "降噪模式" if match[1] == "MODE_UNCONFIRMED" else "连接识别"
+            return "降噪模式" if match[1].startswith(("MODE_", "STRENGTH_")) else "连接识别"
     return "其他"
 
 

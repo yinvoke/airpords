@@ -155,6 +155,9 @@ class InboxTest(unittest.TestCase):
         ]:
             self.assertEqual(classify(description, ""), group)
         self.assertEqual(classify("?", "+900ms MODE_UNCONFIRMED 4"), "降噪模式")
+        self.assertEqual(classify("?", "+3000ms STRENGTH_UNCONFIRMED 4"), "降噪模式")
+        self.assertEqual(classify("?", "+2ms STRENGTH_WRITE_FAILED 50"), "降噪模式")
+        self.assertEqual(classify("?", "+54ms STRENGTH_CONFIRMED 75"), "其他")
         self.assertEqual(classify("?", "+60ms NO_SOCKET"), "连接识别")
         path = self.db.parent / "recipient"
         path.write_text("owner@example.test\n")

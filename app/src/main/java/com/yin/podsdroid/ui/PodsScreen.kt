@@ -106,6 +106,7 @@ private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, F
 class PodsActions(
     val reconnect: () -> Unit,
     val listeningMode: (ListeningMode) -> Unit,
+    val ignoredModeTap: (ListeningMode, Boolean) -> Unit,
     val control: (Int, Int, Int) -> Unit,
     /** 均衡器：低 / 中 / 高频 0..100 */
     val eq: (Int, Int, Int) -> Unit,
@@ -224,7 +225,7 @@ private fun MainPage(
             Stage(state)
             if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
-                ModeDock(state, actions.listeningMode, actions.control) { onOpen(Page.Feedback) }
+                ModeDock(state, actions) { onOpen(Page.Feedback) }
             }
             if (connected) {
                 DevicePanel(state, actions.find, onOpen)
@@ -423,10 +424,7 @@ private fun ModeLabel(mode: ListeningMode, on: Boolean, tint: Color) {
 private val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
 
 @Composable
-private fun ModeDock(
-    state: UiState, onListeningMode: (ListeningMode) -> Unit,
-    onControl: (Int, Int, Int) -> Unit, onFeedback: () -> Unit,
-) {
+private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Unit) {
     val p = LocalPalette.current
     val view = LocalView.current
     val controls = state.aap.controls
@@ -464,7 +462,9 @@ private fun ModeDock(
                                 if (!on && pending == null) {
                                     view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                     requested = mode
-                                    onListeningMode(mode)
+                                    actions.listeningMode(mode)
+                                } else {
+                                    actions.ignoredModeTap(mode, pending != null)
                                 }
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -482,7 +482,7 @@ private fun ModeDock(
             var slider by remember(remote) { mutableFloatStateOf((remote ?: 50).toFloat()) }
             Column(Modifier.padding(start = Ds.s5, end = Ds.s5, top = Ds.s2, bottom = Ds.s4)) {
                 PodsSlider(slider, 0f..100f, onChange = { slider = it }) {
-                    onControl(Aap.Ctl.AUTO_ANC_STRENGTH, slider.toInt(), 0)
+                    actions.control(Aap.Ctl.AUTO_ANC_STRENGTH, slider.toInt(), 0)
                 }
                 Row {
                     Text(stringResource(R.string.more_ambient), style = Ds.Foot, color = p.ink2, modifier = Modifier.weight(1f))
