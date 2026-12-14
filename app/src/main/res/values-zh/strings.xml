@@ -56,7 +56,7 @@
 
     <!-- Main page -->
     <string name="overlay_off">悬浮窗未开启</string>
-    <string name="tap_to_update">点击更新</string>
+    <string name="app_update_available">发现新版本</string>
     <string name="bt_off">蓝牙已关闭</string>
     <string name="connected">已连接</string>
     <string name="connecting_short">连接中</string>
@@ -195,11 +195,18 @@
     <string name="changelog">更新日志</string>
     <string name="homepage">项目主页</string>
     <string name="new_version">新版本 %1$s</string>
-    <string name="download_apk">下载安装包</string>
-    <string name="download_hint">会用浏览器下载，下载完成后点开安装包即可覆盖安装，设置不会丢。</string>
-    <string name="update_rate_limited">GitHub 暂时限制了访问，请稍后再试</string>
+    <string name="download_apk">GitHub 下载</string>
+    <string name="download_hint">下载后打开安装包即可更新，原有设置会保留。</string>
+    <string name="update_rate_limited">GitHub 暂时限制了访问</string>
     <string name="update_http">GitHub 返回 %1$d</string>
-    <string name="update_network">无法连接 GitHub，请检查网络</string>
+    <string name="update_network">无法连接 GitHub</string>
+    <string name="update_retry">重新检查</string>
+    <string name="mirror_hint">可以前往蓝奏云查看最新版本并下载安装包。</string>
+    <string name="mirror_open">蓝奏云打开</string>
+    <string name="mirror_code">提取码 %1$s</string>
+    <string name="mirror_copy">复制提取码 %1$s</string>
+    <string name="mirror_copied">已复制提取码 %1$s</string>
+    <string name="mirror_manual">复制失败，请手动输入提取码 %1$s</string>
     <string name="reset_q">恢复初始状态？</string>
     <string name="reset">恢复</string>
     <string name="reset_body">AirPords 的全部设置和已经给的权限都会清空，然后 App 会关闭，再打开时和刚安装时一样。耳机本身的设置、手机里的蓝牙配对不受影响。</string>

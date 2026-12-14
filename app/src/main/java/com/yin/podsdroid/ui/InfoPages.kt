@@ -86,7 +86,7 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback:
                 }) { Text(version, style = Ds.Body, color = p.ink2) }
             },
             {
-                LinkRow(
+                UpdateLinkRow(
                     stringResource(R.string.check_update),
                     value = when {
                         state.checkingUpdate -> stringResource(R.string.checking)
@@ -106,31 +106,7 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback:
             { LinkRow(stringResource(R.string.homepage)) { open("https://github.com/${AppUpdate.REPO}") } },
         ))
     }
-    when (result) {
-        is AppUpdate.Result.Available -> {
-            Spacer(Modifier.height(Ds.s4))
-            Panel(Modifier.padding(horizontal = Ds.Margin)) {
-                Column(Modifier.padding(Ds.s5)) {
-                    Text(stringResource(R.string.new_version, result.version), style = Ds.Title, color = p.ink)
-                    if (result.notes.isNotEmpty()) {
-                        Spacer(Modifier.height(Ds.s2))
-                        Text(result.notes.lines().take(12).joinToString("\n"), style = Ds.Body, color = p.ink2)
-                    }
-                    Spacer(Modifier.height(Ds.s5))
-                    PrimaryButton(stringResource(R.string.download_apk)) { open(result.downloadUrl) }
-                }
-            }
-            Hint(stringResource(R.string.download_hint))
-        }
-        is AppUpdate.Result.Failed -> Hint(
-            when (result.reason) {
-                AppUpdate.Failure.RATE_LIMITED -> stringResource(R.string.update_rate_limited)
-                AppUpdate.Failure.HTTP -> stringResource(R.string.update_http, result.code)
-                AppUpdate.Failure.NETWORK -> stringResource(R.string.update_network)
-            },
-        )
-        else -> {}
-    }
+    UpdateSection(result, state.checkingUpdate, actions.checkUpdate, ::open)
     ResetSection(actions.reset)
 }
 

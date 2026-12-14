@@ -104,7 +104,7 @@ def badge(github, lanzou, date):
   <clipPath id="bounds"><rect width="{width}" height="20" rx="3"/></clipPath>
   <g clip-path="url(#bounds)">
     <rect width="70" height="20" fill="#555"/>
-    <rect x="70" width="{right}" height="20" fill="#4c1"/>
+    <rect x="70" width="{right}" height="20" fill="#c45100"/>
   </g>
   <g font-family="Verdana,DejaVu Sans,sans-serif" font-size="11" fill="white" text-anchor="middle">
     <text x="35" y="14">downloads</text>

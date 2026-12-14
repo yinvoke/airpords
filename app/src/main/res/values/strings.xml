@@ -57,7 +57,7 @@
 
     <!-- Main page -->
     <string name="overlay_off">Overlay off</string>
-    <string name="tap_to_update">Update available</string>
+    <string name="app_update_available">Update available</string>
     <string name="bt_off">Bluetooth is off</string>
     <string name="connected">Connected</string>
     <string name="connecting_short">Connecting</string>
@@ -196,11 +196,18 @@
     <string name="changelog">Release Notes</string>
     <string name="homepage">Project Page</string>
     <string name="new_version">New version %1$s</string>
-    <string name="download_apk">Download APK</string>
-    <string name="download_hint">It downloads in your browser. Open the APK when it finishes to install over the current version. Your settings are kept.</string>
-    <string name="update_rate_limited">GitHub is limiting requests right now. Try again later.</string>
+    <string name="download_apk">Download from GitHub</string>
+    <string name="download_hint">Open the downloaded APK to update. Your settings will be kept.</string>
+    <string name="update_rate_limited">GitHub request limit reached</string>
     <string name="update_http">GitHub returned %1$d</string>
-    <string name="update_network">Couldn\'t reach GitHub. Check your network.</string>
+    <string name="update_network">Couldn\'t reach GitHub</string>
+    <string name="update_retry">Check again</string>
+    <string name="mirror_hint">You can check the latest version and download the APK on Lanzou.</string>
+    <string name="mirror_open">Open Lanzou</string>
+    <string name="mirror_code">Code %1$s</string>
+    <string name="mirror_copy">Copy code %1$s</string>
+    <string name="mirror_copied">Code %1$s copied</string>
+    <string name="mirror_manual">Copy failed. Enter %1$s manually.</string>
     <string name="reset_q">Reset AirPords?</string>
     <string name="reset">Reset</string>
     <string name="reset_body">All AirPords settings and the permissions you granted will be cleared, then the app will close. When you open it again it will be like a fresh install. Settings on your AirPods and the Bluetooth pairing on your phone aren\'t affected.</string>
