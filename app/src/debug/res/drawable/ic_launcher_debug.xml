@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/ic_launcher_symbol" />
+    <item>
+        <inset android:drawable="@drawable/ic_launcher_symbol"
+            android:insetTop="1%" android:insetBottom="11%"
+            android:insetLeft="6%" android:insetRight="6%" />
+    </item>
     <item android:drawable="@drawable/ic_debug_badge" />
 </layer-list>

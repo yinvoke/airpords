@@ -7,6 +7,16 @@ val releaseStorePath = providers.environmentVariable("AIRPORDS_KEYSTORE").orNull
 val releaseStorePassword = providers.environmentVariable("AIRPORDS_KEYSTORE_PASSWORD").orNull
 val releaseSigningReady = !releaseStorePath.isNullOrBlank() && !releaseStorePassword.isNullOrBlank()
 
+val feedbackUrl = providers.gradleProperty("airpordsFeedbackUrl").orNull.orEmpty()
+// FormSubmit 的公开提交标识由收件人验证后获得。源码和 APK 不需要邮箱凭据。
+val formId = providers.gradleProperty("airpordsFormId").orElse(providers.fileContents(
+    layout.projectDirectory.file(System.getProperty("user.home") + "/.config/airpords/feedback-formsubmit")
+).asText).orNull?.trim().orEmpty()
+require(formId.isEmpty() || formId.matches(Regex("[a-zA-Z0-9_-]{32}"))) { "Invalid FormSubmit ID" }
+require(feedbackUrl.isEmpty() || feedbackUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/v1/feedback"))) {
+    "airpordsFeedbackUrl must be an HTTPS endpoint ending in /v1/feedback"
+}
+
 android {
     namespace = "com.yin.podsdroid"
     compileSdk = 36
@@ -15,8 +25,10 @@ android {
         applicationId = "com.yin.podsdroid"
         minSdk = 31
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 7
         versionName = "0.5.2"
+        buildConfigField("String", "FORM_ID", "\"$formId\"")
     }
 
     signingConfigs {
@@ -36,14 +48,19 @@ android {
             // 调试包和正式包的签名不同，装不到正式版上面；换个包名就能和正式版并存，用来在发版前真机试一遍
             applicationIdSuffix = ".alpha"
             versionNameSuffix = "-alpha"
+            val url = feedbackUrl.ifEmpty { if (formId.isBlank()) "http://127.0.0.1:8765/v1/feedback" else "" }
+            buildConfigField("String", "FEEDBACK_URL", "\"$url\"")
         }
         release {
+            buildConfigField("String", "FEEDBACK_URL", "\"$feedbackUrl\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release")
         }
     }
+
+    sourceSets.getByName("androidTest").assets.srcDir("../docs/screenshots")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -52,6 +69,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -84,5 +102,6 @@ dependencies {
     // 绕过非 SDK 接口限制，用于创建经典蓝牙 L2CAP socket（无需 root）
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    androidTestImplementation("androidx.test:runner:1.7.0")
     testImplementation("junit:junit:4.13.2")
 }

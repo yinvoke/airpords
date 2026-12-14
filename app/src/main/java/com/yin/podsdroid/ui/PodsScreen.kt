@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yin.podsdroid.UiState
+import com.yin.podsdroid.feedback.DiagnosticSnapshot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import com.yin.podsdroid.aap.Aap
@@ -99,7 +100,7 @@ import com.yin.podsdroid.aap.PodPlacement
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
 
-private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, Faq, Support, Version, Logs }
+private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, Faq, Support, Version, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -112,6 +113,7 @@ class PodsActions(
     /** 开始 / 停止播放查找提示音；返回 false 表示没法播放 */
     val find: (Boolean) -> Boolean,
     val clearLogs: () -> Unit,
+    val feedbackSnapshot: () -> DiagnosticSnapshot,
     val batteryNotification: (Boolean) -> Unit,
     val connectPopup: (Boolean) -> Unit,
     val lowBattery: (Boolean) -> Unit,
@@ -126,13 +128,23 @@ class PodsActions(
 )
 
 @Composable
-fun PodsScreen(state: UiState, logs: StateFlow<List<String>>, actions: PodsActions) {
+fun PodsScreen(
+    state: UiState, logs: StateFlow<List<String>>, actions: PodsActions,
+    granted: Boolean, onRequest: () -> Unit,
+) {
     val p = LocalPalette.current
     var page by rememberSaveable { mutableStateOf(Page.Main) }
+    var feedbackFrom by rememberSaveable { mutableStateOf(Page.Main) }
+    val openFeedback = { feedbackFrom = page; page = Page.Feedback }
+    if (!granted && page != Page.Feedback) {
+        PermissionScreen(onRequest, openFeedback)
+        return
+    }
     val mainScroll = rememberScrollState()
     val connected = state.aap.connection is AapConnection.Connected
 
     BackHandler(page != Page.Main) { page = when (page) {
+        Page.Feedback -> feedbackFrom
         Page.Faq -> Page.Version
         Page.Equalizer -> Page.Audio
         else -> Page.Main
@@ -146,7 +158,10 @@ fun PodsScreen(state: UiState, logs: StateFlow<List<String>>, actions: PodsActio
         AnimatedContent(page, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "page") { current ->
             val back = { page = Page.Main }
             when (current) {
-                Page.Main -> MainPage(state, mainScroll, actions) { page = it }
+                Page.Main -> MainPage(state, mainScroll, actions) { if (it == Page.Feedback) openFeedback() else page = it }
+                Page.Feedback -> SubPage(stringResource(R.string.page_feedback), { page = feedbackFrom }) {
+                    FeedbackContent(actions.feedbackSnapshot) { page = feedbackFrom }
+                }
                 Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
@@ -154,7 +169,7 @@ fun PodsScreen(state: UiState, logs: StateFlow<List<String>>, actions: PodsActio
                 Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
                 Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
-                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions) { page = Page.Faq } }
+                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback) { page = Page.Faq } }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
         }
@@ -207,8 +222,10 @@ private fun MainPage(
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
             Header(state)
             Stage(state)
-            if (!connected) StatusPanel(state, actions.reconnect)
-            if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) ModeDock(state, actions.listeningMode, actions.control)
+            if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
+            if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
+                ModeDock(state, actions.listeningMode, actions.control) { onOpen(Page.Feedback) }
+            }
             if (connected) {
                 DevicePanel(state, actions.find, onOpen)
             }
@@ -351,7 +368,7 @@ private fun Readout(label: String, pod: PodView, icon: Int, modifier: Modifier =
 // ───────────────────────── 未连接时的状态卡片 ─────────────────────────
 
 @Composable
-private fun StatusPanel(state: UiState, onReconnect: () -> Unit) {
+private fun StatusPanel(state: UiState, onReconnect: () -> Unit, onFeedback: () -> Unit) {
     val p = LocalPalette.current
     var details by rememberSaveable { mutableStateOf(false) }
     val c = state.aap.connection
@@ -376,11 +393,13 @@ private fun StatusPanel(state: UiState, onReconnect: () -> Unit) {
                 Spacer(Modifier.height(Ds.s4))
                 PrimaryButton(if (c is AapConnection.Failed) stringResource(R.string.retry) else stringResource(R.string.connect_now), onClick = onReconnect)
             }
-            if (c is AapConnection.Failed) {
-                Box(
-                    Modifier.fillMaxWidth().padding(top = Ds.s1).height(48.dp).clip(Ds.FullShape).clickable { details = !details },
-                    contentAlignment = Alignment.Center,
-                ) { Text(if (details) stringResource(R.string.hide_details) else stringResource(R.string.show_details), style = Ds.Label, color = p.ink2) }
+            Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
+                if (c is AapConnection.Failed) {
+                    TextButton(onClick = { details = !details }) {
+                        Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
+                    }
+                }
+                TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }
             }
         }
     }
@@ -404,18 +423,24 @@ private fun ModeLabel(mode: ListeningMode, on: Boolean, tint: Color) {
 private val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
 
 @Composable
-private fun ModeDock(state: UiState, onListeningMode: (ListeningMode) -> Unit, onControl: (Int, Int, Int) -> Unit) {
+private fun ModeDock(
+    state: UiState, onListeningMode: (ListeningMode) -> Unit,
+    onControl: (Int, Int, Int) -> Unit, onFeedback: () -> Unit,
+) {
     val p = LocalPalette.current
     val view = LocalView.current
     val controls = state.aap.controls
     val reported = controls[Aap.Ctl.LISTENING_MODE]?.let(ListeningMode::of)
     // 耳机放回充电盒、取出来时会连着报好几次模式，选中块会左右横跳：
-    // 耳机报的新模式要稳定一会儿才显示；第一次读到、或者是用户自己点的，马上显示
+    // 只高亮耳机实际回报的模式，手动切换确认后不额外等待防抖。
+    val pending = state.aap.pendingMode
     var current by remember { mutableStateOf(reported) }
-    LaunchedEffect(reported) {
-        if (reported == current) return@LaunchedEffect
-        if (current != null) delay(MODE_SETTLE_MS)
+    var requested by remember { mutableStateOf<ListeningMode?>(null) }
+    LaunchedEffect(reported, pending, state.aap.modeUnconfirmed) {
+        if (pending != null) return@LaunchedEffect
+        if (current != null && reported != requested && !state.aap.modeUnconfirmed) delay(MODE_SETTLE_MS)
         current = reported
+        requested = null
     }
 
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
@@ -436,9 +461,9 @@ private fun ModeDock(state: UiState, onListeningMode: (ListeningMode) -> Unit, o
                             .weight(1f)
                             .fillMaxHeight()
                             .clickable(remember { MutableInteractionSource() }, indication = null) {
-                                if (!on) {
+                                if (!on && pending == null) {
                                     view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                    current = mode
+                                    requested = mode
                                     onListeningMode(mode)
                                 }
                             },
@@ -466,7 +491,16 @@ private fun ModeDock(state: UiState, onListeningMode: (ListeningMode) -> Unit, o
             }
         }
     }
-    Hint(stringResource(current?.descriptionRes ?: R.string.reading_mode))
+    when {
+        pending != null -> Hint(stringResource(R.string.mode_waiting, stringResource(pending.mode.labelRes)))
+        state.aap.modeUnconfirmed -> {
+            Hint(stringResource(R.string.mode_unconfirmed))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }
+            }
+        }
+        else -> Hint(stringResource(current?.descriptionRes ?: R.string.reading_mode))
+    }
 }
 
 // ───────────────────────── 音频 ─────────────────────────
@@ -568,7 +602,7 @@ private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (P
             onDismiss = { confirm = false },
             onConfirm = {
                 confirm = false
-                if (!onFind(true)) Toast.makeText(ctx, ctx.getString(R.string.find_no_audio), Toast.LENGTH_SHORT).show()
+                if (!onFind(true)) Toast.makeText(ctx, R.string.find_no_audio, Toast.LENGTH_SHORT).show()
             },
         ) { Text(stringResource(R.string.find_warning), style = Ds.Body) }
     }
@@ -630,7 +664,7 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
                         .clickable(remember { MutableInteractionSource() }, indication = null) {
                             val next = if (on) mask and bit.inv() else mask or bit
                             if (Integer.bitCount(next and 0x0F) < 2) {
-                                Toast.makeText(ctx, ctx.getString(R.string.min_two_modes), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, R.string.min_two_modes, Toast.LENGTH_SHORT).show()
                             } else {
                                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                 // 循环里包含「关闭」时，要同时打开耳机的"允许关闭"开关
@@ -743,10 +777,10 @@ private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget
             onConfirm = {
                 forgetting = false
                 if (onForget()) {
-                    Toast.makeText(ctx, ctx.getString(R.string.forget_done), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.forget_done, Toast.LENGTH_SHORT).show()
                 } else {
                     // 系统不让 App 直接取消配对：带用户去蓝牙设置里手动删
-                    Toast.makeText(ctx, ctx.getString(R.string.forget_manual), Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, R.string.forget_manual, Toast.LENGTH_LONG).show()
                     runCatching { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
                 onDone()
@@ -781,7 +815,7 @@ private fun LogsContent(flow: StateFlow<List<String>>, onClear: () -> Unit) {
             {
                 BaseRow(stringResource(R.string.copy_all), onClick = {
                     clipboard.setText(AnnotatedString(logs.joinToString("\n")))
-                    Toast.makeText(ctx, ctx.getString(R.string.logs_copied), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.logs_copied, Toast.LENGTH_SHORT).show()
                 }) {}
             },
             { BaseRow(stringResource(R.string.clear), onClick = onClear, titleColor = p.danger) {} },
@@ -804,6 +838,7 @@ private fun LogsContent(flow: StateFlow<List<String>>, onClear: () -> Unit) {
 
 @Composable
 private fun InfoRow(label: String, value: String, secondary: String?) {
+    val copied = stringResource(R.string.copied_fmt, label)
     val p = LocalPalette.current
     val clipboard = LocalClipboardManager.current
     val ctx = LocalContext.current
@@ -812,7 +847,7 @@ private fun InfoRow(label: String, value: String, secondary: String?) {
             .fillMaxWidth()
             .clickable {
                 clipboard.setText(AnnotatedString(value))
-                Toast.makeText(ctx, ctx.getString(R.string.copied_fmt, label), Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, copied, Toast.LENGTH_SHORT).show()
             }
             .heightIn(min = Ds.Row)
             .padding(horizontal = Ds.s5, vertical = Ds.s2),

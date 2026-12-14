@@ -1,6 +1,8 @@
 package com.yin.podsdroid.aap
 
 import android.annotation.SuppressLint
+import com.yin.podsdroid.feedback.Diagnostics
+import com.yin.podsdroid.feedback.Diagnostics.Event
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
@@ -31,7 +33,11 @@ sealed interface AapConnection {
     data class Failed(val noSocket: Boolean, val detail: String?) : AapConnection
 }
 
+class ModeRequest(val mode: ListeningMode)
+
 data class AapState(
+    val pendingMode: ModeRequest? = null,
+    val modeUnconfirmed: Boolean = false,
     val connection: AapConnection = AapConnection.Idle,
     val battery: AapMessage.Battery? = null,
     val ear: AapMessage.EarDetection? = null,
@@ -42,12 +48,29 @@ data class AapState(
     val info: AapMessage.DeviceInfo? = null,
     /** 耳机上报过才有：支持自定义均衡器 */
     val eq: AapMessage.Eq? = null,
-)
+) {
+    fun reported(msg: AapMessage.Control): AapState {
+        val isMode = msg.id == Aap.Ctl.LISTENING_MODE && ListeningMode.of(msg.value) != null
+        return copy(
+            controls = controls + (msg.id to msg.value),
+            controls2 = controls2 + (msg.id to msg.value2),
+            pendingMode = pendingMode?.takeUnless { isMode && it.mode.code == msg.value },
+            modeUnconfirmed = modeUnconfirmed && !isMode,
+        )
+    }
+
+    fun needsModeRetry() = AirPodsModels.supportsAnc(info?.modelNumber) &&
+        controls[Aap.Ctl.LISTENING_MODE]?.let(ListeningMode::of) == null
+
+    fun expire(request: ModeRequest) =
+        if (pendingMode === request) copy(pendingMode = null, modeUnconfirmed = true) else this
+}
 
 @SuppressLint("MissingPermission")
 class AapClient(
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
+    private val diagnostics: Diagnostics,
 ) {
     private val _state = MutableStateFlow(AapState())
     val state: StateFlow<AapState> = _state.asStateFlow()
@@ -70,6 +93,14 @@ class AapClient(
      */
     fun connect(adapter: BluetoothAdapter, device: BluetoothDevice, delayMs: Long = 0, ready: (() -> Boolean)? = null) {
         var gen = generation
+        // 等待加密时也标记为连接中，避免回前台时重复发起连接。
+        if (ready != null) {
+            _state.update {
+                if (it.connection is AapConnection.Idle || it.connection is AapConnection.Failed)
+                    it.copy(connection = AapConnection.Connecting(displayName(device.name) ?: device.address))
+                else it
+            }
+        }
         scope.launch(Dispatchers.IO) {
             if (ready == null) {
                 if (delayMs > 0) delay(delayMs)
@@ -81,9 +112,11 @@ class AapClient(
                 }
                 if (waited < delayMs) {
                     // 刚就绪时耳机还在忙着建别的通道，稍等一下再连
+                    diagnostics.record(Event.ENCRYPTED, waited.toInt())
                     delay(READY_SETTLE_MS)
                     log("链路已就绪（等了 ${waited + READY_SETTLE_MS} 毫秒），开始连接控制通道")
                 } else {
+                    diagnostics.record(Event.READY_TIMEOUT)
                     log("等了 $delayMs 毫秒链路仍未就绪，照常连接控制通道")
                 }
             }
@@ -115,9 +148,13 @@ class AapClient(
                 runCatching { candidate.close() }
                 break
             }
+            diagnostics.record(Event.SOCKET_ATTEMPT, attempts)
             pending = candidate
             // connect() 是阻塞调用，6 秒内没连上就强制关闭
-            val timeout = watchdog.schedule({ runCatching { candidate.close() } }, 6, TimeUnit.SECONDS)
+            val timeout = watchdog.schedule({
+                diagnostics.record(Event.SOCKET_TIMEOUT)
+                runCatching { candidate.close() }
+            }, 6, TimeUnit.SECONDS)
             try {
                 candidate.connect()
                 timeout.cancel(false)
@@ -126,6 +163,7 @@ class AapClient(
                     runCatching { candidate.close() }
                     return
                 }
+                diagnostics.record(Event.SOCKET_CONNECTED)
                 socket = candidate
                 log("✅ L2CAP 已连接")
                 onConnected(candidate, name, device.address)
@@ -133,12 +171,14 @@ class AapClient(
             } catch (e: Throwable) {
                 timeout.cancel(false)
                 pending = null
+                diagnostics.record(Event.SOCKET_FAILED, attempts)
                 lastError = e
                 log("  connect 失败: ${e.rootMessage()}")
                 runCatching { candidate.close() }
             }
         }
         if (gen != generation) return
+        if (attempts == 0) diagnostics.record(Event.NO_SOCKET)
         val reason = when {
             attempts == 0 -> "无法创建 L2CAP socket：${lastError?.rootMessage() ?: "系统不支持隐藏 API"}"
             else -> "连接被拒绝：${lastError?.rootMessage() ?: "未知错误"}"
@@ -150,21 +190,29 @@ class AapClient(
     private suspend fun onConnected(s: BluetoothSocket, name: String, address: String) {
         _state.update { it.copy(connection = AapConnection.Connected(name, address)) }
         readerJob = scope.launch(Dispatchers.IO) { readLoop(s) }
-        handshake()
-        // 有些固件第一次握手不回包，1.5 秒内没收到设备信息就再握一次
+        diagnostics.record(Event.HANDSHAKE)
+        handshake(s)
         delay(1500)
-        if (_state.value.info == null && _state.value.battery == null && isConnected) {
+        if (socket !== s) return
+        val state = _state.value
+        if (state.info == null && state.battery == null) {
+            diagnostics.record(Event.HANDSHAKE_RETRY)
             log("未收到回包，重新握手")
-            handshake()
+            handshake(s)
+        } else if (state.needsModeRetry()) {
+            // 收到电量不代表已经收到模式。只补订阅一次，不向耳机写入猜测的模式。
+            diagnostics.record(Event.SUBSCRIBE_RETRY)
+            send(Aap.REQUEST_NOTIFICATIONS, s)
         }
     }
 
-    private suspend fun handshake() {
-        send(Aap.HANDSHAKE)
+    private suspend fun handshake(s: BluetoothSocket) {
+        send(Aap.HANDSHAKE, s)
         delay(200)
-        send(Aap.FEATURE_FLAGS)
+        send(Aap.FEATURE_FLAGS, s)
         delay(200)
-        send(Aap.REQUEST_NOTIFICATIONS)
+        diagnostics.record(Event.SUBSCRIBE)
+        send(Aap.REQUEST_NOTIFICATIONS, s)
     }
 
     private fun readLoop(s: BluetoothSocket) {
@@ -182,6 +230,7 @@ class AapClient(
             log("连接断开: ${e.message}")
         } finally {
             if (socket === s) {
+                diagnostics.record(Event.SOCKET_CLOSED)
                 socket = null
                 runCatching { s.close() }
                 // 连接没了，上一次的电量、设置也一起清掉，免得下次连接时显示旧数据
@@ -194,6 +243,7 @@ class AapClient(
         val msg = Aap.parse(packet)
         when (msg) {
             is AapMessage.Battery -> {
+                if (_state.value.battery == null) diagnostics.record(Event.BATTERY)
                 log("← 电量 L=${msg.left?.level} R=${msg.right?.level} 盒=${msg.case?.level}")
                 _state.update { it.copy(battery = msg) }
             }
@@ -203,11 +253,14 @@ class AapClient(
             }
             is AapMessage.Control -> {
                 log("← 控制 0x%02X = %d, %d".format(msg.id, msg.value, msg.value2))
-                _state.update {
-                    it.copy(controls = it.controls + (msg.id to msg.value), controls2 = it.controls2 + (msg.id to msg.value2))
+                when (msg.id) {
+                    Aap.Ctl.LISTENING_MODE -> diagnostics.record(Event.MODE_REPORTED, msg.value)
+                    Aap.Ctl.AUTO_ANC_STRENGTH -> diagnostics.record(Event.STRENGTH_REPORTED, msg.value)
                 }
+                _state.update { it.reported(msg) }
             }
             is AapMessage.DeviceInfo -> {
+                diagnostics.record(Event.DEVICE_INFO)
                 log("← 设备信息 ${msg.tokens.withIndex().joinToString(" | ") { "${it.index}=${it.value}" }}")
                 _state.update { it.copy(info = msg) }
             }
@@ -220,9 +273,38 @@ class AapClient(
         }
     }
 
-    fun setListeningMode(mode: ListeningMode) = setControl(Aap.Ctl.LISTENING_MODE, mode.code)
+    fun setListeningMode(mode: ListeningMode) {
+        val s = socket ?: return
+        val request = ModeRequest(mode)
+        _state.update {
+            if (it.pendingMode != null || it.connection !is AapConnection.Connected) return
+            it.copy(pendingMode = request, modeUnconfirmed = false)
+        }
+        diagnostics.record(Event.MODE_REQUEST, mode.code)
+        scope.launch(Dispatchers.IO) {
+            val timeout = launch {
+                delay(3000)
+                expireMode(request)
+            }
+            if (send(Aap.control(Aap.Ctl.LISTENING_MODE, mode.code), s, request)) {
+                diagnostics.record(Event.MODE_WRITTEN, mode.code)
+            } else {
+                timeout.cancel()
+                expireMode(request)
+            }
+        }
+    }
+
+    private fun expireMode(request: ModeRequest) {
+        _state.update {
+            if (it.pendingMode !== request) return
+            it.expire(request)
+        }
+        diagnostics.record(Event.MODE_UNCONFIRMED, request.mode.code)
+    }
 
     fun setControl(id: Int, value: Int, value2: Int = 0) {
+        if (id == Aap.Ctl.AUTO_ANC_STRENGTH) diagnostics.record(Event.STRENGTH_REQUEST, value)
         scope.launch(Dispatchers.IO) {
             // 乐观更新，耳机确认后会回同样的包覆盖
             _state.update {
@@ -248,15 +330,21 @@ class AapClient(
         }
     }
 
-    private suspend fun send(bytes: ByteArray) = withContext(Dispatchers.IO) {
-        val s = socket ?: return@withContext
+    private suspend fun send(
+        bytes: ByteArray, s: BluetoothSocket? = socket, request: ModeRequest? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
         writeLock.withLock {
+            if (s == null || socket !== s) return@withLock false
+            if (request != null && _state.value.pendingMode !== request) return@withLock false
             try {
                 s.outputStream.write(bytes)
                 s.outputStream.flush()
                 log("→ ${bytes.hex(32)}")
+                true
             } catch (e: IOException) {
+                diagnostics.record(Event.WRITE_FAILED)
                 log("发送失败: ${e.message}")
+                false
             }
         }
     }

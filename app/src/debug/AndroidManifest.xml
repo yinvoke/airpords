@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application android:networkSecurityConfig="@xml/debug_network_security">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+        <!-- 独立的桌面组件，避免与正式版的 MainActivity 共用桌面图标和名称。 -->
+        <activity-alias
+            android:name="${applicationId}.DevLauncher"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

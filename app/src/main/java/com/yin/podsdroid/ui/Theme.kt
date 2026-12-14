@@ -61,10 +61,12 @@ object Ds {
     val Dot = 6.dp      // 状态点
     val Knob = 2.dp     // 开关、滑块圆钮的阴影
 
-    // 字号：五级
+    // 字号
     val Num = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.8).sp, fontFeatureSettings = "tnum")
     val Title = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp)
     val Body = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal, lineHeight = 22.sp)
+    val FieldTitle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp)
+    val Detail = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal, lineHeight = 20.sp)
     val Label = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp)
     val Foot = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, lineHeight = 17.sp)
 }
@@ -160,16 +162,16 @@ fun PodsTheme(fillBackground: Boolean = true, content: @Composable () -> Unit) {
 
 /** 整宽的黑色胶囊按钮 */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        modifier.fillMaxWidth().height(Ds.Row).clip(Ds.FullShape).background(p.ink).clickable(onClick = onClick),
+        modifier.fillMaxWidth().height(Ds.Row).clip(Ds.FullShape).background(if (enabled) p.ink else p.ink3).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = Ds.Title, color = p.onInk) }
 }
 
 @Composable
-fun PermissionScreen(onRequest: () -> Unit) {
+fun PermissionScreen(onRequest: () -> Unit, onFeedback: () -> Unit) {
     val p = LocalPalette.current
     Column(
         Modifier.fillMaxSize().background(p.background).padding(horizontal = Ds.s8),
@@ -188,5 +190,8 @@ fun PermissionScreen(onRequest: () -> Unit) {
         )
         Spacer(Modifier.height(Ds.s8))
         PrimaryButton(stringResource(R.string.perm_continue), onClick = onRequest)
+        androidx.compose.material3.TextButton(onClick = onFeedback) {
+            Text(stringResource(R.string.page_feedback), style = Ds.Label)
+        }
     }
 }

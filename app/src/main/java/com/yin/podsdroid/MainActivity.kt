@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yin.podsdroid.notify.Notifications
-import com.yin.podsdroid.ui.PermissionScreen
 import com.yin.podsdroid.ui.PodsActions
 import com.yin.podsdroid.ui.PodsScreen
 import com.yin.podsdroid.ui.PodsTheme
@@ -50,6 +49,7 @@ class MainActivity : ComponentActivity() {
             rename = repo::rename,
             find = { on -> if (on) repo.startFinding() else { repo.stopFinding(); true } },
             clearLogs = repo::clearLogs,
+            feedbackSnapshot = repo::feedbackSnapshot,
             batteryNotification = repo::setBatteryNotification,
             connectPopup = repo::setConnectPopup,
             lowBattery = repo::setLowBatteryAlert,
@@ -76,12 +76,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (!granted) {
-                    PermissionScreen(onRequest = { launcher.launch(permissions) })
-                } else {
-                    val state by repo.state.collectAsStateWithLifecycle()
-                    PodsScreen(state, repo.logs, actions)
-                }
+                val state by repo.state.collectAsStateWithLifecycle()
+                PodsScreen(state, repo.logs, actions, granted) { launcher.launch(permissions) }
             }
         }
     }

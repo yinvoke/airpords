@@ -2,6 +2,11 @@ package com.yin.podsdroid
 
 import android.app.ActivityManager
 import android.os.SystemClock
+import android.os.Build
+import com.yin.podsdroid.feedback.DiagnosticSnapshot
+import com.yin.podsdroid.feedback.Diagnostics
+import com.yin.podsdroid.feedback.Diagnostics.Event
+import com.yin.podsdroid.feedback.deviceSummary
 import com.yin.podsdroid.update.AppUpdate
 import android.Manifest
 import android.annotation.SuppressLint
@@ -47,6 +52,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+
+internal fun shouldConnect(linked: Boolean?, candidates: Int, force: Boolean) =
+    candidates > 0 && (force || linked == true || (linked == null && candidates == 1))
 
 data class UiState(
     val bluetoothOn: Boolean = true,
@@ -106,7 +114,8 @@ class PodsRepository(private val app: Application) {
         _logs.update { (it + "${LocalTime.now().format(timeFmt)}  $msg").takeLast(300) }
     }
 
-    private val aap = AapClient(scope, ::log)
+    private val diagnostics = Diagnostics()
+    private val aap = AapClient(scope, ::log, diagnostics)
     private val ble = adapter?.let { BleScanner(it, scope, ::log) }
     private val findSound = FindSound(app, scope)
 
@@ -147,6 +156,7 @@ class PodsRepository(private val app: Application) {
                     val le = intent.getIntExtra(BluetoothDevice.EXTRA_TRANSPORT, BluetoothDevice.TRANSPORT_AUTO) == BluetoothDevice.TRANSPORT_LE
                     if (d != null && !le && isAirPods(d)) popupShown = false
                     if (d != null && !le && cur is AapConnection.Connected && cur.address == d.address) {
+                        diagnostics.record(Event.ACL_DISCONNECTED)
                         log("${d.name} 已断开")
                         stopFinding()
                         aap.disconnect()
@@ -166,7 +176,9 @@ class PodsRepository(private val app: Application) {
         ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     /** 蓝牙权限到位后调用；重复调用没有副作用 */
-    fun start() {
+    fun start() = start(connectImmediately = true)
+
+    private fun start(connectImmediately: Boolean) {
         if (started || !hasBluetoothPermission()) return
         started = true
         // "耳机已连接"的广播由清单里的 BluetoothReceiver 接收（App 没在运行时也能被叫醒）
@@ -179,7 +191,7 @@ class PodsRepository(private val app: Application) {
         btOn.value = adapter?.isEnabled == true
         if (adapter?.isEnabled == true) {
             startScan()
-            connect(0)
+            if (connectImmediately) connect(0)
         } else {
             log("蓝牙未开启")
         }
@@ -197,7 +209,9 @@ class PodsRepository(private val app: Application) {
      */
     fun onDeviceConnected(d: BluetoothDevice): Boolean {
         if (!hasBluetoothPermission() || !isAirPods(d)) return false
-        start()
+        // 冷启动时也只走下面等待链路加密的连接，避免 start() 抢先发起一次。
+        diagnostics.record(Event.ACL_CONNECTED)
+        start(connectImmediately = false)
         log("检测到 ${d.name} 已连接，链路加密后连接控制通道（最多等 2 秒）")
         // 弹窗不等控制通道：耳机一连上手机就弹，电量读到后再填进去
         pairedName.value = displayName(d.name)
@@ -209,11 +223,13 @@ class PodsRepository(private val app: Application) {
     }
 
     /** 耳机此刻是不是还连着手机（和控制通道通不通无关）。要在主线程调用 */
-    fun isHeadsetLinked(): Boolean = currentDevice?.let(::isDeviceConnected) == true
+    fun isHeadsetLinked(): Boolean = currentDevice?.let(::deviceLink) == true
 
     /** 界面回到前台：如果耳机连着但常驻通知的服务没在跑（比如之前从后台启动被系统拒绝），补起来 */
     fun onUiVisible() {
         uiVisible = true
+        // 系统设置里刚配对，或切到后台时漏收了连接广播。首次启动由 start() 处理。
+        if (started && hasBluetoothPermission() && aap.state.value.connection is AapConnection.Idle) connect(0)
         if (aap.isConnected && prefs.settings.value.batteryNotification) PodsService.start(app, ::log)
         // 打开界面时顺便看一眼有没有新版本，半天最多一次
         if (SystemClock.elapsedRealtime() - lastUpdateCheck > UPDATE_CHECK_MS || lastUpdateCheck == 0L) checkAppUpdate(silent = true)
@@ -233,24 +249,37 @@ class PodsRepository(private val app: Application) {
     }
 
     /** 界面上手动点的连接：即使系统说耳机没连着也试一次 */
-    fun connect() = connect(0, force = true)
+    fun connect() {
+        diagnostics.record(Event.MANUAL_RETRY)
+        connect(0, force = true)
+    }
 
     /** @param target 指定要连哪一副（来自系统广播）；不指定就从已配对的 AirPods 里挑 */
     private fun connect(delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean)? = null) {
         val a = adapter ?: return log("本机没有蓝牙")
         if (!a.isEnabled) return log("蓝牙未开启")
         val candidates = a.bondedDevices.orEmpty().filter(::isAirPods)
+        diagnostics.record(Event.PAIRED_MATCHES, candidates.size)
         if (candidates.isEmpty()) {
+            currentDevice = null
+            systemBattery.value = null
             pairedName.value = null
             log("没有找到已配对的 AirPods，请先在系统蓝牙设置里配对")
             return
         }
         // 优先选当前已连接的那副
-        val device = target ?: candidates.firstOrNull(::isDeviceConnected) ?: candidates.first()
+        val device = target?.takeIf { it in candidates } ?: candidates.firstOrNull { deviceLink(it) == true } ?: candidates.first()
         pairedName.value = displayName(device.name)
         currentDevice = device
         systemBattery.value = readSystemBattery(device)
-        if (!isDeviceConnected(device) && !force) {
+        val linked = deviceLink(device)
+        diagnostics.record(when (linked) {
+            true -> Event.LINK_UP
+            false -> Event.LINK_DOWN
+            null -> Event.LINK_UNKNOWN
+        })
+        // 隐藏接口不可用时不等同于断开。只有一副候选时允许尝试控制通道。
+        if (!shouldConnect(linked, candidates.size, force)) {
             // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
             log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
             aap.disconnect()
@@ -287,7 +316,23 @@ class PodsRepository(private val app: Application) {
         finding.value = false
     }
 
-    fun clearLogs() { _logs.value = emptyList() }
+    fun clearLogs() {
+        _logs.value = emptyList()
+        diagnostics.clear()
+    }
+
+    fun feedbackSnapshot(): DiagnosticSnapshot {
+        val permission = hasBluetoothPermission()
+        val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+        return DiagnosticSnapshot(
+            deviceSummary(
+                version, "${Build.MANUFACTURER} ${Build.MODEL}", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                Build.VERSION.INCREMENTAL, permission, btOn.value, currentDevice != null,
+                if (permission) currentDevice?.let(::deviceLink) else null, aap.state.value,
+            ),
+            diagnostics.snapshot(),
+        )
+    }
 
     fun setBatteryNotification(on: Boolean) {
         prefs.setBatteryNotification(on)
@@ -429,9 +474,9 @@ class PodsRepository(private val app: Application) {
         .getOrNull()?.takeIf { it in 0..100 }
 
     /** BluetoothDevice.isConnected() 是隐藏 API */
-    private fun isDeviceConnected(d: BluetoothDevice): Boolean = runCatching {
+    private fun deviceLink(d: BluetoothDevice): Boolean? = runCatching {
         d.javaClass.getMethod("isConnected").invoke(d) as Boolean
-    }.getOrDefault(false)
+    }.getOrNull()
 
     /** BluetoothDevice.isEncrypted() 是隐藏 API；读不到就当作没加密 */
     private fun isDeviceEncrypted(d: BluetoothDevice): Boolean = runCatching {

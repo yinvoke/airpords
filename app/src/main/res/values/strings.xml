@@ -17,6 +17,46 @@
     <string name="unknown">Unknown</string>
     <string name="selected">Selected</string>
 
+    <!-- Feedback -->
+    <string name="page_feedback">Send Feedback</string>
+    <string name="feedback_github">Open a GitHub issue</string>
+    <string name="feedback_github_note">Public, usually faster, with progress updates.</string>
+    <string name="feedback_form">In-app feedback</string>
+    <string name="feedback_description">What happened?</string>
+    <string name="feedback_example">For example, music plays but the app says my AirPods are disconnected.</string>
+    <string name="feedback_blank">Not filled in yet</string>
+    <string name="feedback_images">Attached images</string>
+    <string name="feedback_add_image">Add images</string>
+    <string name="feedback_image_limit">You can attach up to 3 images.</string>
+    <string name="feedback_image_loading">Preparing images…</string>
+    <string name="feedback_image_error">Some images could not be loaded. Please select them again.</string>
+    <string name="feedback_view_image">View image %1$d</string>
+    <string name="feedback_delete_image">Remove image %1$d</string>
+    <string name="feedback_image_privacy">Hide personal details in images.</string>
+    <string name="feedback_contact_hint">For follow-up questions or fix updates</string>
+    <string name="feedback_count">%1$d / %2$d</string>
+    <string name="feedback_contact">Email (optional)</string>
+    <string name="feedback_contact_title">Contact email</string>
+    <string name="feedback_contact_error">Invalid email address</string>
+    <string name="feedback_device">Device info</string>
+    <string name="feedback_logs">Diagnostic log</string>
+    <string name="feedback_empty">No logs yet</string>
+    <string name="feedback_preview">Preview report</string>
+    <string name="feedback_privacy">Send to the developer’s inbox without signing in.</string>
+    <string name="feedback_local">Sent to the test computer for optional email forwarding.</string>
+    <string name="feedback_email_note">Email the developer without signing in.</string>
+    <string name="feedback_offline">You can only copy feedback in this build.</string>
+    <string name="feedback_send">Send feedback</string>
+    <string name="feedback_sending">Sending…</string>
+    <string name="feedback_sent">Thanks for your feedback!</string>
+    <string name="feedback_receipt">Reference %1$s</string>
+    <string name="feedback_done">Done</string>
+    <string name="feedback_failed">No confirmation. Retry or copy your feedback.</string>
+    <string name="feedback_copy">Copy feedback text</string>
+    <string name="feedback_copied">Feedback text copied</string>
+    <string name="mode_waiting">Waiting for AirPods to confirm %1$s…</string>
+    <string name="mode_unconfirmed">AirPods did not confirm the change. Put in both earbuds and try again.</string>
+
     <!-- Main page -->
     <string name="overlay_off">Overlay off</string>
     <string name="tap_to_update">Update available</string>

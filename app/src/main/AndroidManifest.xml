@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 弹出系统的"不限制电池用量"确认框 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- 只用来查苹果公开的固件清单，看耳机有没有新版本 -->
+    <!-- 查询固件与应用更新，以及用户主动提交的问题反馈 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application

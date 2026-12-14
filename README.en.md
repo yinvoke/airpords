@@ -68,7 +68,14 @@ On first launch:
 |---|---|---|---|
 | Xiaomi 14 | HyperOS 4 (Android 17) | AirPods 5 (A3441, firmware 9B47) | All features above work |
 
-Other phones and AirPods models have not been tested yet. Reports in Issues are welcome.
+Other phones and AirPods models have not been tested yet.
+
+## Feedback
+
+Open **More → Send Feedback**. You can also report a problem from the permission screen, the disconnected card or an unconfirmed mode change.
+
+- **[Open a GitHub issue](https://github.com/yinvoke/airpords/issues/new)** for faster handling and progress updates. Include phone, OS, AirPods model, app version and steps to reproduce. Issues are public. Keep raw logs, serial numbers and personal information private.
+- **Send feedback in the app** without signing in. The [forwarding service](feedback/README.md) emails your report to the developer and keeps the text for 30 days. You can leave an email address for follow-up. Copying the report omits the contact email. Attach up to three images. If you include diagnostics, they appear in the email body for text-only reports or as a TXT file alongside your images in the same email. Hide personal information before sharing. Without a form or endpoint, debug builds use the local inbox and release builds let you copy the report.
 
 ## FAQ
 
@@ -85,7 +92,7 @@ AirPods talk to Apple devices over a private protocol (AAP) on a classic Bluetoo
 
 - The packet layout follows the community's reverse-engineering notes ([LibrePods](https://github.com/kavishdevar/librepods)). The code is an independent implementation
 - The equalizer (opcode `0x63`) and the firmware build number decoding (for example `9503472` → `9B47`) were worked out in this project. See `aap/AapProtocol.kt`
-- The app goes online for two things only: asking Apple's public firmware catalog for the latest firmware (the request carries the model number and nothing else), and checking this repository's releases. No personal data is uploaded
+- Automatic network requests check Apple’s firmware catalog and this repository’s releases. The feedback form only sends a report when you submit it. Diagnostic events exclude Bluetooth addresses, device names, serial numbers and raw packets. Opening GitHub does not share the form.
 
 ## Build from source
 
@@ -97,7 +104,7 @@ Everyday development needs no release key:
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-This produces the test build: it is named AirPords Alpha, uses the package name `com.yin.podsdroid.alpha`, and its version ends in `-alpha`.
+This produces the test build: it is named AirPords Dev, uses the package name `com.yin.podsdroid.alpha`, and its version ends in `-alpha`.
 It installs next to the release build without replacing it. Running both at once makes them fight over the earbuds' control channel, so stop the release build while testing.
 
 ### Publishing a release

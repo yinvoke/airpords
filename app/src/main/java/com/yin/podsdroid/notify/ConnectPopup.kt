@@ -141,6 +141,7 @@ object ConnectPopup {
         val topInset = if (barId != 0) app.resources.getDimensionPixelSize(barId) else 0
         val owner = Owner()
         val visible = MutableTransitionState(false).apply { targetState = true }
+        val initialContent = app.repo.state.value.popupContent()
         val view = ComposeView(app).apply {
             setViewTreeLifecycleOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
@@ -148,7 +149,7 @@ object ConnectPopup {
                 // 卡片显示期间电量变了会跟着刷新。只挑出弹窗用得到的几项：
                 // 连接过程中别的状态（各项设置、设备信息……）会连着变几十次，那些不该打断弹窗的动画
                 val content by remember { app.repo.state.map { it.popupContent() }.distinctUntilChanged() }
-                    .collectAsState(app.repo.state.value.popupContent())
+                    .collectAsState(initialContent)
                 PodsTheme(fillBackground = false) {
                     // 收起动画放完后再把窗口拿掉
                     LaunchedEffect(visible.isIdle, visible.currentState) {

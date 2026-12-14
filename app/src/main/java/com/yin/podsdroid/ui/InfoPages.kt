@@ -47,7 +47,7 @@ fun appVersion(): String {
 
 /** 「其他」：常见问题、当前版本（连点五次开关调试模式）、检查更新、更新日志、项目主页 */
 @Composable
-fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFaq: () -> Unit) {
+fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback: () -> Unit, onFaq: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val version = appVersion()
@@ -58,13 +58,14 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFaq: () -
 
     fun open(url: String) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Toast.makeText(ctx, ctx.getString(R.string.no_browser), Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(ctx, R.string.no_browser, Toast.LENGTH_SHORT).show() }
     }
 
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
+            add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
             // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有
             if (Build.VERSION.SDK_INT >= 33) add { LanguageRow() }
         })
@@ -80,7 +81,7 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFaq: () -
                     if (taps >= 5) {
                         taps = 0
                         actions.debug(!debug)
-                        Toast.makeText(ctx, ctx.getString(if (debug) R.string.debug_off else R.string.debug_on), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, if (debug) R.string.debug_off else R.string.debug_on, Toast.LENGTH_SHORT).show()
                     }
                 }) { Text(version, style = Ds.Body, color = p.ink2) }
             },
@@ -235,7 +236,7 @@ fun ColumnScope.SupportContent() {
         Rows(listOf {
             LinkRow(stringResource(R.string.star_on_github), AppUpdate.REPO) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    .onFailure { Toast.makeText(ctx, ctx.getString(R.string.no_browser), Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(ctx, R.string.no_browser, Toast.LENGTH_SHORT).show() }
             }
         })
     }
