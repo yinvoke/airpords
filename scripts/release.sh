@@ -47,7 +47,7 @@ VERSION=$(sed -n 's/^ *versionName *= *"\(.*\)".*/\1/p' app/build.gradle.kts | h
 TAG="v$VERSION"
 APK="dist/AirPords-$VERSION.apk"
 NOTES="dist/release-notes-$VERSION.md"
-ok "版本 $VERSION（标签 $TAG）"
+ok "版本 ${VERSION}（标签 ${TAG}）"
 
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || die "当前不在 main 分支"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "有没提交的改动，先提交"
@@ -86,14 +86,14 @@ BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)
 # ───────── 打包 ─────────
 if [ "$REUSE" = 1 ]; then
   step "沿用已有安装包"
-  [ -f "$APK" ] || die "没有 $APK，去掉 --reuse-apk 重新打包"
+  [ -f "$APK" ] || die "没有 ${APK}，去掉 --reuse-apk 重新打包"
 else
   step "打包"
   export AIRPORDS_KEYSTORE="${AIRPORDS_KEYSTORE:-$HOME/.config/airpords/airpords-release.p12}"
   [ -f "$AIRPORDS_KEYSTORE" ] || die "找不到签名密钥库 $AIRPORDS_KEYSTORE"
   if [ -z "${AIRPORDS_KEYSTORE_PASSWORD:-}" ]; then
     AIRPORDS_KEYSTORE_PASSWORD=$(security find-generic-password -s "$KEYCHAIN_SIGNING" -w 2>/dev/null) \
-      || die "钥匙串里没有「$KEYCHAIN_SIGNING」，也没设置 AIRPORDS_KEYSTORE_PASSWORD"
+      || die "钥匙串里没有「${KEYCHAIN_SIGNING}」，也没设置 AIRPORDS_KEYSTORE_PASSWORD"
     export AIRPORDS_KEYSTORE_PASSWORD
   fi
   ./gradlew -q :app:testDebugUnitTest :app:assembleRelease
@@ -111,7 +111,7 @@ ok "签名证书是正式的那一张"
 BADGING=$("$BT/aapt2" dump badging "$APK")
 BADGING=${BADGING%%$'\n'*}
 case "$BADGING" in
-  *"name='com.yin.podsdroid'"*"versionName='$VERSION'"*) ok "包名和版本号对得上（$VERSION）" ;;
+  *"name='com.yin.podsdroid'"*"versionName='$VERSION'"*) ok "包名和版本号对得上（${VERSION}）" ;;
   *) die "安装包里的包名或版本号不对：$BADGING" ;;
 esac
 SHA=$(shasum -a 256 "$APK" | cut -d' ' -f1)
@@ -141,7 +141,7 @@ else
 fi
 GH_URL="https://github.com/$REPO/releases/download/$TAG/AirPords-$VERSION.apk"
 REMOTE_SHA=$(curl -fsSL -m 180 "$GH_URL" | shasum -a 256 | cut -d' ' -f1)
-[ "$REMOTE_SHA" = "$SHA" ] || die "GitHub 上的安装包和本地的不一样（$REMOTE_SHA）"
+[ "$REMOTE_SHA" = "$SHA" ] || die "GitHub 上的安装包和本地的不一样（${REMOTE_SHA}）"
 ok "已发布，线上文件和本地一致"
 
 LZ_URL=""
