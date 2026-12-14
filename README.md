@@ -6,7 +6,7 @@
 **在安卓手机上像 iPhone 一样管理 AirPods：看电量、切换噪声控制、调均衡器、改手势**<br>
 免费、开源、没有广告，不需要 root<br>
 [![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/yinvoke/airpords/total?label=downloads&color=brightgreen)](https://github.com/yinvoke/airpords/releases)
+[![GitHub 和蓝奏云 APK 下载总数](docs/downloads.svg)](docs/downloads.md)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#已测试的设备)
 

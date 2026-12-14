@@ -6,7 +6,7 @@
 **Manage AirPods on Android the way an iPhone does: battery, noise control, equalizer, gestures**<br>
 Free, open source, no ads, no root<br>
 [![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/yinvoke/airpords/total?label=downloads&color=brightgreen)](https://github.com/yinvoke/airpords/releases)
+[![APK downloads on GitHub and Lanzou](docs/downloads.svg)](docs/downloads.md)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#tested-devices)
 
