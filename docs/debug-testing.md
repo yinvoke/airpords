@@ -10,7 +10,7 @@
 | 包名 | `com.yin.podsdroid` | `com.yin.podsdroid.alpha` |
 | 名字 | AirPords | AirPords Dev |
 | 图标 | 正常 | 琥珀色背景，底部有 DEV 标识 |
-| 版本号 | `0.5.2` | `0.5.2-alpha` |
+| 版本号 | `0.6.0` | `0.6.0-alpha` |
 
 两个包可以同时装在一台手机上，测试不会动到正式包的数据和设置。
 调试包的桌面入口是 `com.yin.podsdroid.alpha/.DevLauncher`，指向 `com.yin.podsdroid.MainActivity`。检查图标时，在手机桌面确认正式版为白底 AirPords，调试版为琥珀底 AirPords Dev。
