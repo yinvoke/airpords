@@ -10,7 +10,7 @@
 | 包名 | `com.yin.podsdroid` | `com.yin.podsdroid.alpha` |
 | 名字 | AirPords | AirPords Dev |
 | 图标 | 正常 | 琥珀色背景，底部有 DEV 标识 |
-| 版本号 | `0.6.0` | `0.6.0-alpha` |
+| 版本号 | `0.7.0` | `0.7.0-alpha` |
 
 两个包可以同时装在一台手机上，测试不会动到正式包的数据和设置。
 调试包的桌面入口是 `com.yin.podsdroid.alpha/.DevLauncher`，指向 `com.yin.podsdroid.MainActivity`。检查图标时，在手机桌面确认正式版为白底 AirPords，调试版为琥珀底 AirPords Dev。
@@ -143,6 +143,28 @@ adb shell am force-stop com.yin.podsdroid.alpha
 adb shell setprop debug.airpords.legacy 0
 adb shell am force-stop com.yin.podsdroid.alpha
 ```
+
+## 关联启动
+
+「弹窗与通知 → 保持后台运行 → 关联启动」打开后，耳机连上手机时由系统在后台启动 App。它不需要自启动权限，把 App 从最近任务划掉后也有效。打开开关时系统会弹一次确认框，要在手机上点「允许」。
+
+不用反复戴耳机，可以让系统模拟一次连接：
+
+```bash
+adb shell cmd companiondevice list 0 | grep -B2 -A6 podsdroid.alpha   # 有输出说明已登记，记下其中的 mId
+adb shell am force-stop com.yin.podsdroid.alpha                       # 等同于从最近任务划掉
+adb shell cmd companiondevice simulate-device-event <mId> 2           # 模拟「蓝牙已连接」，3 是断开
+adb shell pidof com.yin.podsdroid.alpha                               # 有进程号说明被拉起
+adb logcat -d | grep -E "CDM_|Start proc.*podsdroid.alpha"            # 系统这一侧的记录
+```
+
+要看的几点：
+
+- 被拉起后屏幕停在原来的页面，不会打开 App
+- 模拟事件时耳机并没有连着手机，不应出现弹窗和通知栏电量；真的戴上耳机、并且开了「通知栏显示电量」时才出现
+- 耳机连着时强行停止调试包，系统约 10 秒后把它拉回，通知栏电量恢复，不弹窗
+- 自启动也开着时，同一次连接只处理一次：`PodsDroid` 日志里只有一条「检测到 … 已连接」
+- 关掉开关后 `cmd companiondevice list 0` 里不再有调试包
 
 ## 8. 桌面小组件
 

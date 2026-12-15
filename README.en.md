@@ -37,6 +37,7 @@ Free, open source, no ads, no root<br>
 - Equalizer and call gesture settings
 - Find your AirPods by playing a sound
 - Connection popup
+- Home screen widgets in three sizes, with solid and glass styles
 - Device information
 - English and Chinese. Choose **English**, **中文** or **System Default** in **More → Language**.
 - Feedback through GitHub Issues or the in-app form
@@ -61,7 +62,8 @@ AirPords checks for updates automatically when you open it. If an update is avai
 
 1. Pair and connect your AirPods in your phone’s Bluetooth settings.
 2. Open AirPords and grant the **Nearby devices** permission.
-3. For the connection popup and persistent battery notification, open **Popup & Notifications**. Allow **Display Over Other Apps** and **Autostart**, then remove battery restrictions for AirPords. On Xiaomi phones, look for **Battery Saver**.
+3. For the connection popup and persistent battery notification, open **Popup & Notifications**. Allow **Display Over Other Apps** and **Autostart**, then remove battery restrictions for AirPords. On Xiaomi phones, look for **Battery Saver**. If the popup or battery still doesn’t appear, turn on **Linked Start** on the same page.
+4. To see the battery on your home screen, add a widget from **More → Home screen widgets**.
 
 ## Tested devices
 
@@ -69,7 +71,7 @@ AirPords checks for updates automatically when you open it. If an update is avai
 |---|---|---|---|
 | Xiaomi 14 | HyperOS 4 (Android 17) | AirPods 5 (A3441, firmware 9B47) | All features above work |
 
-We haven’t tested other phones or AirPods models yet. Let us know how yours work.
+Phones on Android 12 to 16 can install the app, but most of them only show battery levels. See the note at the top of this page. We haven’t tested other phones or AirPods models yet. Let us know how yours work.
 
 ## Feedback
 
@@ -86,6 +88,7 @@ For more answers, go to **More → FAQ**.
 
 - **The app keeps showing “Not connected”.** Connect the earbuds in the system Bluetooth settings, then pull down to refresh on the home screen. If an iPhone or Mac is using the earbuds, they may be connected there. Tap them in your phone's Bluetooth list to switch back.
 - **The earbuds don't connect to the phone when I put them on.** If they have also been used with a Mac, iPhone or iPad, a nearby Apple device usually takes them first. Tap **Connect** on the home screen, or tap the earbuds in the phone's Bluetooth list.
+- **There is no popup when I put my AirPods in, or the battery notification disappeared.** Most likely the system didn’t let AirPords start in the background, or it killed the app. Follow step 3 under First launch. To keep them working after you swipe AirPords away from Recents, turn on **Linked Start**.
 - **The case battery shows "—".** The case reports its battery through the earbuds, so it is only available while the lid is open and at least one earbud is inside.
 - **The phone warns that unknown AirPods are travelling with me.** Earbuds linked to an Apple account join the Find My network, and Android treats them as an unknown tracker. Check that the alert refers to your own AirPods before dismissing it.
 
