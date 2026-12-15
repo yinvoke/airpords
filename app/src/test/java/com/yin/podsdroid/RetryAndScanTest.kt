@@ -1,0 +1,69 @@
+package com.yin.podsdroid
+
+import com.yin.podsdroid.ble.ScanBudget
+import com.yin.podsdroid.firmware.Firmware
+import com.yin.podsdroid.update.AppUpdate
+import org.junit.Assert.*
+import org.junit.Test
+
+class RetryAndScanTest {
+    private val minute = 60_000L
+    private val hour = 60 * minute
+    private val now = 1_800_000_000_000L
+
+    @Test fun firmwareQueriedOnceADayAfterSuccess() {
+        assertTrue(Firmware.shouldQuery(now, successAt = 0, failedAt = 0, failures = 0))
+        assertFalse(Firmware.shouldQuery(now, successAt = now - 23 * hour, failedAt = 0, failures = 0))
+        assertTrue(Firmware.shouldQuery(now, successAt = now - 24 * hour, failedAt = 0, failures = 0))
+        // 一天内查到过：就算之前失败过也不用再查
+        assertFalse(Firmware.shouldQuery(now, successAt = now - hour, failedAt = now - 2 * hour, failures = 3))
+    }
+
+    @Test fun firmwareFailuresBackOff() {
+        fun due(failures: Int, ago: Long) = Firmware.shouldQuery(now, successAt = 0, failedAt = now - ago, failures = failures)
+        assertFalse(due(1, 14 * minute))
+        assertTrue(due(1, 15 * minute))
+        assertFalse(due(2, 59 * minute))
+        assertTrue(due(2, hour))
+        assertFalse(due(3, 5 * hour))
+        assertTrue(due(3, 6 * hour))
+        // 再多次也不会超过 6 小时
+        assertFalse(due(50, 5 * hour))
+        assertTrue(due(50, 6 * hour))
+    }
+
+    @Test fun clockSetBackDoesNotBlockQueries() {
+        assertTrue(Firmware.shouldQuery(now, successAt = now + hour, failedAt = 0, failures = 0))
+        assertTrue(Firmware.shouldQuery(now, successAt = 0, failedAt = now + hour, failures = 2))
+        assertFalse(AppUpdate.isFresh(now, now + hour, 12 * hour))
+    }
+
+    @Test fun updateCheckFreshness() {
+        assertFalse(AppUpdate.isFresh(now, 0, 12 * hour))
+        assertTrue(AppUpdate.isFresh(now, now - 11 * hour, 12 * hour))
+        assertFalse(AppUpdate.isFresh(now, now - 12 * hour, 12 * hour))
+    }
+
+    @Test fun cachedUpdateIsComparedWithInstalledVersion() {
+        val url = "https://example.org/app.apk"
+        assertEquals(AppUpdate.Result.Available("0.6.1", "notes", url), AppUpdate.fromCache("0.6.1", "notes", url, "0.6.0"))
+        assertEquals("0.6.1", AppUpdate.fromCache("0.6.1", "", url, "0.6.0-alpha")?.version)
+        // 已经装上这个版本了，或者当时查到的就是"已是最新"（没有下载地址）
+        assertNull(AppUpdate.fromCache("0.6.1", "notes", url, "0.6.1"))
+        assertNull(AppUpdate.fromCache("0.6.1", "", "", "0.6.0"))
+    }
+
+    @Test fun scanStartsStayUnderTheSystemLimit() {
+        val budget = ScanBudget(max = 4, windowMs = 30_000)
+        repeat(4) { i ->
+            assertEquals(0, budget.waitMs(i * 1000L))
+            budget.mark(i * 1000L)
+        }
+        // 第 5 次要等到第 1 次满 30 秒
+        assertEquals(26_000, budget.waitMs(4_000))
+        assertEquals(1, budget.waitMs(29_999))
+        assertEquals(0, budget.waitMs(30_000))
+        budget.mark(30_000)
+        assertEquals(1_000, budget.waitMs(30_000))
+    }
+}

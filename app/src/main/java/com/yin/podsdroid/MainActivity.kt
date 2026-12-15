@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
             lowBattery = repo::setLowBatteryAlert,
             debug = repo::setDebug,
             hideRecents = { on -> repo.setHideRecents(on); applyHideRecents(on) },
+            smartScan = repo::setSmartScan,
             checkUpdate = { repo.checkAppUpdate() },
             forget = repo::forgetDevice,
             reset = repo::resetApp,

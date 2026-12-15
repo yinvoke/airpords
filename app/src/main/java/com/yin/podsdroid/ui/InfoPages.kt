@@ -107,6 +107,16 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback:
         ))
     }
     UpdateSection(result, state.checkingUpdate, actions.checkUpdate, ::open)
+    Caption(stringResource(R.string.caption_experimental))
+    Panel(Modifier.padding(horizontal = Ds.Margin)) {
+        Rows(listOf({
+            ToggleRow(
+                stringResource(R.string.smart_scan), state.settings.smartScan,
+                note = stringResource(R.string.smart_scan_note),
+                onChange = actions.smartScan,
+            )
+        }))
+    }
     ResetSection(actions.reset)
 }
 

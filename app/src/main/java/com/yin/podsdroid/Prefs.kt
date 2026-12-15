@@ -16,6 +16,8 @@ data class Settings(
     val hideRecents: Boolean = false,
     /** 耳机或充电盒电量降到 10%、5% 时各提醒一次 */
     val lowBatteryAlert: Boolean = true,
+    /** 实验性功能：只在界面开着时扫描耳机广播，见 [com.yin.podsdroid.ble.BleScanner] */
+    val smartScan: Boolean = false,
 )
 
 /** 保存在本机的少量设置和缓存 */
@@ -23,7 +25,7 @@ class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("pods", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(
-        Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true)),
+        Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
@@ -52,12 +54,44 @@ class Prefs(context: Context) {
         _settings.value = _settings.value.copy(hideRecents = on)
     }
 
+    fun setSmartScan(on: Boolean) {
+        sp.edit().putBoolean(K_SMART_SCAN, on).apply()
+        _settings.value = _settings.value.copy(smartScan = on)
+    }
+
     /** 上次查到的最新固件版本，以及查询时间（毫秒） */
     fun cachedFirmware(model: String): Pair<String?, Long> =
         sp.getString("fw_$model", null) to sp.getLong("fw_at_$model", 0)
 
+    /** 查到了：记下结果，之前的失败记录作废 */
     fun saveFirmware(model: String, build: String?, now: Long) {
-        sp.edit().putString("fw_$model", build).putLong("fw_at_$model", now).apply()
+        sp.edit().putString("fw_$model", build).putLong("fw_at_$model", now)
+            .remove("fw_fail_at_$model").remove("fw_fail_n_$model").apply()
+    }
+
+    /** 上次固件查询失败的时间（毫秒），以及已经连续失败了几次 */
+    fun firmwareFailure(model: String): Pair<Long, Int> =
+        sp.getLong("fw_fail_at_$model", 0) to sp.getInt("fw_fail_n_$model", 0)
+
+    fun saveFirmwareFailure(model: String, now: Long, failures: Int) {
+        sp.edit().putLong("fw_fail_at_$model", now).putInt("fw_fail_n_$model", failures).apply()
+    }
+
+    /** 上次成功检查 App 更新的时间（毫秒）；没查过为 0 */
+    fun updateCheckedAt(): Long = sp.getLong(K_UPDATE_AT, 0)
+
+    /** 上次查到的最新版本：版本号、更新说明、下载地址；没查到过为 null */
+    fun cachedUpdate(): Triple<String, String, String>? {
+        val version = sp.getString(K_UPDATE_VERSION, null) ?: return null
+        return Triple(version, sp.getString(K_UPDATE_NOTES, "").orEmpty(), sp.getString(K_UPDATE_URL, "").orEmpty())
+    }
+
+    /** @param version 仓库里最新的版本号；还没有发布过版本时为 null */
+    fun saveUpdateCheck(now: Long, version: String?, notes: String = "", url: String = "") {
+        sp.edit().putLong(K_UPDATE_AT, now).apply {
+            if (version == null) remove(K_UPDATE_VERSION).remove(K_UPDATE_NOTES).remove(K_UPDATE_URL)
+            else putString(K_UPDATE_VERSION, version).putString(K_UPDATE_NOTES, notes).putString(K_UPDATE_URL, url)
+        }.apply()
     }
 
     private companion object {
@@ -66,5 +100,10 @@ class Prefs(context: Context) {
         const val K_LOW = "low_battery_alert"
         const val K_DEBUG = "debug"
         const val K_HIDE_RECENTS = "hide_recents"
+        const val K_SMART_SCAN = "smart_scan"
+        const val K_UPDATE_AT = "update_at"
+        const val K_UPDATE_VERSION = "update_version"
+        const val K_UPDATE_NOTES = "update_notes"
+        const val K_UPDATE_URL = "update_url"
     }
 }

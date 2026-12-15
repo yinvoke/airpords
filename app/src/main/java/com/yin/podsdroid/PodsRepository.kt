@@ -112,8 +112,11 @@ class PodsRepository(private val app: Application) {
     /** 界面是否在前台：在前台时不再弹"已连接"的提示 */
     @Volatile var uiVisible = false
         set(value) {
-            if (value != field) diagnostics.record(if (value) Event.UI_FOREGROUND else Event.UI_BACKGROUND)
+            val changed = value != field
+            if (changed) diagnostics.record(if (value) Event.UI_FOREGROUND else Event.UI_BACKGROUND)
             field = value
+            // 省电扫描（实验性）跟着界面开关；原来的扫描方式不看界面
+            if (changed && prefs.settings.value.smartScan) syncScan()
         }
     /** 这次连接已经提前弹过窗了（收到系统的已连接广播时），拿到电量后不用再弹 */
     @Volatile private var popupShown = false
@@ -151,7 +154,12 @@ class PodsRepository(private val app: Application) {
                     val on = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON
                     if (on != btOn.value) diagnostics.record(if (on) Event.BT_ON else Event.BT_OFF)
                     btOn.value = on
-                    if (on) { startScan(); connect(0) } else { ble?.stop(); stopFinding(); aap.disconnect() }
+                    if (on) { syncScan(report = true); connect(0) } else {
+                        ble?.stop()
+                        if (prefs.settings.value.smartScan) ble?.clear()
+                        stopFinding()
+                        aap.disconnect()
+                    }
                 }
                 ACTION_BATTERY_LEVEL_CHANGED -> {
                     val d = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
@@ -196,6 +204,10 @@ class PodsRepository(private val app: Application) {
                 }
             }
         }
+        // 上次查到的新版本先显示出来，不用等这次联网；App 已经升上去了的话这里是 null
+        prefs.cachedUpdate()?.let { (version, notes, url) ->
+            appUpdate.value = AppUpdate.fromCache(version, notes, url, currentVersion())
+        }
         scope.launch { watchConnection() }
         scope.launch { watchFirmware() }
         scope.launch { watchLowBattery() }
@@ -220,7 +232,7 @@ class PodsRepository(private val app: Application) {
         ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         btOn.value = adapter?.isEnabled == true
         if (adapter?.isEnabled == true) {
-            startScan()
+            syncScan(report = true)
             if (connectImmediately) connect(0)
         } else {
             diagnostics.record(Event.BT_OFF)
@@ -228,11 +240,33 @@ class PodsRepository(private val app: Application) {
         }
     }
 
-    /** BLE 电量广播是可选的：没有扫描权限就不扫，其他功能照常 */
-    private fun startScan() {
+    /**
+     * 按当前状态开始或停止 BLE 扫描。BLE 电量广播是可选的：没有扫描权限就不扫，其他功能照常。
+     * 原来的方式：蓝牙开着就一直扫。省电扫描（实验性）：还要界面开着才扫。
+     * @param report 没有扫描权限时记一条诊断（只在启动和开蓝牙时记，免得每次进出界面都记）
+     */
+    private fun syncScan(report: Boolean = false) {
+        val scanner = ble ?: return
+        if (!started) return
+        val smart = prefs.settings.value.smartScan
         val granted = ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-        if (granted) ble?.start() else diagnostics.record(Event.SCAN_PERMISSION_MISSING)
+        if (!granted && report) diagnostics.record(Event.SCAN_PERMISSION_MISSING)
+        when {
+            !granted || !btOn.value -> scanner.stop()
+            !smart || uiVisible -> scanner.start(smart)
+            else -> scanner.stop()
+        }
     }
+
+    /** 省电扫描（实验性）的开关；马上按新的方式重新安排扫描 */
+    fun setSmartScan(on: Boolean) {
+        diagnostics.record(Event.SET_SMART_SCAN, if (on) 1 else 0)
+        prefs.setSmartScan(on)
+        syncScan()
+    }
+
+    private fun currentVersion() =
+        runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
 
     /**
      * 系统广播：有蓝牙设备连上了。
@@ -268,8 +302,12 @@ class PodsRepository(private val app: Application) {
             connect(0)
         }
         if (aap.isConnected && prefs.settings.value.batteryNotification) PodsService.start(app, ::log)
-        // 打开界面时顺便看一眼有没有新版本，半天最多一次
-        if (SystemClock.elapsedRealtime() - lastUpdateCheck > UPDATE_CHECK_MS || lastUpdateCheck == 0L) checkAppUpdate(silent = true)
+        // 打开界面时顺便看一眼有没有新版本，半天最多一次。
+        // 这次进程里查过（不管成没成）按开机时长算；进程重启后按上次查成功时存下来的时间算
+        val checkedHere = lastUpdateCheck != 0L && SystemClock.elapsedRealtime() - lastUpdateCheck <= UPDATE_CHECK_MS
+        if (!checkedHere && !AppUpdate.isFresh(System.currentTimeMillis(), prefs.updateCheckedAt(), UPDATE_CHECK_MS)) {
+            checkAppUpdate(silent = true)
+        }
     }
 
     /** 自动检查期间手动点检查，复用同一个请求。 */
@@ -282,8 +320,15 @@ class PodsRepository(private val app: Application) {
         }
         if (updateJob?.isActive == true) return
         updateJob = scope.launch {
-            val current = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
-            val r = AppUpdate.check(current)
+            val r = AppUpdate.check(currentVersion())
+            // 查成功了才记时间和结果：下次启动不用马上再查，查到的新版本也能直接显示
+            val now = System.currentTimeMillis()
+            when (r) {
+                is AppUpdate.Result.Available -> prefs.saveUpdateCheck(now, r.version, r.notes, r.downloadUrl)
+                is AppUpdate.Result.UpToDate -> prefs.saveUpdateCheck(now, r.latest)
+                AppUpdate.Result.NoRelease -> prefs.saveUpdateCheck(now, null)
+                is AppUpdate.Result.Failed -> Unit
+            }
             val manual = checkingUpdate.value
             if (manual) when (r) {
                 is AppUpdate.Result.Available -> diagnostics.record(Event.UPDATE_AVAILABLE)
@@ -329,6 +374,7 @@ class PodsRepository(private val app: Application) {
             currentDevice = null
             systemBattery.value = null
             pairedName.value = null
+            if (prefs.settings.value.smartScan) ble?.clear()
             log("没有找到已配对的 AirPods，请先在系统蓝牙设置里配对")
             return
         }
@@ -336,7 +382,11 @@ class PodsRepository(private val app: Application) {
         val device = target ?: candidates.keys.firstOrNull { deviceLink(it) == true } ?: candidates.keys.first()
         diagnostics.record(candidates.getValue(device))
         pairedName.value = displayName(device.name)
-        if (currentDevice != null && currentDevice != device) diagnostics.record(Event.TARGET_CHANGED)
+        if (currentDevice != null && currentDevice != device) {
+            diagnostics.record(Event.TARGET_CHANGED)
+            // 换了一副耳机：之前收到的广播读数不能算到新的这副头上
+            if (prefs.settings.value.smartScan) ble?.clear()
+        }
         currentDevice = device
         systemBattery.value = readSystemBattery(device)
         val linked = deviceLink(device)
@@ -426,7 +476,7 @@ class PodsRepository(private val app: Application) {
                 append("BLE scanPermission=${granted(Manifest.permission.BLUETOOTH_SCAN)}")
                 appendLine(" finePermission=${granted(Manifest.permission.ACCESS_FINE_LOCATION)} available=${broadcast != null}")
                 appendLine("Battery sources L/R/C=${batterySources(state.battery, broadcast)} system=${systemBattery.value ?: "?"}")
-                appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert}")
+                appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert} smartScan=${settings.smartScan}")
                 append("System overlay=${status { ConnectPopup.canShow(app) }} notifications=${status { Notifications.canPost(app) }}")
                 append(" batteryExempt=${status { KeepAlive.isIgnoringBatteryOptimizations(app) }} autoStart=${status { KeepAlive.isAutoStartAllowed(app) }}")
             },
@@ -467,6 +517,7 @@ class PodsRepository(private val app: Application) {
             currentDevice = null
             pairedName.value = null
             systemBattery.value = null
+            if (prefs.settings.value.smartScan) ble?.clear()
         }
         return ok
     }
@@ -504,6 +555,11 @@ class PodsRepository(private val app: Application) {
         var notificationBlocked = false
         state.collect { s ->
             val connected = s.aap.connection is AapConnection.Connected
+            if (connected != wasConnected) {
+                // 省电扫描（实验性）按每次连接判断收不收得到广播；上次放弃过的话，这里重新开始
+                ble?.setHeadsetConnected(connected)
+                if (s.settings.smartScan) syncScan()
+            }
             if (connected && !wasConnected) {
                 announced = false
                 notificationBlocked = false
@@ -602,9 +658,14 @@ class PodsRepository(private val app: Application) {
             val (cached, at) = prefs.cachedFirmware(model)
             latestFirmware.value = cached
             val now = System.currentTimeMillis()
-            if (now - at < DAY_MS) return@collectLatest
-            // 只有查到了才记时间：没网时下次连接还会再查
-            val latest = Firmware.fetchLatest(model, ::log) ?: return@collectLatest
+            val (failedAt, failures) = prefs.firmwareFailure(model)
+            if (!Firmware.shouldQuery(now, at, failedAt, failures)) return@collectLatest
+            val latest = Firmware.fetchLatest(model, ::log)
+            if (latest == null) {
+                // 没查到（没网、没有清单）也记一笔，隔一段时间再试，不用每次重连都去问
+                prefs.saveFirmwareFailure(model, now, failures + 1)
+                return@collectLatest
+            }
             prefs.saveFirmware(model, latest, now)
             latestFirmware.value = latest
         }
@@ -642,7 +703,6 @@ class PodsRepository(private val app: Application) {
         const val LOW_FIRST = 10
         const val LOW_SECOND = 5
         const val LOW_RESET = 15
-        const val DAY_MS = 24 * 60 * 60 * 1000L
         const val RECONNECT_MS = 3000L
         const val UPDATE_CHECK_MS = 12 * 60 * 60 * 1000L
     }

@@ -54,6 +54,24 @@ object Firmware {
     fun newest(builds: List<String>): String? =
         builds.filter { buildFormat.matches(it) }.maxWithOrNull { a, b -> compare(a, b) ?: 0 }
 
+    private const val DAY_MS = 24 * 60 * 60 * 1000L
+    /** 连续查不到时，下一次隔多久再查：15 分钟、1 小时，之后都是 6 小时 */
+    private val retryAfterMs = longArrayOf(15 * 60_000L, 60 * 60_000L, 6 * 60 * 60_000L)
+
+    /**
+     * 现在要不要联网查：查到过的一天最多查一次；查不到（没网、没有清单）的隔一段时间再试，越失败隔得越久。
+     * 时间用的是系统时钟，被往回调过（算出来是负数）就当作该查了。
+     * @param successAt 上次查到的时间，没查到过为 0
+     * @param failedAt 上次查不到的时间
+     * @param failures 已经连续查不到几次
+     */
+    fun shouldQuery(now: Long, successAt: Long, failedAt: Long, failures: Int): Boolean {
+        if (successAt > 0 && now - successAt in 0 until DAY_MS) return false
+        if (failures <= 0) return true
+        val wait = retryAfterMs[minOf(failures, retryAfterMs.size) - 1]
+        return now - failedAt !in 0 until wait
+    }
+
     /** 联网查这个型号的最新版本；查不到（没有清单、没网）返回 null */
     suspend fun fetchLatest(model: String, log: (String) -> Unit): String? = withContext(Dispatchers.IO) {
         if (!model.matches(Regex("A\\d{4}"))) return@withContext null

@@ -41,6 +41,13 @@ object AppUpdate {
         else -> null
     }
 
+    /** 上次成功检查到现在还不到 [maxAgeMs]。系统时钟被往回调过（算出来是负数）不算 */
+    fun isFresh(now: Long, checkedAt: Long, maxAgeMs: Long): Boolean = checkedAt > 0 && now - checkedAt in 0 until maxAgeMs
+
+    /** 上次查到的版本拿来和现在装的再比一次：App 可能已经升级过了。地址不对的（存坏了）不用 */
+    fun fromCache(version: String, notes: String, downloadUrl: String, current: String): Result.Available? =
+        if (isNewer(version, current) && downloadUrl.startsWith("https://")) Result.Available(version, notes, downloadUrl) else null
+
     suspend fun check(current: String): Result = withContext(Dispatchers.IO) {
         when (val r = get("releases/latest")) {
             is Http.Ok -> try {

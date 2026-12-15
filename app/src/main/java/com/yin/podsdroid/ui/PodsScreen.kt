@@ -123,6 +123,8 @@ class PodsActions(
     val debug: (Boolean) -> Unit,
     /** 在最近任务中隐藏 */
     val hideRecents: (Boolean) -> Unit,
+    /** 省电扫描（实验性） */
+    val smartScan: (Boolean) -> Unit,
     val checkUpdate: () -> Unit,
     /** 在系统蓝牙里取消配对这副耳机；返回 false 表示要用户自己去系统设置里删 */
     val forget: () -> Boolean,
@@ -302,11 +304,14 @@ fun Stage(state: UiState, inCard: Boolean = false) {
     val ear = state.aap.ear
 
     // 入耳状态：优先 AAP（按 BLE 的主耳信息映射左右），否则用 BLE
-    val primaryLeft = ble?.primaryIsLeft ?: true
+    // 省电扫描（实验性）下广播经常不在：这时不知道哪边是主耳，不去猜
+    val primaryLeft = ble?.primaryIsLeft ?: if (state.settings.smartScan) null else true
     /** 这只耳机确定没戴在耳朵上；只有 BLE 广播、或者耳机没报时不算 */
     fun notWorn(isLeft: Boolean): Boolean {
         if (ear == null) return false
-        val pl = if (isLeft == primaryLeft) ear.primary else ear.secondary
+        // 不知道主耳在哪边、两只的状态又不一样：分不清是哪只没戴，两只都照常显示，免得画反
+        if (primaryLeft == null && ear.primary != ear.secondary) return false
+        val pl = if (primaryLeft == null || isLeft == primaryLeft) ear.primary else ear.secondary
         return pl != PodPlacement.UNKNOWN && pl != PodPlacement.IN_EAR
     }
     val chargingText = stringResource(R.string.charging)
@@ -444,7 +449,11 @@ private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Uni
     var requested by remember { mutableStateOf<ListeningMode?>(null) }
     LaunchedEffect(current) { current?.let(actions.modeShown) }
     LaunchedEffect(reported, pending, state.aap.modeUnconfirmed) {
-        if (pending != null) return@LaunchedEffect
+        if (pending != null) {
+            // 点了就先把选中条滑过去，不等耳机回话；耳机一直没确认的话，下面会滑回它实际报的模式
+            current = pending.mode
+            return@LaunchedEffect
+        }
         if (current != null && reported != requested && !state.aap.modeUnconfirmed) delay(MODE_SETTLE_MS)
         current = reported
         requested = null
@@ -500,8 +509,8 @@ private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Uni
             }
         }
     }
+    // 等耳机确认的这一秒多不另外提示，下面照常显示新模式的说明；确认不了才说
     when {
-        pending != null -> Hint(stringResource(R.string.mode_waiting, stringResource(pending.mode.labelRes)))
         state.aap.modeUnconfirmed -> {
             Hint(stringResource(R.string.mode_unconfirmed))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
