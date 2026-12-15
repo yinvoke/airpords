@@ -1,0 +1,11 @@
+<resources>
+    <!-- 纯色样式小组件的深色，和 ui/Theme.kt 的 DarkPalette 一致。玻璃样式不分深浅色，不在这里 -->
+    <color name="widget_bg">#FF1C1C1E</color>
+    <color name="widget_ink">#FFF5F5F7</color>
+    <color name="widget_ink2">#FF98989D</color>
+    <color name="widget_ink3">#FF48484A</color>
+    <color name="widget_track">#FF39393D</color>
+    <color name="widget_on">#FF30D158</color>
+    <color name="widget_warn">#FFFF9F0A</color>
+    <color name="widget_danger">#FFFF453A</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 玻璃样式。小组件的状态点：只在没连上时出现，所以总是灰的 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/widget_glass_ink3" />
+    <size android:width="6dp" android:height="6dp" />
+</shape>

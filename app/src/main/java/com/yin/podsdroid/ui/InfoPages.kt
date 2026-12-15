@@ -45,9 +45,9 @@ fun appVersion(): String {
 
 // ───────────────────────── 其他 ─────────────────────────
 
-/** 「其他」：常见问题、当前版本（连点五次开关调试模式）、检查更新、更新日志、项目主页 */
+/** 「其他」：桌面小组件、常见问题、当前版本（连点五次开关调试模式）、检查更新、更新日志、项目主页 */
 @Composable
-fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback: () -> Unit, onFaq: () -> Unit) {
+fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback: () -> Unit, onWidgets: () -> Unit, onFaq: () -> Unit) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val version = appVersion()
@@ -64,6 +64,7 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback:
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
+            add { LinkRow(stringResource(R.string.page_widgets), onClick = onWidgets) }
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
             add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
             // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有

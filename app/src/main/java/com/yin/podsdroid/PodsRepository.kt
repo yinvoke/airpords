@@ -37,6 +37,7 @@ import com.yin.podsdroid.firmware.Firmware
 import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.notify.PodsService
+import com.yin.podsdroid.widget.BatteryWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -211,6 +212,7 @@ class PodsRepository(private val app: Application) {
         scope.launch { watchConnection() }
         scope.launch { watchFirmware() }
         scope.launch { watchLowBattery() }
+        scope.launch { BatteryWidget.watch(app, state, prefs) }
     }
 
     fun hasBluetoothPermission() =

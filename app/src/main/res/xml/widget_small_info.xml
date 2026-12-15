@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×2 电量小组件。最小宽高按小米规范给的 110dp，小米桌面按它算格数。
+     小米桌面的选择器只认 previewImage（静态图），其他桌面优先用 previewLayout。
+     内容由 App 在状态变化时推送；updatePeriodMillis 只是兜底：进程被杀后不至于一直停在旧电量 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_desc"
+    android:initialLayout="@layout/widget_small"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:previewImage="@drawable/widget_preview_small"
+    android:previewLayout="@layout/widget_small"
+    android:resizeMode="none"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

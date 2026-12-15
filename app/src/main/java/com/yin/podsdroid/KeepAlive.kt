@@ -20,14 +20,22 @@ object KeepAlive {
         context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
     /** 小米上能读到自启动开关；其他系统读不到，返回 null */
-    fun isAutoStartAllowed(context: Context): Boolean? {
+    fun isAutoStartAllowed(context: Context): Boolean? = miuiOpAllowed(context, OP_AUTO_START)
+
+    /**
+     * 小米的「桌面快捷方式」权限，默认关着。App 里直接添加桌面小组件也算在它头上：
+     * 没开时桌面的添加确认页一打开就自己关掉，什么提示都没有。其他系统返回 null
+     */
+    fun isShortcutAllowed(context: Context): Boolean? = miuiOpAllowed(context, OP_INSTALL_SHORTCUT)
+
+    private fun miuiOpAllowed(context: Context, op: Int): Boolean? {
         if (!isXiaomi) return null
         return runCatching {
             val ops = context.getSystemService(AppOpsManager::class.java)
             val check = AppOpsManager::class.java.getMethod(
                 "checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java,
             )
-            check.invoke(ops, OP_AUTO_START, Process.myUid(), context.packageName) as Int == AppOpsManager.MODE_ALLOWED
+            check.invoke(ops, op, Process.myUid(), context.packageName) as Int == AppOpsManager.MODE_ALLOWED
         }.getOrNull()
     }
 
@@ -93,6 +101,15 @@ object KeepAlive {
         )
     }
 
-    /** MIUI / HyperOS 的私有 AppOps 编号：自启动 */
+    /** 小米的应用权限页（「其他权限」那一页），打不开就退回应用详情页 */
+    fun openAppPermissions(context: Context) {
+        val xiaomi = Intent("miui.intent.action.APP_PERM_EDITOR")
+            .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+            .putExtra("extra_pkgname", context.packageName)
+        if (isXiaomi) open(context, xiaomi, appDetails(context)) else open(context, appDetails(context))
+    }
+
+    /** MIUI / HyperOS 的私有 AppOps 编号：自启动、桌面快捷方式 */
     private const val OP_AUTO_START = 10008
+    private const val OP_INSTALL_SHORTCUT = 10017
 }

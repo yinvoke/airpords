@@ -293,4 +293,28 @@
     <string name="model_anc">主动降噪</string>
     <string name="model_wireless_case">无线充电盒</string>
     <string name="model_apple_headphones">Apple 耳机</string>
+
+    <!-- 桌面小组件 -->
+    <string name="widget_label">耳机电量</string>
+    <string name="widget_desc">左右耳机和充电盒的电量</string>
+    <string name="widget_tap_to_connect">轻点连接</string>
+    <string name="page_widgets">桌面小组件</string>
+    <string name="widget_mini">2 × 1</string>
+    <string name="widget_small">2 × 2</string>
+    <string name="widget_wide">4 × 2</string>
+    <string name="widget_add_to_home">添加到桌面</string>
+    <string name="widget_style">样式</string>
+    <string name="widget_style_solid">纯色</string>
+    <string name="widget_style_glass">玻璃</string>
+    <string name="widget_shortcut_title">允许添加到桌面</string>
+    <string name="widget_shortcut_note">先在「其他权限」里打开「桌面快捷方式」，才能在这里直接添加。</string>
+    <string name="widget_shortcut_toast">打开「桌面快捷方式」后，回来再点「添加」</string>
+    <string name="widget_add_failed">桌面没有接受，请按下面的步骤手动添加</string>
+    <string name="widget_manual">手动添加</string>
+    <string name="widget_step_hold">长按桌面空白处。</string>
+    <string name="widget_step_widgets">点「小部件」或「微件」。</string>
+    <string name="widget_step_xiaomi_all">点「小部件」，再点「全部应用」。</string>
+    <string name="widget_step_xiaomi_android">划到最下面，打开「安卓小部件」。</string>
+    <string name="widget_step_find">找到「%1$s」，把想要的尺寸拖到桌面上。</string>
+    <string name="widget_hint">小组件显示的是 App 读到的电量。App 被系统清掉后不再更新，点一下小组件就会重新连接。</string>
 </resources>

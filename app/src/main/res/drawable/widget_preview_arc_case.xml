@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件选择器里预览用的电量弧（60%）。真正显示时由 BatteryWidget.arc 按实际电量画 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="48" android:viewportHeight="48">
+    <path android:strokeColor="@color/widget_on" android:strokeWidth="4.36" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M24.00,2.18 A21.82,21.82 0 1,1 11.18,41.65" />
+</vector>

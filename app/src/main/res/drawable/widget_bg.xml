@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 纯色样式的小组件底板。圆角用系统给小组件定的值，桌面自己裁圆角时两者一致 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/widget_bg" />
+    <corners android:radius="@android:dimen/system_app_widget_background_radius" />
+</shape>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 玻璃样式的电量圆环底环：环宽是边长的 1/11（内半径 = 边长 / 2.444），和 BatteryWidget.arc 画的那段弧一致 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="ring"
+    android:innerRadiusRatio="2.444"
+    android:thicknessRatio="11"
+    android:useLevel="false">
+    <solid android:color="@color/widget_glass_track" />
+</shape>

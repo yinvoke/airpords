@@ -101,7 +101,7 @@ import com.yin.podsdroid.aap.PodPlacement
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
 
-private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, Faq, Support, Version, Logs, Feedback }
+private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -150,7 +150,7 @@ fun PodsScreen(
 
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
-        Page.Faq -> Page.Version
+        Page.Faq, Page.Widgets -> Page.Version
         Page.Equalizer -> Page.Audio
         else -> Page.Main
     } }
@@ -173,8 +173,9 @@ fun PodsScreen(
                 Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) }
                 Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
+                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Version }) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
-                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback) { page = Page.Faq } }
+                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback, onWidgets = { page = Page.Widgets }) { page = Page.Faq } }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
         }

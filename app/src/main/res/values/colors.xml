@@ -1,3 +1,29 @@
 <resources>
     <color name="ic_bg">#FFF2F2F7</color>
+
+    <!-- 桌面小组件用的颜色。小组件由桌面来画，只能用资源，所以在这里抄一份。两种样式：
+
+         纯色：不透明，和 ui/Theme.kt 的 LightPalette 一致；深色在 values-night 里。
+
+         玻璃：仿 HyperOS 桌面文件夹的深色玻璃，不分深浅色模式。深灰半透明底板加一圈浅色细边，白字。
+         底板是 50% 不透明的灰，在纯黑壁纸上约为灰 38，和文件夹一致；亮壁纸会透出来更多。
+         小组件不能像系统文件夹那样模糊背后的壁纸，只能半透明。次要文字、底环、灰色图标用半透明的白 -->
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_ink">#FF1D1D1F</color>
+    <color name="widget_ink2">#FF86868B</color>
+    <color name="widget_ink3">#FFC7C7CC</color>
+    <color name="widget_track">#FFE5E5EA</color>
+    <color name="widget_on">#FF34C759</color>
+    <color name="widget_warn">#FFFF9500</color>
+    <color name="widget_danger">#FFFF3B30</color>
+
+    <color name="widget_glass_bg">#804C4C4E</color>
+    <color name="widget_glass_edge">#1FFFFFFF</color>
+    <color name="widget_glass_ink">#FFFFFFFF</color>
+    <color name="widget_glass_ink2">#99FFFFFF</color>
+    <color name="widget_glass_ink3">#4DFFFFFF</color>
+    <color name="widget_glass_track">#26FFFFFF</color>
+    <color name="widget_glass_on">#FF30D158</color>
+    <color name="widget_glass_warn">#FFFF9F0A</color>
+    <color name="widget_glass_danger">#FFFF453A</color>
 </resources>

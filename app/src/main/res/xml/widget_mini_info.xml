@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×1 电量小组件（只有电量，没有名字）。其余同 widget_small_info -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_desc"
+    android:initialLayout="@layout/widget_mini"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:previewImage="@drawable/widget_preview_mini"
+    android:previewLayout="@layout/widget_mini"
+    android:resizeMode="none"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

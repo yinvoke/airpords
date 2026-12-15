@@ -94,7 +94,28 @@ class Prefs(context: Context) {
         }.apply()
     }
 
+    /** 上次连上的耳机：名字，是不是 Pro（决定图标）。桌面小组件在耳机断开后照样按它显示 */
+    data class LastDevice(val name: String, val pro: Boolean)
+
+    fun lastDevice(): LastDevice? =
+        sp.getString(K_LAST_NAME, null)?.let { LastDevice(it, sp.getBoolean(K_LAST_PRO, false)) }
+
+    fun saveLastDevice(device: LastDevice) {
+        if (device == lastDevice()) return
+        sp.edit().putString(K_LAST_NAME, device.name).putBoolean(K_LAST_PRO, device.pro).apply()
+    }
+
+    /** 桌面小组件的样式：false 纯色，true 玻璃 */
+    fun widgetGlass(): Boolean = sp.getBoolean(K_WIDGET_GLASS, false)
+
+    fun setWidgetGlass(on: Boolean) {
+        sp.edit().putBoolean(K_WIDGET_GLASS, on).apply()
+    }
+
     private companion object {
+        const val K_WIDGET_GLASS = "widget_glass"
+        const val K_LAST_NAME = "last_device_name"
+        const val K_LAST_PRO = "last_device_pro"
         const val K_BATTERY = "battery_notification"
         const val K_POPUP = "connect_popup"
         const val K_LOW = "low_battery_alert"
