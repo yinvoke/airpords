@@ -4,6 +4,8 @@
 
     <uses-feature android:name="android.hardware.bluetooth" android:required="true" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+    <!-- 伴生设备（见 notify/AutoWake.kt）：不声明的话系统拒绝登记；没有这项功能的手机照样能装 -->
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- 不加 neverForLocation：系统会对声明了它的 App 过滤部分广播（HyperOS 上 AirPods 广播被过滤） -->
@@ -13,6 +15,10 @@
     <!-- 通知栏常驻电量、连接提示 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- 伴生设备：耳机连上时由系统叫醒，并允许这时从后台启动常驻通知的服务 -->
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- 耳机连上时从屏幕底部弹出卡片 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -43,6 +49,16 @@
             android:name=".notify.PodsService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- 用户开了「关联启动」后，耳机连上手机时由系统绑定（只有系统能绑） -->
+        <service
+            android:name=".notify.PresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
 
         <!-- 耳机连上手机时叫醒 App（系统广播，所以要 exported） -->
         <receiver

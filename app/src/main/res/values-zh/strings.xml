@@ -225,9 +225,9 @@
     <string name="faq_q4">为什么充电盒电量显示「—」？</string>
     <string name="faq_a4">充电盒自己不连手机，电量是耳机代报的：盒盖打开，并且至少有一只耳机在盒里时才有。两只都戴着时显示「—」是正常的。</string>
     <string name="faq_q5">为什么戴上耳机没有弹窗？</string>
-    <string name="faq_a5">弹窗要显示在别的 App 上面，需要在「弹窗与通知」里开启悬浮窗权限和自启动。\nAirPords 正开着时不弹；锁屏或息屏时改用通知提示。</string>
+    <string name="faq_a5">弹窗要显示在别的 App 上面，需要在「弹窗与通知」里开启悬浮窗权限和自启动。仍然不弹时，再打开「关联启动」。\nAirPords 正开着时不弹；锁屏或息屏时改用通知提示。</string>
     <string name="faq_q6">为什么通知栏的电量不见了？</string>
-    <string name="faq_a6">多半是系统把 AirPords 清理掉了。在「弹窗与通知」里允许自启动、不限制电池用量（小米上叫省电策略），并在最近任务里锁定 AirPords。</string>
+    <string name="faq_a6">多半是系统把 AirPords 清理掉了。在「弹窗与通知」里允许自启动、不限制电池用量（小米上叫省电策略），并在最近任务里锁定 AirPords。仍然不见时，再打开「关联启动」。</string>
     <string name="faq_q7">手机提示有未知的 AirPods 跟着我，怎么办？</string>
     <string name="faq_a7">耳机绑定过 Apple 账户后会加入「查找」网络，离开你的 Apple 设备时会定期发信号，安卓会把它当成陌生追踪器。\n这是你自己的耳机，在那条提醒里选择忽略即可。蓝牙列表里名字后面的「- Find My」也是这个原因。</string>
     <string name="faq_q8">为什么没有空间音频？</string>
@@ -260,6 +260,8 @@
     <string name="allowed">已允许</string>
     <string name="preview_popup">预览弹窗</string>
     <string name="caption_keep_alive">保持后台运行</string>
+    <string name="auto_wake">关联启动</string>
+    <string name="auto_wake_note">自启动运行稳定时无需开启，此选项为增强项</string>
     <string name="auto_start">自启动</string>
     <string name="go_settings">去设置</string>
     <string name="battery_saver">省电策略</string>

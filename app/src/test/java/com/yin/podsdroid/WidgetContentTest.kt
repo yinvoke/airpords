@@ -120,4 +120,13 @@ class WidgetContentTest {
         val c = UiState(aap = AapState(connection = AapConnection.Connecting("AirPods"))).widgetContent(null)
         assertEquals(Link.CONNECTING, c.link)
     }
+
+    @Test fun `the same connection reported twice is handled once`() {
+        // 连接广播和伴生设备先后报同一副耳机
+        assertTrue(sameArrival("AA:BB:CC:00:11:22", 1_000, "aa:bb:cc:00:11:22", 1_040))
+        // 第一次、另一副耳机、隔了很久（重新戴上）都算新的连接
+        assertFalse(sameArrival(null, 0, "AA:BB:CC:00:11:22", 1_040))
+        assertFalse(sameArrival("AA:BB:CC:00:11:22", 1_000, "AA:BB:CC:00:11:33", 1_040))
+        assertFalse(sameArrival("AA:BB:CC:00:11:22", 1_000, "AA:BB:CC:00:11:22", 11_000))
+    }
 }

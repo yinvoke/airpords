@@ -226,9 +226,9 @@
     <string name="faq_q4">Why does the case battery show “—”?</string>
     <string name="faq_a4">The case doesn\'t connect to the phone itself. The AirPods report its battery, and only while the lid is open with at least one AirPod inside. Seeing “—” while you\'re wearing both is normal.</string>
     <string name="faq_q5">Why is there no popup when I put my AirPods in?</string>
-    <string name="faq_a5">The popup appears on top of other apps, so you need to allow Display Over Other Apps and Autostart in Popup &amp; Notifications.\nIt doesn\'t appear while AirPords is open. When the phone is locked or the screen is off, a notification is used instead.</string>
+    <string name="faq_a5">The popup appears on top of other apps, so you need to allow Display Over Other Apps and Autostart in Popup &amp; Notifications. If it still doesn\'t appear, turn on Linked Start as well.\nIt doesn\'t appear while AirPords is open. When the phone is locked or the screen is off, a notification is used instead.</string>
     <string name="faq_q6">Why did the battery notification disappear?</string>
-    <string name="faq_a6">Most likely the system killed AirPords. In Popup &amp; Notifications, allow Autostart, remove battery restrictions (called Battery Saver on Xiaomi), and lock AirPords in Recents.</string>
+    <string name="faq_a6">Most likely the system killed AirPords. In Popup &amp; Notifications, allow Autostart, remove battery restrictions (called Battery Saver on Xiaomi), and lock AirPords in Recents. If it still disappears, turn on Linked Start as well.</string>
     <string name="faq_q7">My phone says unknown AirPods are traveling with me. What should I do?</string>
     <string name="faq_a7">Once AirPods are linked to an Apple Account they join the Find My network and send out signals regularly when away from your Apple devices. Android treats that as an unknown tracker.\nThey\'re your own AirPods, so just choose to ignore them in that alert. The “- Find My” after the name in the Bluetooth list has the same cause.</string>
     <string name="faq_q8">Why is there no Spatial Audio?</string>
@@ -261,6 +261,8 @@
     <string name="allowed">Allowed</string>
     <string name="preview_popup">Preview Popup</string>
     <string name="caption_keep_alive">Keep Running in Background</string>
+    <string name="auto_wake">Linked Start</string>
+    <string name="auto_wake_note">Not needed if Autostart works reliably. This is an optional enhancement</string>
     <string name="auto_start">Autostart</string>
     <string name="go_settings">Set Up</string>
     <string name="battery_saver">Battery Saver</string>
