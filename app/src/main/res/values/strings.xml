@@ -46,9 +46,10 @@
     <string name="feedback_send">Send feedback</string>
     <string name="feedback_sending">Sending…</string>
     <string name="feedback_sent">Thanks for your feedback!</string>
+    <string name="feedback_dispatched">Feedback sent</string>
     <string name="feedback_receipt">Reference %1$s</string>
     <string name="feedback_done">Done</string>
-    <string name="feedback_failed">No confirmation. Retry or copy your feedback.</string>
+    <string name="feedback_not_sent">Couldn\'t submit. Please try again later.</string>
     <string name="feedback_copy">Copy feedback text</string>
     <string name="feedback_copied">Feedback text copied</string>
     <string name="mode_unconfirmed">AirPods did not confirm the change. Put in both earbuds and try again.</string>
@@ -74,6 +75,10 @@
     <string name="bt_off_body">Your AirPods will connect automatically once Bluetooth is on.</string>
     <string name="cant_connect_title">Can\'t connect to AirPods</string>
     <string name="cant_connect_body">Make sure your AirPods are connected to this phone and can play audio, then try again. If they\'re connected to another device, switch them back in Bluetooth settings.</string>
+    <string name="limited_title">Limited features</string>
+    <string name="limited_body">Due to a system compatibility issue, this phone can only show your AirPods battery. Switching listening modes and changing AirPods settings aren\'t available. Update to Android 17 for all features.</string>
+    <string name="limited_body_no_battery">Due to a system compatibility issue, this phone can\'t read your AirPods battery right now. Switching listening modes and changing AirPods settings aren\'t available either. Update to Android 17 for all features.</string>
+    <string name="limited_no_battery">No battery data</string>
     <string name="connecting">Connecting…</string>
     <string name="please_wait">Please wait.</string>
     <string name="no_paired_title">No AirPods paired</string>
@@ -221,9 +226,9 @@
     <string name="faq_q4">Why does the case battery show “—”?</string>
     <string name="faq_a4">The case doesn\'t connect to the phone itself. The AirPods report its battery, and only while the lid is open with at least one AirPod inside. Seeing “—” while you\'re wearing both is normal.</string>
     <string name="faq_q5">Why is there no popup when I put my AirPods in?</string>
-    <string name="faq_a5">The popup appears on top of other apps, so you need to allow Display Over Other Apps and Autostart in Popup &amp; Notifications.\nIt doesn\'t appear while AirPords is open. When the phone is locked or the screen is off, a notification is used instead.</string>
+    <string name="faq_a5">The popup appears on top of other apps, so you need to allow Display Over Other Apps and Autostart in Popup &amp; Notifications. If it still doesn\'t appear, turn on Linked Start as well.\nIt doesn\'t appear while AirPords is open. When the phone is locked or the screen is off, a notification is used instead.</string>
     <string name="faq_q6">Why did the battery notification disappear?</string>
-    <string name="faq_a6">Most likely the system killed AirPords. In Popup &amp; Notifications, allow Autostart, remove battery restrictions (called Battery Saver on Xiaomi), and lock AirPords in Recents.</string>
+    <string name="faq_a6">Most likely the system killed AirPords. In Popup &amp; Notifications, allow Autostart, remove battery restrictions (called Battery Saver on Xiaomi), and lock AirPords in Recents. If it still disappears, turn on Linked Start as well.</string>
     <string name="faq_q7">My phone says unknown AirPods are traveling with me. What should I do?</string>
     <string name="faq_a7">Once AirPods are linked to an Apple Account they join the Find My network and send out signals regularly when away from your Apple devices. Android treats that as an unknown tracker.\nThey\'re your own AirPods, so just choose to ignore them in that alert. The “- Find My” after the name in the Bluetooth list has the same cause.</string>
     <string name="faq_q8">Why is there no Spatial Audio?</string>
@@ -256,6 +261,8 @@
     <string name="allowed">Allowed</string>
     <string name="preview_popup">Preview Popup</string>
     <string name="caption_keep_alive">Keep Running in Background</string>
+    <string name="auto_wake">Linked Start</string>
+    <string name="auto_wake_note">Not needed if Autostart works reliably. This is an optional enhancement</string>
     <string name="auto_start">Autostart</string>
     <string name="go_settings">Set Up</string>
     <string name="battery_saver">Battery Saver</string>
@@ -265,8 +272,8 @@
     <string name="how_to">How To</string>
     <string name="hide_recents">Hide from Recents</string>
     <string name="caption_experimental">Experimental</string>
-    <string name="smart_scan">Battery-Saving Scan</string>
-    <string name="smart_scan_note">Listens for AirPods broadcasts only while the app is open. Lid status and battery shown before connecting may appear more slowly. Turn this off if anything looks wrong</string>
+    <string name="smart_scan">Battery Optimization</string>
+    <string name="smart_scan_note">Reduces battery use by optimizing how the app communicates with your AirPods. Turn this off if anything looks wrong</string>
     <string name="lock_title">Lock in Recents</string>
     <string name="got_it">Got It</string>
     <string name="lock_steps_xiaomi">1. Swipe up from the bottom of the screen and hold to open Recents\n2. Press and hold the AirPords card\n3. Tap the lock icon. A small lock on the card means it worked</string>

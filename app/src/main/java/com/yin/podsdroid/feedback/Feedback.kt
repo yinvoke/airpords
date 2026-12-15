@@ -34,12 +34,13 @@ data class Feedback(
     // 复制文字可能用于公开讨论，联系邮箱仅随私密表单发送。
     fun preview() = listOf(description, device, logs).filter { it.isNotBlank() }.joinToString("\n\n")
 
-    suspend fun submit(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun submit(): SendResult = withContext(Dispatchers.IO) {
         when {
-            description.isBlank() || !validContact(contact) -> false
+            description.isBlank() || !validContact(contact) -> SendResult(Delivery.NOT_SENT, "INVALID")
             usesFormSubmit -> sendForm()
-            BuildConfig.FEEDBACK_URL.isNotEmpty() -> sendToEndpoint()
-            else -> false
+            BuildConfig.FEEDBACK_URL.isNotEmpty() ->
+                if (sendToEndpoint()) SendResult(Delivery.SENT) else SendResult(Delivery.NOT_SENT, "ENDPOINT")
+            else -> SendResult(Delivery.NOT_SENT, "UNCONFIGURED")
         }
     }
 

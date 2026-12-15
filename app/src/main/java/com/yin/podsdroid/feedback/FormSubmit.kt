@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.UUID
 
@@ -21,7 +22,12 @@ private val categories = listOf(
 )
 private val failure = Regex("""\+\d+ms (MODE_UNCONFIRMED|MODE_UNAVAILABLE|STRENGTH_UNCONFIRMED|STRENGTH_WRITE_FAILED|SOCKET_FAILED|SOCKET_TIMEOUT|NO_SOCKET|CONNECT_FAILED|NO_DEVICE_DATA|BLE_SCAN_FAILED|SERVICE_BLOCKED|SERVICE_START_FAILED|POPUP_FAILED|NOTIFICATION_BLOCKED|LOW_BATTERY_BLOCKED)(?: \d+)?""")
 
+private val limitedMode = Regex("""\+\d+ms LIMITED_MODE""")
+
 internal fun Feedback.category(): String {
+    // 旧系统打不开控制通道是已知限制，和真正的连接故障分开归类。闪退和建议仍按描述归类。
+    categories.take(2).firstOrNull { it.second.containsMatchIn(description) }?.let { return it.first }
+    if (limitedMode.containsMatchIn(logs)) return "系统兼容"
     categories.firstOrNull { it.second.containsMatchIn(description) }?.let { return it.first }
     val event = logs.lineSequence().mapNotNull { failure.matchEntire(it)?.groupValues?.get(1) }.lastOrNull()
         ?: return "其他"
@@ -86,40 +92,86 @@ internal fun Feedback.multipart(boundary: String, pictures: List<ByteArray> = im
     return out.toByteArray()
 }
 
+/**
+ * NOT_SENT：服务器没有收下，界面提示重试。
+ * UNCONFIRMED：正文已完整发出，只是应答没等到（超时、连接中断、跳转）。服务器收完正文就会转发邮件，
+ * 所以界面按已提交显示，不让用户重发出第二封。
+ */
+enum class Delivery { SENT, NOT_SENT, UNCONFIRMED }
+
+val SendResult.accepted get() = delivery != Delivery.NOT_SENT
+
+/** cause 只取固定标记（如 TIMEOUT、HTTP_302），可随重试写入设备信息。 */
+data class SendResult(val delivery: Delivery, val cause: String = "")
+
 internal fun acceptedForm(status: Int, html: String) = status == 200 &&
     html.contains("<h1>Thanks!</h1>") && html.contains("The form was submitted successfully.")
 
-private fun acceptedText(json: String): Boolean = try {
+private fun acceptedText(json: String): Boolean? = try {
     // FormSubmit 也会以 HTTP 200 返回 success="false"，例如表单尚未激活。
     JSONObject(json).optBoolean("success", false)
 } catch (_: JSONException) {
-    false
+    null
 }
 
+// 跳转是提交后转去感谢页。4xx、5xx 和认不出的页面（验证码、表单未激活）都按没收下处理。
+internal fun formResult(textOnly: Boolean, status: Int, body: () -> String): SendResult = when {
+    status in 300..399 -> SendResult(Delivery.UNCONFIRMED, "HTTP_$status")
+    status != 200 -> SendResult(Delivery.NOT_SENT, "HTTP_$status")
+    !textOnly -> if (acceptedForm(status, body())) SendResult(Delivery.SENT) else SendResult(Delivery.NOT_SENT, "PAGE")
+    else -> when (acceptedText(body())) {
+        true -> SendResult(Delivery.SENT)
+        false -> SendResult(Delivery.NOT_SENT, "REJECTED")
+        null -> SendResult(Delivery.NOT_SENT, "PAGE")
+    }
+}
+
+private const val FORM_HOST = "https://formsubmit.co/"
+// 带附件时服务器转发完邮件才应答，慢网络下超过 45 秒也会送达。
+private const val TEXT_READ_MS = 45_000
+private const val FILE_READ_MS = 90_000
+
 // 一份反馈只发一个请求。响应丢失时不自动补发，以免出现两封同编号的邮件。
-internal fun Feedback.sendForm(): Boolean {
+internal fun Feedback.sendForm(
+    host: String = FORM_HOST,
+    pictures: List<ByteArray> = images.map { it.jpeg },
+    readTimeoutMs: Int = if (pictures.isEmpty()) TEXT_READ_MS else FILE_READ_MS,
+): SendResult {
     val boundary = "AirPords-${UUID.randomUUID()}"
-    val body = multipart(boundary)
-    val textOnly = images.isEmpty()
+    val body = multipart(boundary, pictures)
+    val textOnly = pictures.isEmpty()
     val path = if (textOnly) "ajax/" else ""
-    val connection = URL("https://formsubmit.co/$path${BuildConfig.FORM_ID}").openConnection() as HttpURLConnection
-    return try {
-        connection.requestMethod = "POST"
-        connection.connectTimeout = 12000
-        connection.readTimeout = 45000
-        connection.instanceFollowRedirects = false
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-        connection.setRequestProperty("Accept", if (textOnly) "application/json" else "text/html")
-        connection.setRequestProperty("Referer", PROJECT)
-        connection.setFixedLengthStreamingMode(body.size)
-        connection.outputStream.use { it.write(body) }
-        val status = connection.responseCode
-        if (status != 200) return false
-        val response = connection.inputStream.bufferedReader().use { it.readText() }
-        if (textOnly) acceptedText(response) else acceptedForm(status, response)
-    } catch (_: IOException) {
-        false
+    val connection = URL("$host$path${BuildConfig.FORM_ID}").openConnection() as HttpURLConnection
+    try {
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 12000
+            connection.readTimeout = readTimeoutMs
+            connection.instanceFollowRedirects = false
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            connection.setRequestProperty("Accept", if (textOnly) "application/json" else "text/html")
+            connection.setRequestProperty("Referer", PROJECT)
+            connection.setFixedLengthStreamingMode(body.size)
+            connection.connect()
+        } catch (_: IOException) {
+            return SendResult(Delivery.NOT_SENT, "CONNECT")
+        }
+        try {
+            connection.outputStream.use { it.write(body) }
+        } catch (_: IOException) {
+            // 正文不完整，服务器不会处理。
+            return SendResult(Delivery.NOT_SENT, "UPLOAD")
+        }
+        return try {
+            formResult(textOnly, connection.responseCode) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            }
+        } catch (_: SocketTimeoutException) {
+            SendResult(Delivery.UNCONFIRMED, "TIMEOUT")
+        } catch (_: IOException) {
+            SendResult(Delivery.UNCONFIRMED, "IO")
+        }
     } finally {
         connection.disconnect()
     }

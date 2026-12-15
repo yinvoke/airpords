@@ -18,7 +18,7 @@ Free, open source, no ads, no root<br>
 | GitHub | **[⬇️ Download the latest APK](https://github.com/yinvoke/airpords/releases/latest)** | Under Assets at the bottom of the page |
 | Lanzou | [Mirror for mainland China](https://wwbou.lanzouq.com/b00oeeydyf) | Password `4z4x`, for when GitHub is unreachable |
 
-> **Requires Android 17 or later.** Earlier versions do not let a regular app open the AirPods control channel. The app will start, but it will never connect.
+> **Full features require Android 17 or later.** Earlier versions cannot open the AirPods control channel, so the app only shows the battery level the system can read. Listening modes and AirPods settings are unavailable.
 
 <table>
   <tr>

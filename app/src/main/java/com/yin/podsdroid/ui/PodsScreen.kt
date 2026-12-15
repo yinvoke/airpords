@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yin.podsdroid.UiState
+import com.yin.podsdroid.levels
 import com.yin.podsdroid.feedback.ConnectAction
 import com.yin.podsdroid.feedback.DiagnosticSnapshot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -228,7 +229,8 @@ private fun MainPage(
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
             Header(state)
             Stage(state)
-            if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
+            if (state.limited) LimitedPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
+            else if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
                 ModeDock(state, actions) { onOpen(Page.Feedback) }
             }
@@ -271,6 +273,8 @@ fun Header(state: UiState) {
     val model = modelLabel(AirPodsModels.nameOf(info?.modelNumber) ?: state.ble?.modelName)?.substringBefore(" (")
     val (dot, status) = when {
         !state.bluetoothOn -> p.danger to stringResource(R.string.bt_off)
+        // 兼容模式：耳机确实连着手机，只是功能不全，不算连接失败
+        state.limited -> p.on to stringResource(R.string.connected)
         else -> when (state.aap.connection) {
             is AapConnection.Connected -> p.on to stringResource(R.string.connected)
             is AapConnection.Connecting -> p.ink3 to stringResource(R.string.connecting_short)
@@ -326,7 +330,8 @@ fun Stage(state: UiState, inCard: Boolean = false) {
     val case = PodView(
         caseLevel, caseCharging,
         when {
-            caseLevel == null -> stringResource(R.string.not_connected)
+            // 「未连接」说的是充电盒没和耳机在一起，只有控制通道才知道；别的时候没读数就只留横线
+            caseLevel == null -> stringResource(R.string.not_connected).takeIf { state.aap.connection is AapConnection.Connected }
             caseCharging -> stringResource(R.string.charging)
             ble?.lidOpen == true -> stringResource(R.string.lid_open)
             else -> null
@@ -414,6 +419,29 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
                 if (c is AapConnection.Failed) {
                     TextButton(onClick = { details = !details }) {
                         Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
+                    }
+                }
+                TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }
+            }
+        }
+    }
+}
+
+/** 兼容模式的说明：系统版本低，只能显示电量 */
+@Composable
+private fun LimitedPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, onFeedback: () -> Unit) {
+    val p = LocalPalette.current
+    val hasBattery = state.levels().any
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
+        Column(Modifier.padding(Ds.s5)) {
+            Text(stringResource(R.string.limited_title), style = Ds.Title, color = p.ink)
+            Spacer(Modifier.height(Ds.s1))
+            Text(stringResource(if (hasBattery) R.string.limited_body else R.string.limited_body_no_battery), style = Ds.Body, color = p.ink2)
+            Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
+                // 少数低版本系统已经修好了控制通道，留一个再试的入口；连接中时不重复触发
+                if (state.aap.connection is AapConnection.Failed) {
+                    TextButton(onClick = { onReconnect(ConnectAction.MANUAL_RETRY) }) {
+                        Text(stringResource(R.string.retry), style = Ds.Label, color = p.ink2)
                     }
                 }
                 TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }

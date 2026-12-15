@@ -34,6 +34,7 @@ import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.ble.BleScanner
 import com.yin.podsdroid.ble.BleStatus
 import com.yin.podsdroid.firmware.Firmware
+import com.yin.podsdroid.notify.AutoWake
 import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.notify.PodsService
@@ -62,11 +63,44 @@ import java.time.format.DateTimeFormatter
 internal fun shouldConnect(linked: Boolean?, candidates: Int, force: Boolean) =
     candidates > 0 && (force || linked == true || (linked == null && candidates == 1))
 
+/** 从这个系统版本起，普通应用才能稳定打开 AirPods 的控制通道（Android 17）。 */
+const val FULL_SUPPORT_SDK = 37
+
+/** 同一副耳机在 [windowMs] 内又报了一次「连上了」：是同一次连接从另一条路报进来的 */
+internal fun sameArrival(lastAddress: String?, lastAt: Long, address: String, now: Long, windowMs: Long = 10_000): Boolean =
+    lastAddress != null && lastAddress.equals(address, ignoreCase = true) && now - lastAt in 0 until windowMs
+
+/**
+ * 这个系统的蓝牙协议栈是否已经修好控制通道。Android 17 起都修了；
+ * 更早的只有 Android 16 QPR3 的 Pixel 和 OPPO 系（ColorOS / OxygenOS 16、realme UI 7），名单与 LibrePods 一致。
+ * 这些机型连不上时按普通故障处理，不提示系统不兼容。
+ */
+internal fun controlChannelFixed(sdk: Int, manufacturer: String?, buildId: String?): Boolean = when {
+    sdk >= FULL_SUPPORT_SDK -> true
+    manufacturer.orEmpty().lowercase() == "google" -> sdk == 36 && buildId.orEmpty().startsWith("CP1A")
+    manufacturer.orEmpty().lowercase() in setOf("oneplus", "oppo", "realme") -> sdk >= 36
+    else -> false
+}
+
+/**
+ * 广播里的读数只在耳机连着这台手机时才拿来显示。广播的地址是随机的，认不出是哪一副：
+ * 没连着时显示出来，界面会一边写「未连接」一边有电量，那个电量还可能是旁边别人的耳机。
+ */
+internal fun visibleBroadcast(ble: BleStatus?, linked: Boolean?, connection: AapConnection): BleStatus? =
+    ble.takeIf { linked == true || connection is AapConnection.Connected }
+
 data class UiState(
     val bluetoothOn: Boolean = true,
     val pairedDevice: String? = null,
+    /** 耳机此刻是否连着手机，和控制通道通不通无关。null 表示系统不让读。 */
+    val linked: Boolean? = null,
+    /** 系统的蓝牙协议栈有缺陷，控制通道多半打不开。在这个系统版本上连成功过就不算。 */
+    val oldSystem: Boolean = !controlChannelFixed(Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.ID),
+    /** 这个系统版本上控制通道失败过。再次连接时直接按兼容模式显示，不让用户干等。 */
+    val knownLimited: Boolean = false,
     /** 系统蓝牙记录的耳机电量（HFP 上报，一个总值）；HyperOS 等屏蔽 BLE 广播的系统靠它 */
     val systemBattery: Int? = null,
+    /** 已经按 [visibleBroadcast] 筛过：耳机没连这台手机时为 null */
     val ble: BleStatus? = null,
     val aap: AapState = AapState(),
     /** 正在往耳机里播放"找耳机"的提示音 */
@@ -80,6 +114,13 @@ data class UiState(
 ) {
     /** GitHub 上有比现在装的更新的版本 */
     val newAppVersion: AppUpdate.Result.Available? get() = appUpdate as? AppUpdate.Result.Available
+
+    /** 兼容模式：耳机连着手机，但系统打不开控制通道。只显示电量，不提供模式切换和设置。 */
+    val limited: Boolean get() = oldSystem && linked == true && when (aap.connection) {
+        is AapConnection.Failed -> true
+        is AapConnection.Connecting -> knownLimited
+        else -> false
+    }
 
     /** 有比耳机当前版本更新的固件 */
     val updateAvailable: Boolean get() = Firmware.isNewer(latestFirmware, aap.info?.firmware)
@@ -105,6 +146,17 @@ class PodsRepository(private val app: Application) {
     private val pairedName = MutableStateFlow<String?>(null)
     private val btOn = MutableStateFlow(adapter?.isEnabled == true)
     private val systemBattery = MutableStateFlow<Int?>(null)
+    private val linked = MutableStateFlow<Boolean?>(null)
+    // 调试包可用 adb shell setprop debug.airpords.legacy 1 模拟旧系统，见 docs/debug-testing.md。
+    private val simulateOldSystem = BuildConfig.DEBUG && runCatching {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+            .invoke(null, "debug.airpords.legacy") == "1"
+    }.getOrDefault(false)
+    // 名单之外的系统也可能已经修好：只要这个系统版本上连成功过一次，之后连不上就按普通故障处理
+    private val oldSystem = MutableStateFlow(simulateOldSystem ||
+        (!controlChannelFixed(Build.VERSION.SDK_INT, Build.MANUFACTURER, Build.ID) && prefs.workedBuild() != Build.FINGERPRINT))
+    private val knownLimited = MutableStateFlow(oldSystem.value && prefs.limitedBuild() == Build.FINGERPRINT)
+    private val support = combine(oldSystem, knownLimited) { old, known -> old to (old && known) }
     private val finding = MutableStateFlow(false)
     private val latestFirmware = MutableStateFlow<String?>(null)
     private var currentDevice: BluetoothDevice? = null
@@ -121,6 +173,9 @@ class PodsRepository(private val app: Application) {
         }
     /** 这次连接已经提前弹过窗了（收到系统的已连接广播时），拿到电量后不用再弹 */
     @Volatile private var popupShown = false
+    /** 最近一次处理过的「耳机连上了」：哪一副、什么时候（开机时长） */
+    private var arrivalAddress: String? = null
+    private var arrivalAt = 0L
 
     private fun log(msg: String) {
         android.util.Log.d("PodsDroid", msg)
@@ -132,7 +187,9 @@ class PodsRepository(private val app: Application) {
     private val ble = adapter?.let { BleScanner(it, scope, ::log, diagnostics) }
     private val findSound = FindSound(app, scope)
 
-    private val base = combine(btOn, pairedName, systemBattery) { on, paired, sys -> Triple(on, paired, sys) }
+    private val base = combine(btOn, pairedName, systemBattery, linked, support) { on, paired, sys, link, (old, known) ->
+        UiState(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, linked = link, oldSystem = old, knownLimited = known)
+    }
     private val appUpdate = MutableStateFlow<AppUpdate.Result?>(null)
     private val checkingUpdate = MutableStateFlow(false)
     private var lastUpdateCheck = 0L
@@ -143,7 +200,10 @@ class PodsRepository(private val app: Application) {
 
     val state: StateFlow<UiState> = combine(
         base, ble?.status ?: MutableStateFlow(null), aap.state, extra,
-    ) { (on, paired, sys), b, a, e -> e.copy(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, ble = b, aap = a) }
+    ) { base, b, a, e ->
+        base.copy(ble = visibleBroadcast(b, base.linked, a.connection), aap = a, finding = e.finding, latestFirmware = e.latestFirmware, settings = e.settings,
+            appUpdate = e.appUpdate, checkingUpdate = e.checkingUpdate)
+    }
         .stateIn(scope, SharingStarted.Eagerly, UiState())
 
     private var started = false
@@ -174,7 +234,15 @@ class PodsRepository(private val app: Application) {
                     val cur = aap.state.value.connection
                     // 同一副耳机的低功耗（LE）链路断开不算：控制通道走的是经典蓝牙
                     val le = intent.getIntExtra(BluetoothDevice.EXTRA_TRANSPORT, BluetoothDevice.TRANSPORT_AUTO) == BluetoothDevice.TRANSPORT_LE
-                    if (d != null && !le && isAirPods(d)) popupShown = false
+                    if (d != null && !le && isAirPods(d)) {
+                        popupShown = false
+                        arrivalAddress = null
+                    }
+                    if (d != null && !le && d.address == currentDevice?.address) {
+                        linked.value = false
+                        // 耳机已经离开手机：上一次的连接失败不再有意义，回到未连接
+                        if (cur is AapConnection.Failed) aap.disconnect()
+                    }
                     if (d != null && !le && cur is AapConnection.Connected && cur.address == d.address) {
                         diagnostics.record(Event.ACL_DISCONNECTED)
                         log("${d.name} 已断开")
@@ -276,6 +344,11 @@ class PodsRepository(private val app: Application) {
      */
     fun onDeviceConnected(d: BluetoothDevice): Boolean {
         if (!hasBluetoothPermission() || !isAirPods(d)) return false
+        // 同一次连接可能从两条路报进来（连接广播和伴生设备），后到的那条不再重复连
+        val now = SystemClock.elapsedRealtime()
+        if (sameArrival(arrivalAddress, arrivalAt, d.address, now)) return true
+        arrivalAddress = d.address
+        arrivalAt = now
         // 冷启动时也只走下面等待链路加密的连接，避免 start() 抢先发起一次。
         diagnostics.record(Event.ACL_CONNECTED)
         lastPopupResult = null
@@ -290,6 +363,44 @@ class PodsRepository(private val app: Application) {
         return true
     }
 
+    /**
+     * 伴生设备（见 AutoWake）：系统说登记过的这副耳机出现了。
+     * @return 耳机确实连着手机，调用方可以拉起常驻通知的服务
+     */
+    fun onCompanionAppeared(address: String): Boolean {
+        if (!hasBluetoothPermission()) return false
+        val d = runCatching { adapter?.getRemoteDevice(address.uppercase()) }.getOrNull() ?: return false
+        // 读得到连接状态时以它为准：系统在收到耳机的低功耗广播时也会报「出现」
+        if (deviceLink(d) == false) return false
+        diagnostics.record(Event.COMPANION_APPEARED)
+        // 刚打开开关时耳机本来就连着，系统会马上报一次：已经在连或连着这一副就不用再来一遍
+        val cur = aap.state.value.connection
+        if (d.address == currentDevice?.address && (cur is AapConnection.Connected || cur is AapConnection.Connecting)) return true
+        return onDeviceConnected(d)
+    }
+
+    /**
+     * 伴生设备：系统重新绑定了服务但没有报「出现」，也就是耳机还连着时进程被杀后又被拉起来。
+     * 这不是一次新的连接，悄悄把控制通道接回去，不弹窗。
+     * @return 耳机确实连着手机
+     */
+    fun onCompanionRebound(): Boolean {
+        if (!hasBluetoothPermission()) return false
+        diagnostics.record(Event.COMPANION_REBOUND)
+        popupShown = true
+        if (!started) start() else if (aap.state.value.connection is AapConnection.Idle) connect(0)
+        return isHeadsetLinked()
+    }
+
+    /** 「关联启动」登记的是哪一副：当前这副，没有的话取第一副已配对的 AirPods。要有蓝牙权限 */
+    fun wakeTarget(): String? {
+        if (!hasBluetoothPermission()) return null
+        return currentDevice?.address
+            ?: runCatching { adapter?.bondedDevices.orEmpty().firstOrNull(::isAirPods)?.address }.getOrNull()
+    }
+
+    fun autoWakeChanged(on: Boolean) = diagnostics.record(Event.SET_AUTO_WAKE, if (on) 1 else 0)
+
     /** 耳机此刻是不是还连着手机（和控制通道通不通无关）。要在主线程调用 */
     fun isHeadsetLinked(): Boolean = currentDevice?.let(::deviceLink) == true
 
@@ -302,6 +413,10 @@ class PodsRepository(private val app: Application) {
         } else if (started && aap.state.value.connection is AapConnection.Idle) {
             diagnostics.record(Event.FOREGROUND_CHECK)
             connect(0)
+        } else if (started) {
+            // 切到后台时可能漏掉断开广播：回来时核对一次，免得还显示上次的状态
+            linked.value = currentDevice?.let(::deviceLink)
+            if (linked.value == false && aap.state.value.connection is AapConnection.Failed) aap.disconnect()
         }
         if (aap.isConnected && prefs.settings.value.batteryNotification) PodsService.start(app, ::log)
         // 打开界面时顺便看一眼有没有新版本，半天最多一次。
@@ -376,6 +491,7 @@ class PodsRepository(private val app: Application) {
             currentDevice = null
             systemBattery.value = null
             pairedName.value = null
+            linked.value = null
             if (prefs.settings.value.smartScan) ble?.clear()
             log("没有找到已配对的 AirPods，请先在系统蓝牙设置里配对")
             return
@@ -391,20 +507,22 @@ class PodsRepository(private val app: Application) {
         }
         currentDevice = device
         systemBattery.value = readSystemBattery(device)
-        val linked = deviceLink(device)
-        diagnostics.record(when (linked) {
+        val link = deviceLink(device)
+        linked.value = link
+        diagnostics.record(when (link) {
             true -> Event.LINK_UP
             false -> Event.LINK_DOWN
             null -> Event.LINK_UNKNOWN
         })
         // 隐藏接口不可用时不等同于断开。只有一副候选时允许尝试控制通道。
-        if (!shouldConnect(linked, candidates.size, force)) {
+        if (!shouldConnect(link, candidates.size, force)) {
             diagnostics.record(Event.CONNECT_SKIPPED)
             // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
             log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
             aap.disconnect()
             return
         }
+        if (simulateOldSystem) return aap.markUnavailable()
         aap.connect(a, device, delayMs, ready)
     }
 
@@ -477,10 +595,14 @@ class PodsRepository(private val app: Application) {
                 previousExit?.let { appendLine("Previous app exit (system)=$it") }
                 append("BLE scanPermission=${granted(Manifest.permission.BLUETOOTH_SCAN)}")
                 appendLine(" finePermission=${granted(Manifest.permission.ACCESS_FINE_LOCATION)} available=${broadcast != null}")
-                appendLine("Battery sources L/R/C=${batterySources(state.battery, broadcast)} system=${systemBattery.value ?: "?"}")
+                // available 是扫描收没收到广播，sources 是界面实际用了哪一个，两者可以不同
+                val shown = visibleBroadcast(broadcast, linked.value, state.connection)
+                appendLine("Battery sources L/R/C=${batterySources(state.battery, shown)} system=${systemBattery.value ?: "?"}")
+                if (this@PodsRepository.state.value.limited) appendLine("Limited mode=true")
                 appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert} smartScan=${settings.smartScan}")
                 append("System overlay=${status { ConnectPopup.canShow(app) }} notifications=${status { Notifications.canPost(app) }}")
                 append(" batteryExempt=${status { KeepAlive.isIgnoringBatteryOptimizations(app) }} autoStart=${status { KeepAlive.isAutoStartAllowed(app) }}")
+                append(" autoWake=${status { AutoWake.isOn(app, currentDevice?.address) }}")
             },
             diagnostics.snapshot(state.connection is AapConnection.Connected && state.needsModeRetry()),
         )
@@ -519,6 +641,7 @@ class PodsRepository(private val app: Application) {
             currentDevice = null
             pairedName.value = null
             systemBattery.value = null
+            linked.value = null
             if (prefs.settings.value.smartScan) ble?.clear()
         }
         return ok
@@ -553,15 +676,35 @@ class PodsRepository(private val app: Application) {
     /** 连上耳机：启动常驻通知；拿到电量后弹一次"已连接" */
     private suspend fun watchConnection() {
         var wasConnected = false
+        var wasLimited = false
         var announced = false
         var notificationBlocked = false
         state.collect { s ->
             val connected = s.aap.connection is AapConnection.Connected
-            if (connected != wasConnected) {
+            val limited = s.limited
+            if (connected != wasConnected || limited != wasLimited) {
                 // 省电扫描（实验性）按每次连接判断收不收得到广播；上次放弃过的话，这里重新开始
-                ble?.setHeadsetConnected(connected)
+                ble?.setHeadsetConnected(connected || limited)
                 if (s.settings.smartScan) syncScan()
             }
+            // 记住这个系统版本打不开控制通道；系统升级后指纹会变，自动重新判断
+            if (s.oldSystem && s.linked == true && s.aap.connection is AapConnection.Failed && !knownLimited.value) {
+                prefs.setLimitedBuild(Build.FINGERPRINT)
+                knownLimited.value = true
+            }
+            if (connected && oldSystem.value && !simulateOldSystem) {
+                // 连成功了，说明这个系统版本没有问题
+                prefs.setWorkedBuild(Build.FINGERPRINT)
+                prefs.setLimitedBuild(null)
+                knownLimited.value = false
+                oldSystem.value = false
+            }
+            if (limited && !wasLimited) {
+                diagnostics.record(Event.LIMITED_MODE)
+                log("这个系统版本打不开控制通道：进入兼容模式，只显示电量")
+                if (s.settings.batteryNotification) PodsService.start(app, ::log)
+            }
+            wasLimited = limited
             if (connected && !wasConnected) {
                 announced = false
                 notificationBlocked = false

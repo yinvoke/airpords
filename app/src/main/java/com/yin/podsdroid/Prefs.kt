@@ -54,6 +54,20 @@ class Prefs(context: Context) {
         _settings.value = _settings.value.copy(hideRecents = on)
     }
 
+    /** 控制通道失败过的系统版本指纹；没有记录或系统已升级时与当前指纹不同。 */
+    fun limitedBuild(): String? = sp.getString(K_LIMITED_BUILD, null)
+
+    fun setLimitedBuild(fingerprint: String?) {
+        sp.edit().putString(K_LIMITED_BUILD, fingerprint).apply()
+    }
+
+    /** 控制通道连成功过的系统版本指纹。 */
+    fun workedBuild(): String? = sp.getString(K_WORKED_BUILD, null)
+
+    fun setWorkedBuild(fingerprint: String) {
+        sp.edit().putString(K_WORKED_BUILD, fingerprint).apply()
+    }
+
     fun setSmartScan(on: Boolean) {
         sp.edit().putBoolean(K_SMART_SCAN, on).apply()
         _settings.value = _settings.value.copy(smartScan = on)
@@ -122,6 +136,8 @@ class Prefs(context: Context) {
         const val K_DEBUG = "debug"
         const val K_HIDE_RECENTS = "hide_recents"
         const val K_SMART_SCAN = "smart_scan"
+        const val K_LIMITED_BUILD = "limited_build"
+        const val K_WORKED_BUILD = "worked_build"
         const val K_UPDATE_AT = "update_at"
         const val K_UPDATE_VERSION = "update_version"
         const val K_UPDATE_NOTES = "update_notes"

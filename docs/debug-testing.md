@@ -128,6 +128,22 @@ adb shell input swipe 600 2000 600 800 300   # 向上滑（看主页下半部分
 
 中英文都要看一遍：改英文排版时容易把中文的样子也改了。
 
+## 兼容模式（模拟 Android 17 以下）
+
+Android 17 以下打不开控制通道，App 进入兼容模式：只显示电量，状态卡写「仅提供部分功能」。手头没有旧系统手机时，调试包可以模拟：
+
+```bash
+adb shell setprop debug.airpords.legacy 1
+adb shell am force-stop com.yin.podsdroid.alpha
+```
+
+重新打开调试包，戴上耳机后检查主页、连接弹窗、常驻通知和小组件。这个开关只对调试包有效，模拟期间不会去连控制通道。测完关掉：
+
+```bash
+adb shell setprop debug.airpords.legacy 0
+adb shell am force-stop com.yin.podsdroid.alpha
+```
+
 ## 8. 桌面小组件
 
 小组件有 2×1、2×2、4×2 三种尺寸，都叫「耳机电量」。App 里「其他 → 桌面小组件」有三种尺寸的实时预览、「添加」按钮和手动步骤；桌面支持时点「添加」会弹出系统的添加确认框（Pixel 桌面和模拟器支持）。小米上还要先在应用权限的「其他权限」里打开「桌面快捷方式」，没开时桌面的确认页会一闪就关，页面顶部会提示去开启：

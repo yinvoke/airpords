@@ -215,7 +215,7 @@ object ConnectPopup {
         val right = bat?.right?.level ?: ble?.right
         val case = bat?.case?.level ?: ble?.case
         val sys = systemBattery.takeIf { left == null && right == null && case == null }
-        val linked = aap.connection is AapConnection.Connected
+        val linked = aap.connection is AapConnection.Connected || limited
         return Content(
             name = deviceName,
             left = left, right = right, case = case,
