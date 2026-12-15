@@ -48,6 +48,8 @@ internal data class WidgetContent(
     enum class Link {
         CONNECTED,
         CONNECTING,
+        /** 耳机连着手机，但系统打不开控制通道：有电量就显示，没有就说明读不到 */
+        LIMITED,
         OFF,
         /** 耳机连着手机，但 App 进程是被小组件叫起来的，还没去连：提示轻点连接 */
         IDLE,
@@ -63,9 +65,11 @@ internal fun UiState.widgetContent(last: Prefs.LastDevice?): WidgetContent {
     val left = Reading(bat?.left?.level ?: ble?.left, bat?.left?.charging ?: ble?.leftCharging ?: false)
     val right = Reading(bat?.right?.level ?: ble?.right, bat?.right?.charging ?: ble?.rightCharging ?: false)
     val case = Reading(bat?.case?.level ?: ble?.case, bat?.case?.charging ?: ble?.caseCharging ?: false)
-    val link = when (aap.connection) {
-        is AapConnection.Connected -> WidgetContent.Link.CONNECTED
-        is AapConnection.Connecting -> WidgetContent.Link.CONNECTING
+    val link = when {
+        // 兼容模式下耳机连着手机，有电量就照常显示，不写「未连接」
+        limited -> WidgetContent.Link.LIMITED
+        aap.connection is AapConnection.Connected -> WidgetContent.Link.CONNECTED
+        aap.connection is AapConnection.Connecting -> WidgetContent.Link.CONNECTING
         else -> WidgetContent.Link.OFF
     }
     val model = aap.info?.modelNumber
@@ -173,6 +177,7 @@ object BatteryWidget {
     private fun statusText(context: Context, c: WidgetContent): String? = when (c.link) {
         WidgetContent.Link.CONNECTED -> if (c.hasData) null else context.getString(R.string.reading_battery)
         WidgetContent.Link.CONNECTING -> context.getString(R.string.connecting_short)
+        WidgetContent.Link.LIMITED -> if (c.hasData) null else context.getString(R.string.limited_no_battery)
         WidgetContent.Link.OFF -> context.getString(R.string.not_connected)
         WidgetContent.Link.IDLE -> context.getString(R.string.widget_tap_to_connect)
     }

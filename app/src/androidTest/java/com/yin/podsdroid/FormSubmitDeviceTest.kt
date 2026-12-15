@@ -4,11 +4,12 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import androidx.test.platform.app.InstrumentationRegistry
+import com.yin.podsdroid.feedback.Delivery
 import com.yin.podsdroid.feedback.Feedback
 import com.yin.podsdroid.feedback.FeedbackImage
 import com.yin.podsdroid.feedback.usesFormSubmit
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.UUID
@@ -33,10 +34,10 @@ class FormSubmitDeviceTest {
             "AirPords Dev / Android Demo", demoLog, images,
             if (args.getString("contact") == "yes") "tester@example.com" else "")
         val start = android.os.SystemClock.elapsedRealtime()
-        val accepted = runBlocking { report.submit() }
+        val result = runBlocking { report.submit() }
         runner.sendStatus(0, Bundle().apply {
-            putString("stream", "Feedback #${id.take(8).uppercase()} accepted=$accepted elapsed=${android.os.SystemClock.elapsedRealtime()-start}ms\n")
+            putString("stream", "Feedback #${id.take(8).uppercase()} result=${result.delivery} ${result.cause} elapsed=${android.os.SystemClock.elapsedRealtime()-start}ms\n")
         })
-        assertTrue(accepted)
+        assertEquals(Delivery.SENT, result.delivery)
     }
 }

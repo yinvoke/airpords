@@ -42,7 +42,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yin.podsdroid.BuildConfig
 import com.yin.podsdroid.R
+import com.yin.podsdroid.feedback.Delivery
 import com.yin.podsdroid.feedback.DiagnosticSnapshot
+import com.yin.podsdroid.feedback.accepted
 import com.yin.podsdroid.feedback.Feedback
 import com.yin.podsdroid.feedback.FeedbackImage
 import com.yin.podsdroid.feedback.readFeedbackImage
@@ -72,7 +74,12 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
     var preview by rememberSaveable { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
+    // 上次未成功的原因随重试一起发出，改动内容后作废。
+    var lastCause by rememberSaveable { mutableStateOf("") }
+    fun edited() { failed = false; lastCause = "" }
     var receipt by rememberSaveable { mutableStateOf<String?>(null) }
+    // 服务器确认收到才说感谢；正文发完但应答没等到时只说已发出
+    var confirmed by rememberSaveable { mutableStateOf(true) }
     // 配置变更只保存系统选择器给的 URI，避免把大图放入 Activity 的状态。
     var selected by rememberSaveable { mutableStateOf<List<Uri>>(emptyList()) }
     var images by remember { mutableStateOf(emptyList<FeedbackImage>()) }
@@ -93,14 +100,15 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
         images = decoded
     }
     val id = rememberSaveable(description, device, logs, selected, email) { UUID.randomUUID().toString() }
-    val report = Feedback(id, description.trim(), if (device) data[0] else "", if (logs) data[1] else "", images, email)
+    val retryNote = if (lastCause.isEmpty()) "" else "\nFeedback retry after=$lastCause"
+    val report = Feedback(id, description.trim(), if (device) data[0] + retryNote else "", if (logs) data[1] else "", images, email)
     val configured = usesFormSubmit || BuildConfig.FEEDBACK_URL.isNotEmpty()
 
     if (receipt != null) {
         Spacer(Modifier.height(Ds.s8))
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
             Column(Modifier.fillMaxWidth().padding(Ds.s6), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.feedback_sent), style = Ds.Title, color = p.ink)
+                Text(stringResource(if (confirmed) R.string.feedback_sent else R.string.feedback_dispatched), style = Ds.Title, color = p.ink)
                 Spacer(Modifier.height(Ds.s2))
                 SelectionContainer {
                     Text(stringResource(R.string.feedback_receipt, receipt.orEmpty()), style = Ds.Body, color = p.ink2)
@@ -143,7 +151,7 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
             Spacer(Modifier.height(Ds.s2))
             BasicTextField(
                 value = description,
-                onValueChange = { if (it.length <= 2000) { description = it; failed = false } },
+                onValueChange = { if (it.length <= 2000) { description = it; edited() } },
                 enabled = !sending,
                 textStyle = Ds.Detail.copy(color = p.ink),
                 cursorBrush = SolidColor(p.ink),
@@ -159,13 +167,13 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
             if (configured) {
                 ImagePickerRow(images, loading, !sending) {
                     selected = it
-                    failed = false
+                    edited()
                 }
                 HorizontalDivider(Modifier.padding(top = Ds.s3, bottom = Ds.s4), color = p.line)
                 Text(stringResource(R.string.feedback_contact), style = Ds.FieldTitle, color = p.ink)
                 BasicTextField(
                     value = contact,
-                    onValueChange = { if (it.length <= 254) { contact = it; failed = false } },
+                    onValueChange = { if (it.length <= 254) { contact = it; edited() } },
                     enabled = !sending,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
@@ -187,14 +195,14 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
         HorizontalDivider(Modifier.padding(horizontal = Ds.s5), color = p.line)
         Row(Modifier.fillMaxWidth().padding(horizontal = Ds.s5),
             horizontalArrangement = Arrangement.spacedBy(Ds.s3), verticalAlignment = Alignment.CenterVertically) {
-            FeedbackOption(stringResource(R.string.feedback_device), device, !sending) { device = it }
+            FeedbackOption(stringResource(R.string.feedback_device), device, !sending) { device = it; edited() }
             FeedbackOption(stringResource(R.string.feedback_logs), logs, !sending && data[1].isNotEmpty(),
-                note = if (data[1].isEmpty()) stringResource(R.string.feedback_empty) else null) { logs = it }
+                note = if (data[1].isEmpty()) stringResource(R.string.feedback_empty) else null) { logs = it; edited() }
         }
         HorizontalDivider(Modifier.padding(horizontal = Ds.s5), color = p.line)
         LinkRow(stringResource(R.string.feedback_preview)) { if (!loading) { focus.clearFocus(); preview = true } }
         if (failed) {
-            Text(stringResource(R.string.feedback_failed), style = Ds.Label, color = p.danger, textAlign = TextAlign.Center,
+            Text(stringResource(R.string.feedback_not_sent), style = Ds.Label, color = p.danger, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Ds.Margin, vertical = Ds.s3))
         }
         Spacer(Modifier.height(Ds.s3))
@@ -212,16 +220,24 @@ fun ColumnScope.FeedbackContent(snapshot: () -> DiagnosticSnapshot, onDone: () -
                 sending = true
                 failed = false
                 scope.launch {
-                    if (report.submit()) {
+                    val result = report.submit()
+                    // 正文发完但应答没等到的，也按已提交：邮件已经在路上，再发只会重复
+                    if (result.accepted) {
+                        confirmed = result.delivery == Delivery.SENT
                         receipt = report.id.take(8).uppercase()
                         images = emptyList()
                         selected = emptyList()
-                    } else failed = true
+                        lastCause = ""
+                    } else {
+                        failed = true
+                        lastCause = result.cause
+                    }
                     sending = false
                 }
             }
         }
-        if (!configured || failed) {
+        // 没配置提交渠道的版本只能靠复制；能提交的版本失败后重试即可，不再给复制入口
+        if (!configured) {
             TextButton(
                 modifier = Modifier.align(Alignment.CenterHorizontally),
                 enabled = description.isNotBlank(),

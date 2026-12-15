@@ -4,6 +4,7 @@ import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.AapState
 import com.yin.podsdroid.aap.PodBattery
+import com.yin.podsdroid.ble.BleStatus
 import com.yin.podsdroid.widget.WidgetContent.Link
 import com.yin.podsdroid.widget.widgetContent
 import org.junit.Assert.*
@@ -54,6 +55,65 @@ class WidgetContentTest {
         ).widgetContent(null)
         assertNull(withCase.system)
         assertEquals(40, withCase.case.level)
+    }
+
+    private val failed = AapState(connection = AapConnection.Failed(noSocket = false, detail = null))
+
+    @Test fun limitedModeNeedsOldSystemLinkAndFailedChannel() {
+        val old = UiState(linked = true, oldSystem = true, aap = failed)
+        assertTrue(old.limited)
+        // 系统够新时，连不上就是故障，照常报错
+        assertFalse(old.copy(oldSystem = false).limited)
+        // 耳机没连着手机（或读不到）时点了连接：不能当成兼容模式
+        assertFalse(old.copy(linked = false).limited)
+        assertFalse(old.copy(linked = null).limited)
+        assertFalse(old.copy(aap = AapState()).limited)
+        // 第一次要等连接结果；确认过这个系统不行以后，连接中就直接按兼容模式显示
+        val connecting = old.copy(aap = AapState(connection = AapConnection.Connecting("AirPods")))
+        assertFalse(connecting.limited)
+        assertTrue(connecting.copy(knownLimited = true).limited)
+        assertFalse(old.copy(aap = AapState(connection = AapConnection.Connected("AirPods", "00:11")), knownLimited = true).limited)
+    }
+
+    @Test fun broadcastBatteryIsOnlyShownWhileLinkedToThisPhone() {
+        val nearby = BleStatus(0x0E20, "AirPods Pro", null, 60, null, false, false, false, false, false, true, false, -50, 0L)
+        val idle = AapConnection.Idle
+        // 耳机没连这台手机（可能连着别的设备，也可能是别人的）：不显示
+        assertNull(visibleBroadcast(nearby, false, idle))
+        assertNull(visibleBroadcast(nearby, false, AapConnection.Connecting("AirPods")))
+        // 系统不让读连接状态时也不猜
+        assertNull(visibleBroadcast(nearby, null, idle))
+        assertSame(nearby, visibleBroadcast(nearby, true, idle))
+        assertSame(nearby, visibleBroadcast(nearby, true, AapConnection.Failed(noSocket = false, detail = null)))
+        assertSame(nearby, visibleBroadcast(nearby, null, AapConnection.Connected("AirPods", "00:11")))
+    }
+
+    @Test fun fixedSystemsBelowAndroid17AreNotTreatedAsOld() {
+        assertTrue(controlChannelFixed(37, "Xiaomi", "CP2A.260605.016"))
+        assertFalse(controlChannelFixed(36, "Xiaomi", "BP2A.250605.031"))
+        assertFalse(controlChannelFixed(33, "Xiaomi", "TKQ1.221114.001"))
+        // Android 16 QPR3 的 Pixel 和 OPPO 系已经修好
+        assertTrue(controlChannelFixed(36, "Google", "CP1A.260305.018"))
+        assertFalse(controlChannelFixed(36, "Google", "BP3A.250905.014"))
+        for (maker in listOf("OnePlus", "OPPO", "realme")) {
+            assertTrue(controlChannelFixed(36, maker, "AP3A.240617.008"))
+            assertFalse(controlChannelFixed(35, maker, "AP3A.240617.008"))
+        }
+        assertFalse(controlChannelFixed(36, "samsung", "BP2A.250605.031"))
+        assertFalse(controlChannelFixed(0, null, null))
+    }
+
+    @Test fun limitedModeShowsWhateverBatteryTheSystemGives() {
+        val limited = UiState(linked = true, oldSystem = true, aap = failed)
+        val none = limited.widgetContent(null)
+        assertEquals(Link.LIMITED, none.link)
+        assertFalse(none.hasData)
+        assertFalse(limited.levels().any)
+
+        val system = limited.copy(systemBattery = 80)
+        assertEquals(80, system.widgetContent(null).system)
+        assertTrue(system.levels().any)
+        assertEquals(80, system.levels().lowestPod)
     }
 
     @Test fun connectingIsItsOwnState() {

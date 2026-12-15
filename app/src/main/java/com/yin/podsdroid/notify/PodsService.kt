@@ -56,14 +56,16 @@ class PodsService : Service() {
                 // 耳机断开后通知还会留一小会儿（见下面的 LINGER_MS），这期间电量已经清空了：
                 // 不刷新，让通知停在断开前的样子，否则会变成"正在读取电量…"，看起来像还在不停地读
                 repo.state
-                    .filter { it.aap.connection.let { c -> c is AapConnection.Connected || c is AapConnection.Connecting } }
-                    .distinctUntilChangedBy { Triple(it.deviceName, it.levels(), it.aap.connection is AapConnection.Connected) }
+                    .filter { it.limited || it.aap.connection.let { c -> c is AapConnection.Connected || c is AapConnection.Connecting } }
+                    .distinctUntilChangedBy { Triple(it.deviceName, it.levels(), it.limited || it.aap.connection is AapConnection.Connected) }
                     .collect { Notifications.updateStatus(this@PodsService, it) }
             }
             launch {
                 repo.state.map { s ->
                     val c = s.aap.connection
-                    s.settings.batteryNotification && (c is AapConnection.Connected || c is AapConnection.Connecting)
+                    // 兼容模式下有电量才留着通知，没读数时常驻一条空通知没有意义
+                    s.settings.batteryNotification &&
+                        (c is AapConnection.Connected || c is AapConnection.Connecting || (s.limited && s.levels().any))
                 }.distinctUntilChanged().collectLatest { keep ->
                     if (!keep) {
                         // 控制通道断了但耳机还连着手机（切换设备、重新握手）：等一会儿，不要让通知闪一下。

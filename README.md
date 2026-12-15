@@ -18,7 +18,7 @@
 | GitHub | **[⬇️ 下载最新版 APK](https://github.com/yinvoke/airpords/releases/latest)** | 在页面下方的 Assets 里 |
 | 蓝奏云 | [国内下载](https://wwbou.lanzouq.com/b00oeeydyf) | 密码 `4z4x`，GitHub 打不开时用 |
 
-> **需要 Android 17 或更高版本。** 更早的系统不允许普通 App 连接 AirPods 的控制通道，App 能打开，但会一直连不上。
+> **完整功能需要 Android 17 或更高版本。** 更早的系统打不开 AirPods 的控制通道，App 只显示系统能读到的电量，不能切换降噪模式和修改耳机设置。
 
 <table>
   <tr>

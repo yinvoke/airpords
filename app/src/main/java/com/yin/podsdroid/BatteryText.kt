@@ -8,6 +8,8 @@ import com.yin.podsdroid.ble.BleStatus
 data class Levels(val left: Int?, val right: Int?, val case: Int?, val system: Int?) {
     /** 两只耳机里电量较低的那只 */
     val lowestPod: Int? get() = listOfNotNull(left, right).minOrNull() ?: system
+    /** 有没有任何一项读数 */
+    val any: Boolean get() = left != null || right != null || case != null || system != null
 }
 
 fun UiState.levels() = Levels(

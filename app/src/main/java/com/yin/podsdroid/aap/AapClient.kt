@@ -465,6 +465,12 @@ class AapClient(
         diagnostics.record(Event.SOCKET_CLOSED)
     }
 
+    /** 调试包模拟旧系统：不去连，直接按控制通道打不开处理。 */
+    fun markUnavailable() {
+        disconnect()
+        _state.update { it.copy(connection = AapConnection.Failed(noSocket = false, detail = null)) }
+    }
+
     fun disconnect() {
         generation++
         val s = socket
