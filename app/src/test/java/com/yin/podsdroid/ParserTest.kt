@@ -40,6 +40,26 @@ class ParserTest {
         assertEquals(null, m.right); assertEquals(75, m.left!!.level); assertEquals(null, m.case)
     }
 
+    @Test fun capabilities() {
+        // AirPods 5 (A3441, 9B47) 连接时发来的原包
+        val caps = Aap.parse(hex(
+            "04 00 04 00 02 00 1E 01 0E 02 02 04 01 00 00 00 10 02 40 01 03 02 00 00 00 0A 01 0F 01 09 01 0B 01 " +
+                "07 01 00 00 00 50 02 A0 02 90 01 B0 01 18 03 60 01 F0 01 E0 02 12 01 14 01 15 01 23 01 24 01 25 01 " +
+                "21 01 22 01 19 01 36 01 37 01",
+        )) as AapMessage.Capabilities
+        assertEquals(30, caps.values.size)
+        assertTrue(caps.has(Aap.Cap.CASE_SOUND))
+        assertEquals(2, caps.values[0xA0])
+        assertEquals(1, caps.values[0x07])
+        assertFalse(caps.has(0x13))
+        assertTrue(caps.summary().startsWith("01=14 02=2 04=1 10=2"))
+        // 个数和长度对不上的不猜
+        assertEquals(AapMessage.Other(0x02), Aap.parse(hex("04 00 04 00 02 00 02 12 01")))
+        assertEquals(AapMessage.Other(0x02), Aap.parse(hex("04 00 04 00 02 00 01 12 01 00")))
+        assertEquals(AapMessage.Other(0x02), Aap.parse(hex("04 00 04 00 02 00 01 07 01")))
+        assertEquals(AapMessage.Other(0x02), Aap.parse(hex("04 00 04 00 02 00 00")))
+    }
+
     @Test fun primaryBud() {
         assertEquals(AapMessage.PrimaryBud(left = true), Aap.parse(hex("04 00 04 00 08 00 01 00 01 00")))
         assertEquals(AapMessage.PrimaryBud(left = false), Aap.parse(hex("04 00 04 00 08 00 02 00 00 00")))

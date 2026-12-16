@@ -59,6 +59,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalTime
@@ -224,6 +227,7 @@ class PodsRepository(private val app: Application) {
     private val checkingUpdate = MutableStateFlow(false)
     private var lastUpdateCheck = 0L
     private var updateJob: Job? = null
+    private var audioRequest: Job? = null
     private val extra = combine(finding, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
         UiState(finding = f, latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
     }
@@ -334,6 +338,24 @@ class PodsRepository(private val app: Application) {
             addAction(LocationManager.MODE_CHANGED_ACTION)
         }
         ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        // 调试包可用 adb 直接给耳机写一个控制项，用来试还没做进界面的设置，见 docs/debug-testing.md
+        if (BuildConfig.DEBUG) ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == "${app.packageName}.DEBUG_CONNECT") {
+                    // 不带参数：和界面上点连接一样；how=aap：跳过请系统连音频，直接拨控制通道（用来对比两种方式）
+                    val direct = intent.getStringExtra("how") == "aap"
+                    log("调试：主动连接${if (direct) "（直接拨控制通道）" else ""}")
+                    connect(0, force = true, audioFirst = !direct)
+                    return
+                }
+                val id = intent.getIntExtra("id", -1)
+                val value = intent.getIntExtra("value", -1)
+                if (id !in 0..0xFF || value !in 0..0xFF) return
+                log("调试：写控制 0x%02X = %d".format(id, value))
+                aap.setControl(id, value, intent.getIntExtra("value2", 0))
+            }
+        }, IntentFilter("${app.packageName}.DEBUG_CONTROL").apply { addAction("${app.packageName}.DEBUG_CONNECT") },
+            ContextCompat.RECEIVER_EXPORTED)
         btOn.value = adapter?.isEnabled == true
         if (adapter?.isEnabled == true) {
             syncScan(report = true)
@@ -506,7 +528,10 @@ class PodsRepository(private val app: Application) {
     }
 
     /** @param target 指定要连哪一副（来自系统广播）；不指定就从已配对的 AirPods 里挑 */
-    private fun connect(delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean?)? = null) {
+    private fun connect(
+        delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean?)? = null,
+        audioFirst: Boolean = true,
+    ) {
         if (!hasBluetoothPermission()) return diagnostics.record(Event.CONNECT_PERMISSION_MISSING)
         val a = adapter ?: return log("本机没有蓝牙")
         if (!a.isEnabled) {
@@ -560,7 +585,69 @@ class PodsRepository(private val app: Application) {
             return
         }
         if (simulateOldSystem) return aap.markUnavailable()
+        // 手动连接、而系统明确说耳机没连着：先请系统把音频连上，控制通道等它连好再接
+        if (force && audioFirst && target == null && link == false) {
+            return requestAudio(a, device) { aap.connect(a, device, delayMs, ready) }
+        }
         aap.connect(a, device, delayMs, ready)
+    }
+
+    /**
+     * 耳机没连着手机时主动去连。耳机出盒后常常不会自己连回手机；只拨控制通道的话，耳机要过二十多秒才把音频连上来，
+     * 这段时间界面显示已连接却没有声音，也读不到模式。请系统连音频则一两秒就好，通话通道系统会自己跟着连。
+     * 用的是隐藏接口：被系统拦掉，或者请求了却没连上，就走 [fallback] 直接拨控制通道，和以前一样。
+     */
+    private fun requestAudio(a: BluetoothAdapter, device: BluetoothDevice, fallback: () -> Unit) {
+        audioRequest?.cancel()
+        // 这是一次新的连接：不要因为几秒前刚连过同一副耳机，就把接下来的「已连接」当成重复的丢掉
+        arrivalAddress = null
+        aap.markConnecting(device)
+        audioRequest = scope.launch {
+            val proxy = withTimeoutOrNull(AUDIO_PROXY_MS) { a2dpProxy(a) }
+            val accepted = proxy != null && runCatching {
+                proxy.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(proxy, device) as? Boolean
+            }.getOrNull() == true
+            diagnostics.record(Event.AUDIO_REQUEST, if (accepted) 1 else 0)
+            var up = false
+            if (accepted) {
+                log("请系统连接 ${device.name} 的音频")
+                var connecting = false
+                var waited = 0L
+                while (waited < AUDIO_WAIT_MS) {
+                    val state = runCatching { proxy?.getConnectionState(device) }.getOrNull()
+                    if (deviceLink(device) == true || state == BluetoothProfile.STATE_CONNECTED) {
+                        up = true
+                        break
+                    }
+                    if (state == BluetoothProfile.STATE_CONNECTING) connecting = true
+                    // 连过又掉回未连接是没连上；一直没开始连是系统没理这次请求
+                    else if (connecting || waited >= AUDIO_START_MS) break
+                    delay(AUDIO_POLL_MS)
+                    waited += AUDIO_POLL_MS
+                }
+            }
+            proxy?.let { runCatching { a.closeProfileProxy(BluetoothProfile.A2DP, it) } }
+            if (up) {
+                diagnostics.record(Event.AUDIO_LINK_UP)
+                // 系统的「已连接」广播通常已经先到了；这里再报一次，重复的会被忽略
+                onDeviceConnected(device)
+            } else {
+                log(if (accepted) "系统没能连上音频，改为直接连控制通道" else "系统不接受应用请求音频连接，直接连控制通道")
+                fallback()
+            }
+        }
+    }
+
+    private suspend fun a2dpProxy(a: BluetoothAdapter): BluetoothProfile? = suspendCancellableCoroutine { cont ->
+        val asked = runCatching {
+            a.getProfileProxy(app, object : BluetoothProfile.ServiceListener {
+                override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                    if (cont.isActive) cont.resume(proxy) else runCatching { a.closeProfileProxy(profile, proxy) }
+                }
+                override fun onServiceDisconnected(profile: Int) {}
+            }, BluetoothProfile.A2DP)
+        }.getOrDefault(false)
+        if (!asked && cont.isActive) cont.resume(null)
     }
 
     fun setListeningMode(shown: ListeningMode?, target: ListeningMode, pending: ListeningMode?) {
@@ -929,6 +1016,13 @@ class PodsRepository(private val app: Application) {
         const val LOW_SECOND = 5
         const val LOW_RESET = 15
         const val RECONNECT_MS = 3000L
+        /** 等系统给出音频服务的时间 */
+        const val AUDIO_PROXY_MS = 1500L
+        /** 请求发出后这么久还没开始连，就当系统没理 */
+        const val AUDIO_START_MS = 1500L
+        /** 等音频连上的上限；耳机不在身边时系统自己约 5 秒就会放弃 */
+        const val AUDIO_WAIT_MS = 8000L
+        const val AUDIO_POLL_MS = 250L
         const val UPDATE_CHECK_MS = 12 * 60 * 60 * 1000L
     }
 }

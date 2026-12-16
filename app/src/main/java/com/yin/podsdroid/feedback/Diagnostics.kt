@@ -41,6 +41,7 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
         STRENGTH_WRITTEN, STRENGTH_CONFIRMED, STRENGTH_UNCONFIRMED, STRENGTH_WRITE_FAILED,
         STRENGTH_REQUEST, STRENGTH_REPORTED, WRITE_FAILED, LIMITED_MODE,
         COMPANION_APPEARED, COMPANION_REBOUND, SET_AUTO_WAKE,
+        AUDIO_REQUEST, AUDIO_LINK_UP,
         PACKET_ERROR, PRIMARY_BUD, CONTROL_RETRY, MIC_REAPPLIED, EARLY_DROP, RETRY_STOPPED, LOCATION_OFF,
         EAR_PAUSE, EAR_RESUME, TALK_START, TALK_END, TALK_DUCK, TALK_RESTORE, TALK_TIMEOUT, SLEEP_REPORT, SLEEP_PAUSE,
     }
@@ -145,6 +146,9 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
         val replacing = pending?.let { " pending=${it.code}" }.orEmpty()
         append(nowMs() - start, "MODE_TAP ${shown?.code ?: "?"}->${target.code}$replacing")
     }
+
+    /** 耳机声明的能力，原样记下来，用来以后按能力而不是按型号决定显示哪些设置 */
+    @Synchronized fun capabilities(summary: String) = append(nowMs() - start, "CAPABILITIES $summary")
 
     @Synchronized fun record(event: Event, value: Int? = null) {
         if (event == Event.SOCKET_CLOSED || event == Event.SOCKET_CONNECTED) {

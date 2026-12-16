@@ -144,6 +144,26 @@ adb shell setprop debug.airpords.legacy 0
 adb shell am force-stop com.yin.podsdroid.alpha
 ```
 
+## 直接给耳机发指令、触发连接
+
+调试包多两个广播入口，正式包里没有。App 要在运行中，日志里以「调试：」开头。
+
+给耳机写一个控制项（`id`、`value` 都是 0–255 的十进制数；耳机要已经连上）：
+
+```bash
+adb shell am broadcast -a com.yin.podsdroid.alpha.DEBUG_CONTROL -p com.yin.podsdroid.alpha --ei id 49 --ei value 2
+```
+
+上面这条是把充电盒声音（`0x31`）关掉。需要第二个字节时再加 `--ei value2 <数>`。写进去的设置留在耳机里，测完记得写回原来的值。
+
+耳机没连着手机时，触发一次和界面上点「连接」一样的连接：
+
+```bash
+adb shell am broadcast -a com.yin.podsdroid.alpha.DEBUG_CONNECT -p com.yin.podsdroid.alpha
+```
+
+正常会先请系统连音频，日志里有「请系统连接 … 的音频」。加 `--es how aap` 则跳过这一步、直接拨控制通道，用来对比两种方式从发起到读到模式各要多久。
+
 ## 关联启动
 
 「弹窗与通知 → 保持后台运行 → 关联启动」打开后，耳机连上手机时由系统在后台启动 App。它不需要自启动权限，把 App 从最近任务划掉后也有效。打开开关时系统会弹一次确认框，要在手机上点「允许」。

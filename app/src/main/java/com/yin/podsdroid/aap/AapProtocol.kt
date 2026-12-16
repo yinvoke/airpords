@@ -22,6 +22,7 @@ object Aap {
     val EQ_UNLOCK = bytes(0x04, 0x00, 0x04, 0x00, 0x29, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)
 
     object Opcode {
+        const val CAPABILITIES = 0x02
         const val BATTERY = 0x04
         const val EAR_DETECTION = 0x06
         const val BUD_ROLE = 0x08
@@ -77,16 +78,45 @@ object Aap {
     }
 
     /** 耳机不上报、要靠手机记住的设置：下次连接时按上次写入的值显示 */
-    val REMEMBERED = setOf(Ctl.MIC_MODE, Ctl.LISTENING_MODE_CONFIGS, Ctl.ALLOW_OFF_OPTION, Ctl.CALL_MANAGEMENT)
+    val REMEMBERED = setOf(
+        Ctl.MIC_MODE, Ctl.LISTENING_MODE_CONFIGS, Ctl.ALLOW_OFF_OPTION, Ctl.CALL_MANAGEMENT, Ctl.IN_CASE_TONE,
+    )
+
+    /** 耳机连接时在能力包里声明的能力编号。目前只用到这一项，其余的只记进诊断 */
+    object Cap {
+        const val CASE_SOUND = 0x12
+    }
+    /** 能力包里值占 4 个字节的编号，其余都是 1 个字节 */
+    private val WIDE_CAPS = setOf(0x03, 0x04, 0x06, 0x07, 0x30)
 
     /** 任何长度、任何内容的包都不会抛异常：认不出来就返回 null */
     fun parse(p: ByteArray): AapMessage? = runCatching { parseUnsafe(p) }.getOrNull()
+
+    /** `[个数] ([编号] [值：1 或 4 个字节，小端])…`；个数和长度对不上就不猜 */
+    private fun parseCapabilities(p: ByteArray): AapMessage.Capabilities? {
+        if (p.size < 7) return null
+        val count = p.u(6)
+        val values = LinkedHashMap<Int, Int>()
+        var at = 7
+        repeat(count) {
+            if (at >= p.size) return null
+            val id = p.u(at++)
+            val width = if (id in WIDE_CAPS) 4 else 1
+            if (at + width > p.size) return null
+            var value = 0
+            for (i in 0 until width) value = value or (p.u(at + i) shl (8 * i))
+            values[id] = value
+            at += width
+        }
+        return if (count > 0 && at == p.size) AapMessage.Capabilities(values) else null
+    }
 
     private fun parseUnsafe(p: ByteArray): AapMessage? {
         if (p.size < 6) return null
         if (p.u(0) != 0x04 || p.u(1) != 0x00 || p.u(2) != 0x04 || p.u(3) != 0x00) return null
         val opcode = p.u(4) or (p.u(5) shl 8)
         return when (opcode) {
+            Opcode.CAPABILITIES -> parseCapabilities(p) ?: AapMessage.Other(opcode)
             Opcode.BATTERY -> parseBattery(p)
             Opcode.EAR_DETECTION ->
                 if (p.size >= 8) AapMessage.EarDetection(PodPlacement.of(p.u(6)), PodPlacement.of(p.u(7))) else null
@@ -278,6 +308,12 @@ sealed interface AapMessage {
     data class Conversation(val status: Int) : AapMessage
     /** 耳机判断佩戴者睡着了 */
     data object Sleep : AapMessage
+    /** 耳机声明自己支持什么：能力编号 -> 值（多数是 1，有的是版本号） */
+    data class Capabilities(val values: Map<Int, Int>) : AapMessage {
+        fun has(id: Int) = (values[id] ?: 0) != 0
+        /** 诊断里用的写法，例如 `12=1 A0=2` */
+        fun summary() = values.entries.joinToString(" ") { "%02X=%d".format(it.key, it.value) }
+    }
     data class Other(val opcode: Int) : AapMessage
 }
 

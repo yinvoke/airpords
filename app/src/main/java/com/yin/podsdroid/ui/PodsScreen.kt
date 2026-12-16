@@ -3,6 +3,7 @@ package com.yin.podsdroid.ui
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import android.provider.Settings
 import android.content.Intent
@@ -26,6 +27,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -78,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -298,7 +301,10 @@ fun Header(state: UiState) {
 
 // ───────────────────────── 展台 + 电量 ─────────────────────────
 
-/** @param dim 没戴在耳朵上：图标变灰 */
+/**
+ * @param sub 标签后面的状态文字（未连接、盒盖打开）；充电中不写字，标签后面画一个闪电
+ * @param dim 没戴在耳朵上：图标变灰
+ */
 private data class PodView(val level: Int?, val charging: Boolean, val sub: String?, val dim: Boolean = false)
 
 /** 展台 + 三项电量。主页和连接弹窗共用 */
@@ -319,9 +325,7 @@ fun Stage(state: UiState, inCard: Boolean = false) {
         val pl = if (primaryLeft == null || isLeft == primaryLeft) ear.primary else ear.secondary
         return pl != PodPlacement.UNKNOWN && pl != PodPlacement.IN_EAR
     }
-    val chargingText = stringResource(R.string.charging)
-    fun pod(level: Int?, charging: Boolean, isLeft: Boolean) =
-        PodView(level, charging, chargingText.takeIf { charging && level != null }, dim = notWorn(isLeft))
+    fun pod(level: Int?, charging: Boolean, isLeft: Boolean) = PodView(level, charging, null, dim = notWorn(isLeft))
 
     val left = pod(aapBat?.left?.level ?: ble?.left, aapBat?.left?.charging ?: ble?.leftCharging ?: false, true)
     val right = pod(aapBat?.right?.level ?: ble?.right, aapBat?.right?.charging ?: ble?.rightCharging ?: false, false)
@@ -332,7 +336,8 @@ fun Stage(state: UiState, inCard: Boolean = false) {
         when {
             // 「未连接」说的是充电盒没和耳机在一起，只有控制通道才知道；别的时候没读数就只留横线
             caseLevel == null -> stringResource(R.string.not_connected).takeIf { state.aap.connection is AapConnection.Connected }
-            caseCharging -> stringResource(R.string.charging)
+            // 充电时只画闪电，不再跟「盒盖打开」
+            caseCharging -> null
             ble?.lidOpen == true -> stringResource(R.string.lid_open)
             else -> null
         },
@@ -372,15 +377,21 @@ private fun Readout(label: String, pod: PodView, icon: Int, modifier: Modifier =
         // 「充电盒 · 未连接」这样并排放；一行放不下时（英文比较长）状态换到第二行
         val sub = pod.sub
         var stacked by remember(label, sub) { mutableStateOf(false) }
-        if (sub == null || !stacked) {
+        val charging = pod.charging && level != null
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                listOfNotNull(label, sub).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (sub != null && it.hasVisualOverflow) stacked = true },
+                if (sub == null || stacked) label else "$label · $sub",
+                Modifier.weight(1f, fill = false), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (sub != null && !stacked && it.hasVisualOverflow) stacked = true },
             )
-        } else {
-            Text(label, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (charging) {
+                Image(
+                    painterResource(R.drawable.ic_bolt), stringResource(R.string.charging),
+                    Modifier.padding(start = 2.dp).size(12.dp), colorFilter = ColorFilter.tint(p.on),
+                )
+            }
         }
+        if (sub != null && stacked) Text(sub, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -574,6 +585,8 @@ private data class Toggle(
     @StringRes val note: Int? = null,
     /** 耳机没上报时，还要这个型号支持才显示 */
     val feature: AirPodsModels.Feature? = null,
+    /** 耳机没上报时，能力包里声明了这一项也显示 */
+    val capability: Int? = null,
 )
 
 // 顺序、名称、说明都跟 Mac「音频与路径」里的一致
@@ -585,7 +598,7 @@ private val volumeToggles = listOf(
 private val earToggle = Toggle(Aap.Ctl.EAR_DETECTION, R.string.ear_detection, true, false)
 private val tailToggles = listOf(
     Toggle(Aap.Ctl.SLEEP_DETECTION, R.string.sleep_pause, false, true),
-    Toggle(Aap.Ctl.IN_CASE_TONE, R.string.case_sounds, true, true),
+    Toggle(Aap.Ctl.IN_CASE_TONE, R.string.case_sounds, true, true, capability = Aap.Cap.CASE_SOUND),
 )
 
 @Composable
@@ -594,7 +607,8 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
     val model = state.aap.info?.modelNumber
     fun rows(toggles: List<Toggle>) = buildList<@Composable () -> Unit> {
         for (s in toggles) {
-            if (s.onlyIfReported && s.id !in controls) continue
+            val declared = s.capability != null && state.aap.capabilities?.has(s.capability) == true
+            if (s.onlyIfReported && s.id !in controls && !declared) continue
             if (s.feature != null && s.id !in controls && !AirPodsModels.supports(model, s.feature)) continue
             add {
                 val checked = controls[s.id]?.let { it == 1 } ?: s.default

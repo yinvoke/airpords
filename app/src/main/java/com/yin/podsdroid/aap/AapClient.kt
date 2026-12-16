@@ -64,6 +64,8 @@ data class AapState(
     val ear: AapMessage.EarDetection? = null,
     /** 主耳是不是左耳；耳机没报过为 null */
     val primaryLeft: Boolean? = null,
+    /** 耳机声明的能力；没收到能力包为 null */
+    val capabilities: AapMessage.Capabilities? = null,
     /** 控制命令当前值：identifier -> value */
     val controls: Map<Int, Int> = emptyMap(),
     /** 控制命令的第二个字节（少数设置用到，例如通话控制） */
@@ -369,6 +371,11 @@ class AapClient(
                 log("← 入耳 主=${msg.primary.name} 副=${msg.secondary.name}")
                 _state.update { it.copy(ear = msg) }
             }
+            is AapMessage.Capabilities -> {
+                if (_state.value.capabilities != msg) diagnostics.capabilities(msg.summary())
+                log("← 能力 ${msg.summary()}")
+                _state.update { it.copy(capabilities = msg) }
+            }
             is AapMessage.PrimaryBud -> {
                 if (_state.value.primaryLeft != msg.left) diagnostics.record(Event.PRIMARY_BUD, if (msg.left) 1 else 2)
                 log("← 主耳 ${if (msg.left) "左" else "右"}")
@@ -554,6 +561,13 @@ class AapClient(
         _state.value.pendingMode?.let { diagnostics.record(Event.MODE_INTERRUPTED, it.mode.code) }
         _state.value.pendingStrength?.let { diagnostics.record(Event.STRENGTH_INTERRUPTED, it.value) }
         diagnostics.record(Event.SOCKET_CLOSED)
+    }
+
+    /** 还没开始连控制通道、但已经在请系统把耳机连上：界面先显示连接中 */
+    fun markConnecting(device: BluetoothDevice) = _state.update {
+        if (it.connection is AapConnection.Idle || it.connection is AapConnection.Failed)
+            it.copy(connection = AapConnection.Connecting(displayName(device.name) ?: device.address))
+        else it
     }
 
     /** 调试包模拟旧系统：不去连，直接按控制通道打不开处理。 */
