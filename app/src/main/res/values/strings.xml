@@ -79,6 +79,10 @@
     <string name="limited_body">Due to a system compatibility issue, this phone can only show your AirPods battery. Switching listening modes and changing AirPods settings aren\'t available. Update to Android 17 for all features.</string>
     <string name="limited_body_no_battery">Due to a system compatibility issue, this phone can\'t read your AirPods battery right now. Switching listening modes and changing AirPods settings aren\'t available either. Update to Android 17 for all features.</string>
     <string name="limited_no_battery">No battery data</string>
+    <string name="limited_location">Location is turned off on this phone, so the system doesn\'t provide your AirPods battery. Turn it on to see battery levels.</string>
+    <string name="open_location">Turn on location</string>
+    <string name="dropped_title">Connection interrupted</string>
+    <string name="dropped_body">Your AirPods connected and then dropped the connection right away. Close other apps that manage AirPods and turn off your phone\'s built-in earbud pop-up feature, then try again.</string>
     <string name="connecting">Connecting…</string>
     <string name="please_wait">Please wait.</string>
     <string name="no_paired_title">No AirPods paired</string>

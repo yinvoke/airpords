@@ -11,8 +11,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
@@ -22,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -32,9 +37,18 @@ sealed interface AapConnection {
     /**
      * @param noSocket true：连 L2CAP socket 都建不出来；false：建出来了但耳机没接受
      * @param detail 系统给的原始错误，没有时为 null。给人看的文字由界面按当前语言拼
+     * @param dropped 通道接通了，但耳机每次都马上把它断开，已经不再自动重连
      */
-    data class Failed(val noSocket: Boolean, val detail: String?) : AapConnection
+    data class Failed(val noSocket: Boolean, val detail: String?, val dropped: Boolean = false) : AapConnection
 }
+
+/**
+ * 麦克风选了固定用左耳或右耳时，耳机重新连接后会回到「自动」：每次连上要把上次的选择再写一遍。
+ * @param saved 上次在这台手机上选的；@param reported 这次连接里耳机自己报的（没报为 null）
+ * @return 要重新写入的值；不用写时为 null
+ */
+internal fun micModeToReapply(saved: Int?, reported: Int?): Int? =
+    saved?.takeIf { it in 1..2 && it != reported }
 
 class ModeRequest(val mode: ListeningMode, val previous: ListeningMode? = null)
 class StrengthRequest(val value: Int)
@@ -48,6 +62,8 @@ data class AapState(
     val connection: AapConnection = AapConnection.Idle,
     val battery: AapMessage.Battery? = null,
     val ear: AapMessage.EarDetection? = null,
+    /** 主耳是不是左耳；耳机没报过为 null */
+    val primaryLeft: Boolean? = null,
     /** 控制命令当前值：identifier -> value */
     val controls: Map<Int, Int> = emptyMap(),
     /** 控制命令的第二个字节（少数设置用到，例如通话控制） */
@@ -95,9 +111,21 @@ class AapClient(
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
     private val diagnostics: Diagnostics,
+    /** 上次给这副耳机（按蓝牙地址）写过的、耳机自己不上报的设置：identifier -> 两个字节 */
+    private val recall: (String) -> Map<Int, Pair<Int, Int>> = { emptyMap() },
+    private val remember: (String, AapMessage.Control) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow(AapState())
     val state: StateFlow<AapState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<AapMessage>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** 一次性的通知（对话感知、入睡），不属于可以反复读的状态 */
+    val events: SharedFlow<AapMessage> = _events.asSharedFlow()
+
+    /** 写出去了、还没等到耳机回话的设置 */
+    private val unacked = ConcurrentHashMap<Int, AapMessage.Control>()
+    /** 这次连接里耳机自己报过的设置（和按上次写入的值先显示的那几项区分开） */
+    private val reported = ConcurrentHashMap<Int, Int>()
 
     @Volatile private var socket: BluetoothSocket? = null
     /** 正在 connect() 的 socket，断开时要一起关掉 */
@@ -231,7 +259,15 @@ class AapClient(
     }
 
     private suspend fun onConnected(s: BluetoothSocket, name: String, address: String) {
-        _state.update { it.copy(connection = AapConnection.Connected(name, address)) }
+        // 耳机不上报的几项设置先按上次写入的值显示；耳机报了的话以它为准
+        val saved = runCatching { recall(address) }.getOrDefault(emptyMap())
+        _state.update {
+            it.copy(
+                connection = AapConnection.Connected(name, address),
+                controls = saved.mapValues { (_, v) -> v.first } + it.controls,
+                controls2 = saved.mapValues { (_, v) -> v.second } + it.controls2,
+            )
+        }
         readerJob = scope.launch(Dispatchers.IO) { readLoop(s) }
         diagnostics.record(Event.HANDSHAKE)
         handshake(s)
@@ -254,6 +290,13 @@ class AapClient(
             diagnostics.record(Event.SUBSCRIBE_RETRY)
             send(Aap.REQUEST_NOTIFICATIONS, s)
         }
+        val mic = micModeToReapply(saved[Aap.Ctl.MIC_MODE]?.first, reported[Aap.Ctl.MIC_MODE]) ?: return
+        if (socket !== s) return
+        if (send(Aap.control(Aap.Ctl.MIC_MODE, mic), s)) {
+            diagnostics.record(Event.MIC_REAPPLIED, mic)
+            log("麦克风恢复成上次选的${if (mic == 1) "右耳" else "左耳"}")
+            _state.update { if (socket === s) it.copy(controls = it.controls + (Aap.Ctl.MIC_MODE to mic)) else it }
+        }
     }
 
     private suspend fun handshake(s: BluetoothSocket) {
@@ -263,6 +306,8 @@ class AapClient(
         delay(200)
         diagnostics.record(Event.SUBSCRIBE)
         send(Aap.REQUEST_NOTIFICATIONS, s)
+        delay(200)
+        send(Aap.EQ_UNLOCK, s)
     }
 
     private fun readLoop(s: BluetoothSocket) {
@@ -282,17 +327,30 @@ class AapClient(
                     diagnostics.record(Event.FIRST_PACKET)
                     first = false
                 }
-                handle(buf.copyOf(n))
+                val packet = buf.copyOf(n)
+                // 一个处理不了的包只丢掉它自己，连接照常
+                try {
+                    handle(packet)
+                } catch (e: Exception) {
+                    diagnostics.record(Event.PACKET_ERROR)
+                    log("处理数据包出错（已忽略）: $e ← ${packet.hex(48)}")
+                }
             }
         } catch (e: IOException) {
             if (socket === s) diagnostics.record(Event.READ_FAILED)
             log("连接断开: ${e.message}")
+        } catch (e: Exception) {
+            // 个别系统的蓝牙实现在连接关闭时抛的不是 IOException
+            if (socket === s) diagnostics.record(Event.READ_FAILED)
+            log("连接断开: $e")
         } finally {
             if (socket === s) {
                 recordClosure()
                 socket = null
                 runCatching { s.close() }
                 // 连接没了，上一次的电量、设置也一起清掉，免得下次连接时显示旧数据
+                unacked.clear()
+                reported.clear()
                 _state.update { AapState() }
             }
         }
@@ -311,8 +369,23 @@ class AapClient(
                 log("← 入耳 主=${msg.primary.name} 副=${msg.secondary.name}")
                 _state.update { it.copy(ear = msg) }
             }
+            is AapMessage.PrimaryBud -> {
+                if (_state.value.primaryLeft != msg.left) diagnostics.record(Event.PRIMARY_BUD, if (msg.left) 1 else 2)
+                log("← 主耳 ${if (msg.left) "左" else "右"}")
+                _state.update { it.copy(primaryLeft = msg.left) }
+            }
+            is AapMessage.Conversation -> {
+                log("← 对话感知 状态 ${msg.status}")
+                _events.tryEmit(msg)
+            }
+            AapMessage.Sleep -> {
+                log("← 入睡检测: ${packet.hex(32)}")
+                _events.tryEmit(msg)
+            }
             is AapMessage.Control -> {
                 log("← 控制 0x%02X = %d, %d".format(msg.id, msg.value, msg.value2))
+                unacked.remove(msg.id)
+                reported[msg.id] = msg.value
                 val before = _state.getAndUpdate { it.reported(msg) }
                 when (msg.id) {
                     Aap.Ctl.LISTENING_MODE -> diagnostics.modeReported(msg.value,
@@ -398,7 +471,25 @@ class AapClient(
             if (request != null) {
                 diagnostics.controlWritten(request, written)
                 if (written) {
-                    delay(CONFIRM_TIMEOUT_MS)
+                    // 连接中途打开对话感知时，耳机要重新收到一次能力声明和订阅才开始发通知，否则要等下次连接
+                    if (id == Aap.Ctl.CONVERSATION_DETECT && value == 1) {
+                        delay(200)
+                        send(Aap.FEATURE_FLAGS, s)
+                        delay(200)
+                        send(Aap.REQUEST_NOTIFICATIONS, s)
+                    }
+                    if (id in Aap.REMEMBERED) {
+                        (_state.value.connection as? AapConnection.Connected)?.let { remember(it.address, request) }
+                    }
+                    // 一直没回话就原样再写一次。有的设置耳机本来就不回话，所以再没回话也只记进诊断，不打扰用户
+                    unacked[id] = request
+                    delay(CONTROL_RETRY_MS)
+                    if (unacked[id] === request && socket === s) {
+                        diagnostics.record(Event.CONTROL_RETRY, id)
+                        send(Aap.control(id, value, value2), s)
+                    }
+                    delay(CONFIRM_TIMEOUT_MS - CONTROL_RETRY_MS)
+                    unacked.remove(id, request)
                     diagnostics.controlTimeout(request)
                 }
                 return@launch
@@ -471,6 +562,12 @@ class AapClient(
         _state.update { it.copy(connection = AapConnection.Failed(noSocket = false, detail = null)) }
     }
 
+    /** 耳机连上就断、已经试过几次：停在失败状态，等用户自己重试或耳机重新连上手机 */
+    fun markDropped() {
+        disconnect()
+        _state.update { it.copy(connection = AapConnection.Failed(noSocket = false, detail = null, dropped = true)) }
+    }
+
     fun disconnect() {
         generation++
         val s = socket
@@ -480,11 +577,14 @@ class AapClient(
         pending = null
         readerJob?.cancel()
         runCatching { s?.close() }
+        unacked.clear()
+        reported.clear()
         _state.update { AapState() }
     }
 
     private companion object {
         const val CONFIRM_TIMEOUT_MS = 3000L
+        const val CONTROL_RETRY_MS = 2000L
         const val READY_POLL_MS = 50L
         const val READY_SETTLE_MS = 100L
     }

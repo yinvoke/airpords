@@ -94,6 +94,7 @@ class WidgetContentTest {
         assertFalse(controlChannelFixed(33, "Xiaomi", "TKQ1.221114.001"))
         // Android 16 QPR3 的 Pixel 和 OPPO 系已经修好
         assertTrue(controlChannelFixed(36, "Google", "CP1A.260305.018"))
+        assertTrue(controlChannelFixed(36, "Google", "CP11.251209.009"))
         assertFalse(controlChannelFixed(36, "Google", "BP3A.250905.014"))
         for (maker in listOf("OnePlus", "OPPO", "realme")) {
             assertTrue(controlChannelFixed(36, maker, "AP3A.240617.008"))

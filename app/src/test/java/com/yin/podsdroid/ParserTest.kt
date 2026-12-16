@@ -6,7 +6,10 @@ import org.junit.Assert.assertArrayEquals
 import com.yin.podsdroid.firmware.Firmware
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapMessage
+import com.yin.podsdroid.aap.AirPodsModels
+import com.yin.podsdroid.aap.AirPodsModels.Feature
 import com.yin.podsdroid.aap.ListeningMode
+import com.yin.podsdroid.aap.micModeToReapply
 import com.yin.podsdroid.aap.PodPlacement
 import com.yin.podsdroid.ble.BleScanner
 import org.junit.Assert.assertEquals
@@ -29,6 +32,86 @@ class ParserTest {
         val m = Aap.parse(hex("04 00 04 00 04 00 03 02 01 50 02 01 04 01 4B 02 01 08 01 00 04 01")) as AapMessage.Battery
         assertEquals(80, m.right!!.level); assertEquals(75, m.left!!.level)
         assertEquals(null, m.case)
+    }
+
+    @Test fun batteryIgnoresValuesThatAreNotLevels() {
+        // 合上盒盖后耳机会报 127，不能显示成 100%
+        val m = Aap.parse(hex("04 00 04 00 04 00 03 02 01 7F 02 01 04 01 4B 02 01 08 01 FF 02 01")) as AapMessage.Battery
+        assertEquals(null, m.right); assertEquals(75, m.left!!.level); assertEquals(null, m.case)
+    }
+
+    @Test fun primaryBud() {
+        assertEquals(AapMessage.PrimaryBud(left = true), Aap.parse(hex("04 00 04 00 08 00 01 00 01 00")))
+        assertEquals(AapMessage.PrimaryBud(left = false), Aap.parse(hex("04 00 04 00 08 00 02 00 00 00")))
+        // 形状不对的不猜
+        assertEquals(AapMessage.Other(0x08), Aap.parse(hex("04 00 04 00 08 00 03 00 01 00")))
+        assertEquals(AapMessage.Other(0x08), Aap.parse(hex("04 00 04 00 08 00 01")))
+    }
+
+    @Test fun conversationAwarenessInBothFirmwareShapes() {
+        assertEquals(AapMessage.Conversation(2), Aap.parse(hex("04 00 04 00 4B 00 02")))
+        assertEquals(AapMessage.Conversation(9), Aap.parse(hex("04 00 04 00 4B 00 02 00 01 09")))
+        assertEquals(AapMessage.Other(0x4B), Aap.parse(hex("04 00 04 00 4B 00 02 00 05 09")))
+        assertEquals(AapMessage.Sleep, Aap.parse(hex("04 00 04 00 57 00 01 02 03")))
+    }
+
+    @Test fun callManagementInAllThreeShapes() {
+        fun muteOnce(packet: String) = (Aap.parse(hex(packet)) as AapMessage.Control).let {
+            assertEquals(Aap.Ctl.CALL_MANAGEMENT, it.id)
+            it.value2 == 3
+        }
+        assertTrue(muteOnce("04 00 04 00 09 00 24 00 03 00 00"))
+        assertFalse(muteOnce("04 00 04 00 09 00 24 20 02 00 00"))
+        assertTrue(muteOnce("04 00 04 00 09 00 24 21 23 02 00"))
+        assertFalse(muteOnce("04 00 04 00 09 00 24 21 22 03 00"))
+        assertEquals(null, Aap.parse(hex("04 00 04 00 09 00 24 21 23 03 00")))
+        assertEquals(null, Aap.parse(hex("04 00 04 00 09 00 24 21 23")))
+    }
+
+    @Test fun malformedPacketsNeverThrow() {
+        val samples = listOf(
+            "", "04", "04 00 04 00 04 00", "04 00 04 00 04 00 09 02 01", "04 00 04 00 1D 00", "04 00 04 00 63 00 05",
+            "04 00 04 00 09 00", "04 00 04 00 06 00 00", "04 00 04 00 08 00", "04 00 04 00 4B 00", "FF FF FF FF FF FF FF FF",
+        )
+        for (s in samples) Aap.parse(hex(s))
+        // 每个已知 opcode 配上各种长度的乱码
+        for (opcode in listOf(0x04, 0x06, 0x08, 0x09, 0x1D, 0x4B, 0x57, 0x63)) for (n in 0..40) {
+            Aap.parse(byteArrayOf(4, 0, 4, 0, opcode.toByte(), 0) + ByteArray(n) { (it * 37 + opcode).toByte() })
+        }
+    }
+
+    @Test fun modelFeatures() {
+        // AirPods 5、不认识的新型号、还没读到型号：都当作支持
+        for (model in listOf("A3441", "A9999", null)) for (feature in Feature.entries) assertTrue(AirPodsModels.supports(model, feature))
+        assertFalse(AirPodsModels.supports("A2031", Feature.CALL_CONTROLS))
+        assertFalse(AirPodsModels.supports("A2031", Feature.HOLD_CYCLE))
+        assertTrue(AirPodsModels.supports("A2565", Feature.CALL_CONTROLS))
+        assertFalse(AirPodsModels.supports("A3053", Feature.CONVERSATION_AWARENESS))
+        assertTrue(AirPodsModels.supports("A3056", Feature.CONVERSATION_AWARENESS))
+        assertFalse(AirPodsModels.supports("A2084", Feature.CONVERSATION_AWARENESS))
+        assertTrue(AirPodsModels.supports("A2084", Feature.HOLD_CYCLE))
+        assertFalse(AirPodsModels.supports("A3454", Feature.MIC_SIDE))
+        assertTrue(AirPodsModels.supports("A3454", Feature.CONVERSATION_AWARENESS))
+        assertEquals("AirPods Max 2", AirPodsModels.nameOf("A3454"))
+        assertFalse(AirPodsModels.supportsAnc("A3058"))
+    }
+
+    @Test fun rememberedControlsSurviveBadStorage() {
+        val saved = mapOf(0x01 to (2 to 0), 0x24 to (0 to 3))
+        assertEquals(saved, Prefs.decodeControls(Prefs.encodeControls(saved)))
+        assertEquals(emptyMap<Int, Pair<Int, Int>>(), Prefs.decodeControls(null))
+        assertEquals(mapOf(26 to (6 to 0)), Prefs.decodeControls("x:1:2,26:6:0,1:999:0,5:5,,"))
+    }
+
+    /** 用户反馈 #7BFCB086：麦克风选了右耳，重新连接后又变回自动 */
+    @Test fun fixedMicSideIsWrittenAgainAfterReconnect() {
+        assertEquals(1, micModeToReapply(saved = 1, reported = null))
+        assertEquals(2, micModeToReapply(saved = 2, reported = 0))
+        assertEquals(null, micModeToReapply(saved = 1, reported = 1))
+        // 选的是自动、或者从没选过：不动耳机
+        assertEquals(null, micModeToReapply(saved = 0, reported = 2))
+        assertEquals(null, micModeToReapply(saved = null, reported = null))
+        assertEquals(null, micModeToReapply(saved = 7, reported = null))
     }
 
     @Test fun listeningMode() {

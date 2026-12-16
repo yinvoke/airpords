@@ -53,6 +53,13 @@ class RetryAndScanTest {
         assertNull(AppUpdate.fromCache("0.6.1", "", "", "0.6.0"))
     }
 
+    @Test fun onlySilentShortConnectionsCountAsDrops() {
+        assertTrue(earlyDrop(gotData = false, lastedMs = 600))
+        assertFalse(earlyDrop(gotData = true, lastedMs = 600))
+        assertFalse(earlyDrop(gotData = false, lastedMs = EARLY_DROP_MS))
+        assertFalse(earlyDrop(gotData = false, lastedMs = -1))
+    }
+
     @Test fun scanStartsStayUnderTheSystemLimit() {
         val budget = ScanBudget(max = 4, windowMs = 30_000)
         repeat(4) { i ->

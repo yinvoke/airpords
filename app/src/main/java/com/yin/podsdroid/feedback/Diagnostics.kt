@@ -41,6 +41,8 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
         STRENGTH_WRITTEN, STRENGTH_CONFIRMED, STRENGTH_UNCONFIRMED, STRENGTH_WRITE_FAILED,
         STRENGTH_REQUEST, STRENGTH_REPORTED, WRITE_FAILED, LIMITED_MODE,
         COMPANION_APPEARED, COMPANION_REBOUND, SET_AUTO_WAKE,
+        PACKET_ERROR, PRIMARY_BUD, CONTROL_RETRY, MIC_REAPPLIED, EARLY_DROP, RETRY_STOPPED, LOCATION_OFF,
+        EAR_PAUSE, EAR_RESUME, TALK_START, TALK_END, TALK_DUCK, TALK_RESTORE, TALK_TIMEOUT, SLEEP_REPORT, SLEEP_PAUSE,
     }
 
     private val start = nowMs()
@@ -163,7 +165,8 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
             Event.STRENGTH_UNCONFIRMED, Event.STRENGTH_WRITE_FAILED, Event.WRITE_FAILED,
             Event.MODE_INTERRUPTED, Event.STRENGTH_INTERRUPTED, Event.BLE_SCAN_FAILED,
             Event.SERVICE_BLOCKED, Event.SERVICE_START_FAILED, Event.FIND_FAILED, Event.RENAME_FAILED,
-            Event.FORGET_FAILED, Event.LOW_BATTERY_BLOCKED, Event.ALIAS_FAILED, Event.FIND_NO_OUTPUT -> markFailure()
+            Event.FORGET_FAILED, Event.LOW_BATTERY_BLOCKED, Event.ALIAS_FAILED, Event.FIND_NO_OUTPUT,
+            Event.PACKET_ERROR, Event.RETRY_STOPPED -> markFailure()
             else -> Unit
         }
     }
@@ -253,7 +256,11 @@ fun deviceSummary(
         AapConnection.Idle -> "idle"
         is AapConnection.Connecting -> "connecting"
         is AapConnection.Connected -> "connected"
-        is AapConnection.Failed -> if (connection.noSocket) "socket unavailable" else "connect failed"
+        is AapConnection.Failed -> when {
+            connection.dropped -> "dropped after connect"
+            connection.noSocket -> "socket unavailable"
+            else -> "connect failed"
+        }
     }
     val previous = aap.info == null && aap.connection !is AapConnection.Connected && lastHeadset != null
     val headset = if (previous) lastHeadset else aap.info?.let(HeadsetSummary::from)
