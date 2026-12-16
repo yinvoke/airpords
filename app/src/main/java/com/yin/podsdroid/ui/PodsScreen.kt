@@ -585,8 +585,6 @@ private data class Toggle(
     @StringRes val note: Int? = null,
     /** 耳机没上报时，还要这个型号支持才显示 */
     val feature: AirPodsModels.Feature? = null,
-    /** 耳机没上报时，能力包里声明了这一项也显示 */
-    val capability: Int? = null,
 )
 
 // 顺序、名称、说明都跟 Mac「音频与路径」里的一致
@@ -598,7 +596,8 @@ private val volumeToggles = listOf(
 private val earToggle = Toggle(Aap.Ctl.EAR_DETECTION, R.string.ear_detection, true, false)
 private val tailToggles = listOf(
     Toggle(Aap.Ctl.SLEEP_DETECTION, R.string.sleep_pause, false, true),
-    Toggle(Aap.Ctl.IN_CASE_TONE, R.string.case_sounds, true, true, capability = Aap.Cap.CASE_SOUND),
+    // 只在耳机上报这一项时显示：不上报的型号（如 AirPods 5）写了也不生效，见 Aap.Ctl.IN_CASE_TONE
+    Toggle(Aap.Ctl.IN_CASE_TONE, R.string.case_sounds, true, true),
 )
 
 @Composable
@@ -607,8 +606,7 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
     val model = state.aap.info?.modelNumber
     fun rows(toggles: List<Toggle>) = buildList<@Composable () -> Unit> {
         for (s in toggles) {
-            val declared = s.capability != null && state.aap.capabilities?.has(s.capability) == true
-            if (s.onlyIfReported && s.id !in controls && !declared) continue
+            if (s.onlyIfReported && s.id !in controls) continue
             if (s.feature != null && s.id !in controls && !AirPodsModels.supports(model, s.feature)) continue
             add {
                 val checked = controls[s.id]?.let { it == 1 } ?: s.default

@@ -46,7 +46,9 @@ object Aap {
         const val CLICK_HOLD_INTERVAL = 0x18    // 按住时长 0 默认 / 1 较短 / 2 最短
         const val CHIME_VOLUME = 0x1F           // 提示音音量 0..100
         const val CALL_MANAGEMENT = 0x24        // 通话控制，第二个字节：3 = 按一下静音、按两下挂断；2 = 反过来（见 parseControl）
-        const val IN_CASE_TONE = 0x31           // 充电盒声音 1 开 / 2 关
+        // 充电盒声音 1 开 / 2 关。只对会上报这一项的型号有用。AirPods 5 不上报，写了也不生效：
+        // Mac 是用低功耗蓝牙直接连充电盒改的，而充电盒拒绝没有密钥的手机（配对请求回「不支持配对」后断开）
+        const val IN_CASE_TONE = 0x31
         const val ONE_BUD_ANC = 0x1B            // 单只耳机佩戴时也允许降噪 1 开 / 2 关
         const val ADAPTIVE_VOLUME = 0x26        // 个性化音量 1 开 / 2 关
         const val SLEEP_DETECTION = 0x35        // 入睡时暂停媒体 1 开 / 2 关
@@ -79,10 +81,10 @@ object Aap {
 
     /** 耳机不上报、要靠手机记住的设置：下次连接时按上次写入的值显示 */
     val REMEMBERED = setOf(
-        Ctl.MIC_MODE, Ctl.LISTENING_MODE_CONFIGS, Ctl.ALLOW_OFF_OPTION, Ctl.CALL_MANAGEMENT, Ctl.IN_CASE_TONE,
+        Ctl.MIC_MODE, Ctl.LISTENING_MODE_CONFIGS, Ctl.ALLOW_OFF_OPTION, Ctl.CALL_MANAGEMENT,
     )
 
-    /** 耳机连接时在能力包里声明的能力编号。目前只用到这一项，其余的只记进诊断 */
+    /** 耳机连接时在能力包里声明的能力编号。目前都只记进诊断，不决定界面 */
     object Cap {
         const val CASE_SOUND = 0x12
     }

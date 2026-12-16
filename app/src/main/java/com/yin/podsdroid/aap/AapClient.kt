@@ -262,7 +262,7 @@ class AapClient(
 
     private suspend fun onConnected(s: BluetoothSocket, name: String, address: String) {
         // 耳机不上报的几项设置先按上次写入的值显示；耳机报了的话以它为准
-        val saved = runCatching { recall(address) }.getOrDefault(emptyMap())
+        val saved = runCatching { recall(address) }.getOrDefault(emptyMap()).filterKeys { it in Aap.REMEMBERED }
         _state.update {
             it.copy(
                 connection = AapConnection.Connected(name, address),
