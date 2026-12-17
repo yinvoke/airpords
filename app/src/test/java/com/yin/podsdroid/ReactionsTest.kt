@@ -1,0 +1,205 @@
+package com.yin.podsdroid
+
+import com.yin.podsdroid.aap.AapMessage
+import com.yin.podsdroid.aap.PodPlacement
+import com.yin.podsdroid.aap.PodPlacement.IN_CASE
+import com.yin.podsdroid.aap.PodPlacement.IN_EAR
+import com.yin.podsdroid.aap.PodPlacement.OUT_OF_EAR
+import com.yin.podsdroid.react.MediaPort
+import com.yin.podsdroid.react.Reactions
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReactionsTest {
+    private class FakeMedia(var playing: Boolean = true, var volume: Int = 12) : MediaPort {
+        val calls = mutableListOf<String>()
+        private var saved: Pair<Int, Int>? = null
+        override fun isPlaying() = playing
+        override fun pause() { calls += "pause"; playing = false }
+        override fun play() { calls += "play"; playing = true }
+        override fun duck(): Boolean {
+            val low = Reactions.duckedVolume(volume)
+            if (saved != null || low >= volume) return false
+            saved = volume to low
+            volume = low
+            calls += "duck"
+            return true
+        }
+        override fun restore(): Boolean {
+            val (original, low) = saved ?: return false
+            saved = null
+            if (volume != low) return false
+            volume = original
+            calls += "restore"
+            return true
+        }
+    }
+
+    private var now = 0L
+    private val timers = mutableListOf<Pair<Long, () -> Unit>>()
+    private val media = FakeMedia()
+    private val reactions = Reactions(media, { now }, { ms, block ->
+        val timer = (now + ms) to block
+        timers += timer
+        val cancel: () -> Unit = { timers -= timer }
+        cancel
+    })
+
+    private fun advance(ms: Long) {
+        now += ms
+        timers.filter { it.first <= now }.forEach { timers -= it; it.second() }
+    }
+
+    private fun ear(a: PodPlacement, b: PodPlacement, enabled: Boolean = true) =
+        reactions.onEar(AapMessage.EarDetection(a, b), enabled)
+
+    @Test fun removingOnePausesAndPuttingItBackResumes() {
+        ear(IN_EAR, IN_EAR)
+        assertTrue(media.calls.isEmpty()) // 刚连上的第一次读数不算摘下
+        ear(IN_EAR, OUT_OF_EAR)
+        ear(IN_EAR, IN_EAR)
+        assertEquals(listOf("pause", "play"), media.calls)
+    }
+
+    @Test fun onlyResumesWhatItPaused() {
+        media.playing = false
+        ear(IN_EAR, IN_EAR)
+        ear(OUT_OF_EAR, IN_EAR)
+        ear(IN_EAR, IN_EAR)
+        assertTrue(media.calls.isEmpty())
+    }
+
+    @Test fun doesNotResumeAfterALongBreakOrWhenAlreadyPlaying() {
+        ear(IN_EAR, IN_EAR)
+        ear(IN_EAR, IN_CASE)
+        advance(Reactions.RESUME_WINDOW_MS + 1)
+        ear(IN_EAR, IN_EAR)
+        assertEquals(listOf("pause"), media.calls)
+
+        media.playing = true
+        ear(IN_EAR, OUT_OF_EAR)
+        media.playing = true // 用户自己又播起来了
+        ear(IN_EAR, IN_EAR)
+        assertEquals(listOf("pause", "pause"), media.calls)
+    }
+
+    @Test fun takingBothOutPausesOnceAndOneBackResumes() {
+        ear(IN_EAR, IN_EAR)
+        ear(OUT_OF_EAR, IN_EAR)
+        ear(OUT_OF_EAR, OUT_OF_EAR)
+        ear(OUT_OF_EAR, IN_EAR)
+        assertEquals(listOf("pause", "play"), media.calls)
+    }
+
+    @Test fun earReactionFollowsTheSwitchAndForgetsOnDisconnect() {
+        ear(IN_EAR, IN_EAR, enabled = false)
+        ear(IN_EAR, OUT_OF_EAR, enabled = false)
+        assertTrue(media.calls.isEmpty())
+
+        ear(IN_EAR, IN_EAR)
+        ear(IN_EAR, OUT_OF_EAR)
+        reactions.onEar(null, true)
+        ear(IN_EAR, IN_EAR) // 重新连上后的第一次读数：不接着播上一次连接里暂停的
+        assertEquals(listOf("pause"), media.calls)
+    }
+
+    @Test fun conversationDucksAndRestores() {
+        reactions.onConversation(1, true)
+        reactions.onConversation(2, true)
+        assertEquals(4, media.volume)
+        reactions.onConversation(3, true)
+        reactions.onConversation(5, true) // 停顿后接着说，不是结束
+        assertEquals(4, media.volume)
+        reactions.onConversation(8, true)
+        reactions.onConversation(9, true)
+        assertEquals(12, media.volume)
+        assertEquals(listOf("duck", "restore"), media.calls)
+    }
+
+    @Test fun conversationEndsByTimerWhenTheTerminalNeverArrives() {
+        reactions.onConversation(1, true)
+        reactions.onConversation(3, true)
+        advance(Reactions.TALK_HOLD_MS - 1)
+        reactions.onConversation(5, true) // 取消短闹钟
+        advance(Reactions.TALK_HOLD_MS)
+        assertEquals(4, media.volume)
+        reactions.onConversation(4, true)
+        advance(Reactions.TALK_HOLD_MS)
+        assertEquals(12, media.volume)
+        assertTrue(timers.isEmpty())
+    }
+
+    @Test fun conversationRespectsSwitchPlaybackAndManualVolume() {
+        reactions.onConversation(1, false)
+        assertEquals(12, media.volume)
+
+        media.playing = false
+        reactions.onConversation(1, true)
+        assertEquals(12, media.volume)
+        reactions.onConversation(9, true)
+
+        media.playing = true
+        reactions.onConversation(1, true)
+        media.volume = 7 // 说话期间用户自己调了音量
+        reactions.onConversation(9, true)
+        assertEquals(7, media.volume)
+    }
+
+    @Test fun disconnectRestoresVolume() {
+        ear(IN_EAR, IN_EAR)
+        reactions.onConversation(2, true)
+        reactions.reset()
+        assertEquals(12, media.volume)
+        assertTrue(timers.isEmpty())
+        // 断开后迟到的结束包不再有任何动作
+        reactions.onConversation(9, true)
+        assertEquals(listOf("duck", "restore"), media.calls)
+    }
+
+    @Test fun duckedVolumeNeverMutes() {
+        assertEquals(0, Reactions.duckedVolume(0))
+        assertEquals(1, Reactions.duckedVolume(1))
+        assertEquals(1, Reactions.duckedVolume(2))
+        assertEquals(1, Reactions.duckedVolume(5))
+        assertEquals(5, Reactions.duckedVolume(15))
+    }
+
+    @Test fun sleepNeedsARepeatedReportWhileWorn() {
+        reactions.onSleep(true) // 没戴着
+        ear(IN_EAR, IN_EAR)
+        reactions.onSleep(true)
+        advance(Reactions.SLEEP_CONFIRM_MS - 1)
+        reactions.onSleep(true) // 隔得太近
+        assertTrue(media.calls.isEmpty())
+        advance(1)
+        reactions.onSleep(true)
+        assertEquals(listOf("pause"), media.calls)
+
+        // 睡着暂停的，戴回耳机不接着播
+        ear(IN_EAR, OUT_OF_EAR)
+        ear(IN_EAR, IN_EAR)
+        assertEquals(listOf("pause"), media.calls)
+    }
+
+    @Test fun sleepReportsExpireAndCoolDown() {
+        ear(IN_EAR, IN_EAR)
+        reactions.onSleep(true)
+        advance(Reactions.SLEEP_WINDOW_MS + 1)
+        reactions.onSleep(true) // 上一次已经过期，重新算
+        assertTrue(media.calls.isEmpty())
+        advance(Reactions.SLEEP_CONFIRM_MS)
+        reactions.onSleep(true)
+        assertEquals(listOf("pause"), media.calls)
+
+        media.playing = true
+        reactions.onSleep(true)
+        advance(Reactions.SLEEP_CONFIRM_MS)
+        reactions.onSleep(true) // 冷却期内
+        assertEquals(listOf("pause"), media.calls)
+        assertFalse(!media.playing)
+
+        reactions.onSleep(false)
+    }
+}

@@ -73,6 +73,21 @@ class Prefs(context: Context) {
         _settings.value = _settings.value.copy(smartScan = on)
     }
 
+    /**
+     * 给某副耳机（按蓝牙地址）写过的、耳机自己不上报的设置：identifier -> 两个字节。
+     * 存成 "id:v1:v2,id:v1:v2"。
+     */
+    fun savedControls(address: String): Map<Int, Pair<Int, Int>> = decodeControls(sp.getString(K_CONTROLS + address, null))
+
+    fun saveControl(address: String, id: Int, value: Int, value2: Int) {
+        val next = savedControls(address) + (id to (value to value2))
+        sp.edit().putString(K_CONTROLS + address, encodeControls(next)).apply()
+    }
+
+    fun forgetControls(address: String) {
+        sp.edit().remove(K_CONTROLS + address).apply()
+    }
+
     /** 上次查到的最新固件版本，以及查询时间（毫秒） */
     fun cachedFirmware(model: String): Pair<String?, Long> =
         sp.getString("fw_$model", null) to sp.getLong("fw_at_$model", 0)
@@ -126,21 +141,32 @@ class Prefs(context: Context) {
         sp.edit().putBoolean(K_WIDGET_GLASS, on).apply()
     }
 
-    private companion object {
-        const val K_WIDGET_GLASS = "widget_glass"
-        const val K_LAST_NAME = "last_device_name"
-        const val K_LAST_PRO = "last_device_pro"
-        const val K_BATTERY = "battery_notification"
-        const val K_POPUP = "connect_popup"
-        const val K_LOW = "low_battery_alert"
-        const val K_DEBUG = "debug"
-        const val K_HIDE_RECENTS = "hide_recents"
-        const val K_SMART_SCAN = "smart_scan"
-        const val K_LIMITED_BUILD = "limited_build"
-        const val K_WORKED_BUILD = "worked_build"
-        const val K_UPDATE_AT = "update_at"
-        const val K_UPDATE_VERSION = "update_version"
-        const val K_UPDATE_NOTES = "update_notes"
-        const val K_UPDATE_URL = "update_url"
+    companion object {
+        internal fun encodeControls(m: Map<Int, Pair<Int, Int>>): String =
+            m.entries.joinToString(",") { (id, v) -> "$id:${v.first}:${v.second}" }
+
+        /** 存的内容坏了（格式不对、数字越界）的那几项直接跳过 */
+        internal fun decodeControls(s: String?): Map<Int, Pair<Int, Int>> =
+            s.orEmpty().split(',').mapNotNull { item ->
+                val n = item.split(':').map { it.toIntOrNull()?.takeIf { v -> v in 0..255 } ?: return@mapNotNull null }
+                if (n.size == 3) n[0] to (n[1] to n[2]) else null
+            }.toMap()
+
+        private const val K_CONTROLS = "ctl_"
+        private const val K_WIDGET_GLASS = "widget_glass"
+        private const val K_LAST_NAME = "last_device_name"
+        private const val K_LAST_PRO = "last_device_pro"
+        private const val K_BATTERY = "battery_notification"
+        private const val K_POPUP = "connect_popup"
+        private const val K_LOW = "low_battery_alert"
+        private const val K_DEBUG = "debug"
+        private const val K_HIDE_RECENTS = "hide_recents"
+        private const val K_SMART_SCAN = "smart_scan"
+        private const val K_LIMITED_BUILD = "limited_build"
+        private const val K_WORKED_BUILD = "worked_build"
+        private const val K_UPDATE_AT = "update_at"
+        private const val K_UPDATE_VERSION = "update_version"
+        private const val K_UPDATE_NOTES = "update_notes"
+        private const val K_UPDATE_URL = "update_url"
     }
 }

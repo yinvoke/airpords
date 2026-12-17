@@ -3,6 +3,7 @@ package com.yin.podsdroid.ui
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import android.provider.Settings
 import android.content.Intent
@@ -26,6 +27,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -78,6 +80,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -298,7 +301,10 @@ fun Header(state: UiState) {
 
 // ───────────────────────── 展台 + 电量 ─────────────────────────
 
-/** @param dim 没戴在耳朵上：图标变灰 */
+/**
+ * @param sub 标签后面的状态文字（未连接、盒盖打开）；充电中不写字，标签后面画一个闪电
+ * @param dim 没戴在耳朵上：图标变灰
+ */
 private data class PodView(val level: Int?, val charging: Boolean, val sub: String?, val dim: Boolean = false)
 
 /** 展台 + 三项电量。主页和连接弹窗共用 */
@@ -308,9 +314,9 @@ fun Stage(state: UiState, inCard: Boolean = false) {
     val ble = state.ble
     val ear = state.aap.ear
 
-    // 入耳状态：优先 AAP（按 BLE 的主耳信息映射左右），否则用 BLE
-    // 省电扫描（实验性）下广播经常不在：这时不知道哪边是主耳，不去猜
-    val primaryLeft = ble?.primaryIsLeft ?: if (state.settings.smartScan) null else true
+    // 入耳状态：优先 AAP（主耳在哪边先看广播，没有广播时看耳机自己报的），否则用 BLE
+    // 省电扫描（实验性）下广播经常不在：两样都没有时不知道哪边是主耳，不去猜
+    val primaryLeft = ble?.primaryIsLeft ?: state.aap.primaryLeft ?: if (state.settings.smartScan) null else true
     /** 这只耳机确定没戴在耳朵上；只有 BLE 广播、或者耳机没报时不算 */
     fun notWorn(isLeft: Boolean): Boolean {
         if (ear == null) return false
@@ -319,9 +325,7 @@ fun Stage(state: UiState, inCard: Boolean = false) {
         val pl = if (primaryLeft == null || isLeft == primaryLeft) ear.primary else ear.secondary
         return pl != PodPlacement.UNKNOWN && pl != PodPlacement.IN_EAR
     }
-    val chargingText = stringResource(R.string.charging)
-    fun pod(level: Int?, charging: Boolean, isLeft: Boolean) =
-        PodView(level, charging, chargingText.takeIf { charging && level != null }, dim = notWorn(isLeft))
+    fun pod(level: Int?, charging: Boolean, isLeft: Boolean) = PodView(level, charging, null, dim = notWorn(isLeft))
 
     val left = pod(aapBat?.left?.level ?: ble?.left, aapBat?.left?.charging ?: ble?.leftCharging ?: false, true)
     val right = pod(aapBat?.right?.level ?: ble?.right, aapBat?.right?.charging ?: ble?.rightCharging ?: false, false)
@@ -332,7 +336,8 @@ fun Stage(state: UiState, inCard: Boolean = false) {
         when {
             // 「未连接」说的是充电盒没和耳机在一起，只有控制通道才知道；别的时候没读数就只留横线
             caseLevel == null -> stringResource(R.string.not_connected).takeIf { state.aap.connection is AapConnection.Connected }
-            caseCharging -> stringResource(R.string.charging)
+            // 充电时只画闪电，不再跟「盒盖打开」
+            caseCharging -> null
             ble?.lidOpen == true -> stringResource(R.string.lid_open)
             else -> null
         },
@@ -372,15 +377,21 @@ private fun Readout(label: String, pod: PodView, icon: Int, modifier: Modifier =
         // 「充电盒 · 未连接」这样并排放；一行放不下时（英文比较长）状态换到第二行
         val sub = pod.sub
         var stacked by remember(label, sub) { mutableStateOf(false) }
-        if (sub == null || !stacked) {
+        val charging = pod.charging && level != null
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                listOfNotNull(label, sub).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                onTextLayout = { if (sub != null && it.hasVisualOverflow) stacked = true },
+                if (sub == null || stacked) label else "$label · $sub",
+                Modifier.weight(1f, fill = false), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (sub != null && !stacked && it.hasVisualOverflow) stacked = true },
             )
-        } else {
-            Text(label, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (charging) {
+                Image(
+                    painterResource(R.drawable.ic_bolt), stringResource(R.string.charging),
+                    Modifier.padding(start = 2.dp).size(12.dp), colorFilter = ColorFilter.tint(p.on),
+                )
+            }
         }
+        if (sub != null && stacked) Text(sub, style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -393,6 +404,7 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
     val c = state.aap.connection
     val (title, body) = when {
         !state.bluetoothOn -> stringResource(R.string.bt_off) to stringResource(R.string.bt_off_body)
+        c is AapConnection.Failed && c.dropped -> stringResource(R.string.dropped_title) to stringResource(R.string.dropped_body)
         c is AapConnection.Failed -> stringResource(R.string.cant_connect_title) to stringResource(R.string.cant_connect_body)
         c is AapConnection.Connecting -> stringResource(R.string.connecting) to stringResource(R.string.please_wait)
         state.pairedDevice == null -> stringResource(R.string.no_paired_title) to stringResource(R.string.no_paired_body)
@@ -403,7 +415,7 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
             Text(title, style = Ds.Title, color = p.ink)
             Spacer(Modifier.height(Ds.s1))
             Text(body, style = Ds.Body, color = p.ink2)
-            if (details && c is AapConnection.Failed) {
+            if (details && c is AapConnection.Failed && !c.dropped) {
                 Spacer(Modifier.height(Ds.s2))
                 val detail = c.detail ?: stringResource(if (c.noSocket) R.string.fail_hidden_api else R.string.unknown_error)
                 Text(stringResource(if (c.noSocket) R.string.fail_no_socket else R.string.fail_refused, detail), style = Ds.Foot, fontFamily = FontFamily.Monospace, color = p.ink2)
@@ -416,7 +428,7 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
-                if (c is AapConnection.Failed) {
+                if (c is AapConnection.Failed && !c.dropped) {
                     TextButton(onClick = { details = !details }) {
                         Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
                     }
@@ -432,11 +444,22 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
 private fun LimitedPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, onFeedback: () -> Unit) {
     val p = LocalPalette.current
     val hasBattery = state.levels().any
+    val ctx = LocalContext.current
+    // 定位关着时系统不把耳机广播交给 App：这时读不到左右耳和充电盒的电量，打开定位就好
+    val needLocation = state.locationOff && state.ble == null
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
         Column(Modifier.padding(Ds.s5)) {
             Text(stringResource(R.string.limited_title), style = Ds.Title, color = p.ink)
             Spacer(Modifier.height(Ds.s1))
             Text(stringResource(if (hasBattery) R.string.limited_body else R.string.limited_body_no_battery), style = Ds.Body, color = p.ink2)
+            if (needLocation) {
+                Spacer(Modifier.height(Ds.s3))
+                Text(stringResource(R.string.limited_location), style = Ds.Body, color = p.ink2)
+                Spacer(Modifier.height(Ds.s4))
+                PrimaryButton(stringResource(R.string.open_location)) {
+                    runCatching { ctx.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
                 // 少数低版本系统已经修好了控制通道，留一个再试的入口；连接中时不重复触发
                 if (state.aap.connection is AapConnection.Failed) {
@@ -560,25 +583,31 @@ private data class Toggle(
     /** 只有耳机上报过这个设置才显示（说明该型号 / 固件支持） */
     val onlyIfReported: Boolean,
     @StringRes val note: Int? = null,
+    /** 耳机没上报时，还要这个型号支持才显示 */
+    val feature: AirPodsModels.Feature? = null,
 )
 
 // 顺序、名称、说明都跟 Mac「音频与路径」里的一致
 private val volumeToggles = listOf(
     Toggle(Aap.Ctl.ADAPTIVE_VOLUME, R.string.adaptive_volume, false, true, R.string.adaptive_volume_note),
-    Toggle(Aap.Ctl.CONVERSATION_DETECT, R.string.conversation_awareness, false, false, R.string.conversation_awareness_note),
+    Toggle(Aap.Ctl.CONVERSATION_DETECT, R.string.conversation_awareness, false, false, R.string.conversation_awareness_note,
+        AirPodsModels.Feature.CONVERSATION_AWARENESS),
 )
 private val earToggle = Toggle(Aap.Ctl.EAR_DETECTION, R.string.ear_detection, true, false)
 private val tailToggles = listOf(
     Toggle(Aap.Ctl.SLEEP_DETECTION, R.string.sleep_pause, false, true),
-    Toggle(Aap.Ctl.IN_CASE_TONE, R.string.case_sounds, true, false),
+    // 只在耳机上报这一项时显示：不上报的型号（如 AirPods 5）写了也不生效，见 Aap.Ctl.IN_CASE_TONE
+    Toggle(Aap.Ctl.IN_CASE_TONE, R.string.case_sounds, true, true),
 )
 
 @Composable
 private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onEq: () -> Unit) {
     val controls = state.aap.controls
+    val model = state.aap.info?.modelNumber
     fun rows(toggles: List<Toggle>) = buildList<@Composable () -> Unit> {
         for (s in toggles) {
             if (s.onlyIfReported && s.id !in controls) continue
+            if (s.feature != null && s.id !in controls && !AirPodsModels.supports(model, s.feature)) continue
             add {
                 val checked = controls[s.id]?.let { it == 1 } ?: s.default
                 ToggleRow(stringResource(s.title), checked, s.note?.let { stringResource(it) }) { onControl(s.id, if (it) 1 else 2, 0) }
@@ -591,7 +620,7 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
             state.aap.eq?.let { eq -> { LinkRow(stringResource(R.string.equalizer), if (eq.flat) stringResource(R.string.eq_recommended) else stringResource(R.string.eq_custom), onClick = onEq) } },
         ))
         add(rows(listOf(earToggle)))
-        add(listOf<@Composable () -> Unit>({
+        if (AirPodsModels.supports(model, AirPodsModels.Feature.MIC_SIDE)) add(listOf<@Composable () -> Unit>({
             ChoiceRow(
                 stringResource(R.string.microphone),
                 options = listOf(0 to stringResource(R.string.mic_auto), 2 to stringResource(R.string.mic_left), 1 to stringResource(R.string.mic_right)),
@@ -614,10 +643,11 @@ private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (P
     val p = LocalPalette.current
     var confirm by remember { mutableStateOf(false) }
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
-        Rows(listOf(
-            { LinkRow(stringResource(R.string.page_audio)) { onOpen(Page.Audio) } },
-            { LinkRow(stringResource(R.string.page_gestures)) { onOpen(Page.Gestures) } },
-            {
+        Rows(buildList<@Composable () -> Unit> {
+            add { LinkRow(stringResource(R.string.page_audio)) { onOpen(Page.Audio) } }
+            // 这一页的两组设置这个型号都没有时，入口也不放
+            if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures)) { onOpen(Page.Gestures) } }
+            add {
                 // 标题和按钮在同一行，说明放在下面占满整行
                 Column(
                     Modifier
@@ -639,8 +669,8 @@ private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (P
                         style = Ds.Label.copy(fontWeight = FontWeight.Normal), color = p.ink2,
                     )
                 }
-            },
-        ))
+            }
+        })
     }
     if (confirm) {
         PodsDialog(
@@ -686,11 +716,45 @@ private fun SubPage(title: String, onBack: () -> Unit, content: @Composable Colu
 @Composable
 private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) {
     val p = LocalPalette.current
-    val view = LocalView.current
-    val ctx = LocalContext.current
     val controls = state.aap.controls
     val controls2 = state.aap.controls2
 
+    if (showHoldCycle(state)) HoldCycle(controls, onControl)
+    if (!showCallControls(state)) return
+
+    // 通话控制：第二个字节 3 = 按一下静音、按两下挂断；2 = 反过来
+    val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
+    Caption(stringResource(R.string.caption_call))
+    Panel(Modifier.padding(horizontal = Ds.Margin)) {
+        Rows(listOf(
+            // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
+            { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
+            {
+                ChoiceRow(stringResource(R.string.mute_unmute), listOf(1 to stringResource(R.string.press_once), 2 to stringResource(R.string.press_twice)), if (muteOnce) 1 else 2) {
+                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 1) 3 else 2)
+                }
+            },
+            {
+                ChoiceRow(stringResource(R.string.end_call), listOf(2 to stringResource(R.string.press_twice), 1 to stringResource(R.string.press_once)), if (muteOnce) 2 else 1) {
+                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
+                }
+            },
+        ))
+    }
+}
+
+// 耳机上报过的设置一定显示；没上报的看型号
+private fun showHoldCycle(state: UiState) = Aap.Ctl.LISTENING_MODE_CONFIGS in state.aap.controls ||
+    AirPodsModels.supports(state.aap.info?.modelNumber, AirPodsModels.Feature.HOLD_CYCLE)
+private fun showCallControls(state: UiState) = Aap.Ctl.CALL_MANAGEMENT in state.aap.controls ||
+    AirPodsModels.supports(state.aap.info?.modelNumber, AirPodsModels.Feature.CALL_CONTROLS)
+private fun hasGestures(state: UiState) = showHoldCycle(state) || showCallControls(state)
+
+@Composable
+private fun HoldCycle(controls: Map<Int, Int>, onControl: (Int, Int, Int) -> Unit) {
+    val p = LocalPalette.current
+    val view = LocalView.current
+    val ctx = LocalContext.current
     // 按住耳柄来回切换的模式；耳机没上报时按苹果的出厂默认（通透 + 降噪）显示
     val mask = controls[Aap.Ctl.LISTENING_MODE_CONFIGS]
         ?: (Aap.cycleBit(ListeningMode.TRANSPARENCY) or Aap.cycleBit(ListeningMode.ANC))
@@ -730,26 +794,6 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
         }
     }
     Hint(stringResource(R.string.hold_hint))
-
-    // 通话控制：第二个字节 3 = 按一下静音、按两下挂断；2 = 反过来
-    val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
-    Caption(stringResource(R.string.caption_call))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOf(
-            // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
-            { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
-            {
-                ChoiceRow(stringResource(R.string.mute_unmute), listOf(1 to stringResource(R.string.press_once), 2 to stringResource(R.string.press_twice)), if (muteOnce) 1 else 2) {
-                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 1) 3 else 2)
-                }
-            },
-            {
-                ChoiceRow(stringResource(R.string.end_call), listOf(2 to stringResource(R.string.press_twice), 1 to stringResource(R.string.press_once)), if (muteOnce) 2 else 1) {
-                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
-                }
-            },
-        ))
-    }
 }
 
 // ───────────────────────── 关于设备 ─────────────────────────

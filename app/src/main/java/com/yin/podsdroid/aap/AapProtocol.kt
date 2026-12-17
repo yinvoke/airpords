@@ -18,12 +18,18 @@ object Aap {
     /** 订阅通知：电量 / 入耳 / 模式变化 / 设备信息 */
     val REQUEST_NOTIFICATIONS = bytes(0x04, 0x00, 0x04, 0x00, 0x0F, 0x00, 0xFF, 0xFF, 0xFF, 0xFF)
 
+    /** 部分型号要先收到这个包才接受均衡器写入。握手时发一次，对不需要它的型号没有影响 */
+    val EQ_UNLOCK = bytes(0x04, 0x00, 0x04, 0x00, 0x29, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)
+
     object Opcode {
+        const val CAPABILITIES = 0x02
         const val BATTERY = 0x04
         const val EAR_DETECTION = 0x06
+        const val BUD_ROLE = 0x08
         const val CONTROL = 0x09
         const val DEVICE_INFO = 0x1D
         const val CONVERSATION_AWARENESS = 0x4B
+        const val SLEEP_UPDATE = 0x57
         const val EQ = 0x63
     }
 
@@ -39,8 +45,10 @@ object Aap {
         const val DOUBLE_CLICK_INTERVAL = 0x17  // 连按速度 0 默认 / 1 较慢 / 2 最慢
         const val CLICK_HOLD_INTERVAL = 0x18    // 按住时长 0 默认 / 1 较短 / 2 最短
         const val CHIME_VOLUME = 0x1F           // 提示音音量 0..100
-        const val CALL_MANAGEMENT = 0x24        // 通话控制，第二个字节：3 = 按一下静音、按两下挂断；2 = 反过来
-        const val IN_CASE_TONE = 0x31           // 充电盒声音 1 开 / 2 关
+        const val CALL_MANAGEMENT = 0x24        // 通话控制，第二个字节：3 = 按一下静音、按两下挂断；2 = 反过来（见 parseControl）
+        // 充电盒声音 1 开 / 2 关。只对会上报这一项的型号有用。AirPods 5 不上报，写了也不生效：
+        // Mac 是用低功耗蓝牙直接连充电盒改的，而充电盒拒绝没有密钥的手机（配对请求回「不支持配对」后断开）
+        const val IN_CASE_TONE = 0x31
         const val ONE_BUD_ANC = 0x1B            // 单只耳机佩戴时也允许降噪 1 开 / 2 关
         const val ADAPTIVE_VOLUME = 0x26        // 个性化音量 1 开 / 2 关
         const val SLEEP_DETECTION = 0x35        // 入睡时暂停媒体 1 开 / 2 关
@@ -71,22 +79,86 @@ object Aap {
         ListeningMode.ADAPTIVE -> 0x08
     }
 
-    fun parse(p: ByteArray): AapMessage? {
+    /** 耳机不上报、要靠手机记住的设置：下次连接时按上次写入的值显示 */
+    val REMEMBERED = setOf(
+        Ctl.MIC_MODE, Ctl.LISTENING_MODE_CONFIGS, Ctl.ALLOW_OFF_OPTION, Ctl.CALL_MANAGEMENT,
+    )
+
+    /** 耳机连接时在能力包里声明的能力编号。目前都只记进诊断，不决定界面 */
+    object Cap {
+        const val CASE_SOUND = 0x12
+    }
+    /** 能力包里值占 4 个字节的编号，其余都是 1 个字节 */
+    private val WIDE_CAPS = setOf(0x03, 0x04, 0x06, 0x07, 0x30)
+
+    /** 任何长度、任何内容的包都不会抛异常：认不出来就返回 null */
+    fun parse(p: ByteArray): AapMessage? = runCatching { parseUnsafe(p) }.getOrNull()
+
+    /** `[个数] ([编号] [值：1 或 4 个字节，小端])…`；个数和长度对不上就不猜 */
+    private fun parseCapabilities(p: ByteArray): AapMessage.Capabilities? {
+        if (p.size < 7) return null
+        val count = p.u(6)
+        val values = LinkedHashMap<Int, Int>()
+        var at = 7
+        repeat(count) {
+            if (at >= p.size) return null
+            val id = p.u(at++)
+            val width = if (id in WIDE_CAPS) 4 else 1
+            if (at + width > p.size) return null
+            var value = 0
+            for (i in 0 until width) value = value or (p.u(at + i) shl (8 * i))
+            values[id] = value
+            at += width
+        }
+        return if (count > 0 && at == p.size) AapMessage.Capabilities(values) else null
+    }
+
+    private fun parseUnsafe(p: ByteArray): AapMessage? {
         if (p.size < 6) return null
         if (p.u(0) != 0x04 || p.u(1) != 0x00 || p.u(2) != 0x04 || p.u(3) != 0x00) return null
         val opcode = p.u(4) or (p.u(5) shl 8)
         return when (opcode) {
+            Opcode.CAPABILITIES -> parseCapabilities(p) ?: AapMessage.Other(opcode)
             Opcode.BATTERY -> parseBattery(p)
             Opcode.EAR_DETECTION ->
                 if (p.size >= 8) AapMessage.EarDetection(PodPlacement.of(p.u(6)), PodPlacement.of(p.u(7))) else null
-            Opcode.CONTROL ->
-                if (p.size >= 8) AapMessage.Control(p.u(6), p.u(7), if (p.size > 8) p.u(8) else 0) else null
+            Opcode.BUD_ROLE ->
+                // [哪只是主耳：1 左 / 2 右] 00 [00|01] [00|01]
+                if (p.size >= 10 && p.u(6) in 1..2 && p.u(7) == 0 && p.u(8) <= 1) AapMessage.PrimaryBud(left = p.u(6) == 1)
+                else AapMessage.Other(opcode)
+            Opcode.CONTROL -> parseControl(p)
+            Opcode.CONVERSATION_AWARENESS -> when {
+                // 两种固件格式：只有一个状态字节，或者 `02 00 01 [状态]`
+                p.size == 7 -> AapMessage.Conversation(p.u(6))
+                p.size == 10 && p.u(6) == 0x02 && p.u(7) == 0x00 && p.u(8) == 0x01 -> AapMessage.Conversation(p.u(9))
+                else -> AapMessage.Other(opcode)
+            }
+            Opcode.SLEEP_UPDATE -> AapMessage.Sleep
             Opcode.DEVICE_INFO -> parseDeviceInfo(p)
             Opcode.EQ ->
                 if (p.size >= 13 && p.u(6) == 5 && p.u(7) == 0) AapMessage.Eq(p.u(8), p.u(9), p.u(10), p.u(11), p.u(12))
                 else AapMessage.Other(opcode)
             else -> AapMessage.Other(opcode)
         }
+    }
+
+    /**
+     * 通话控制有三种上报格式，统一成 value2 = 3（按一下静音、按两下挂断）或 2（反过来）：
+     * `24 00 [3|2]`、`24 20 [3|2]`，以及 `24 21 [静音：0x23 按一下 / 0x22 按两下] [挂断：0x02 按两下 / 0x03 按一下]`。
+     */
+    private fun parseControl(p: ByteArray): AapMessage.Control? {
+        if (p.size < 8) return null
+        val id = p.u(6)
+        val value = p.u(7)
+        val value2 = if (p.size > 8) p.u(8) else 0
+        if (id == Ctl.CALL_MANAGEMENT && value == 0x21) {
+            if (p.size < 10) return null
+            val muteOnce = when (value2) { 0x23 -> true; 0x22 -> false; else -> return null }
+            // 两个动作不能是同一种按法
+            if (p.u(9) != if (muteOnce) 0x02 else 0x03) return null
+            return AapMessage.Control(id, 0, if (muteOnce) 3 else 2)
+        }
+        return AapMessage.Control(id, value, value2)
     }
 
     private fun parseBattery(p: ByteArray): AapMessage.Battery? {
@@ -102,7 +174,8 @@ object Aap {
             val level = p.u(o + 2)
             val status = p.u(o + 3)
             if (status == 0x04) continue // 该部件未连接（例如耳机放回盒里盒子盖着）
-            val b = PodBattery(level.coerceIn(0, 100), charging = status == 0x01 || status == 0x05)
+            if (level > 100) continue // 不是电量：合上盒盖后耳机会报 127，断开时报 255
+            val b = PodBattery(level, charging = status == 0x01 || status == 0x05)
             when (component) {
                 0x04 -> left = b
                 0x02 -> right = b
@@ -231,6 +304,18 @@ sealed interface AapMessage {
             const val MODE_CUSTOM = 2
         }
     }
+    /** 哪只耳机是主耳（负责麦克风的那只）；入耳状态里的「主 / 副」按它对应到左右 */
+    data class PrimaryBud(val left: Boolean) : AapMessage
+    /** 对话感知的状态变化，见 [com.yin.podsdroid.react.Reactions.onConversation] */
+    data class Conversation(val status: Int) : AapMessage
+    /** 耳机判断佩戴者睡着了 */
+    data object Sleep : AapMessage
+    /** 耳机声明自己支持什么：能力编号 -> 值（多数是 1，有的是版本号） */
+    data class Capabilities(val values: Map<Int, Int>) : AapMessage {
+        fun has(id: Int) = (values[id] ?: 0) != 0
+        /** 诊断里用的写法，例如 `12=1 A0=2` */
+        fun summary() = values.entries.joinToString(" ") { "%02X=%d".format(it.key, it.value) }
+    }
     data class Other(val opcode: Int) : AapMessage
 }
 
@@ -240,19 +325,42 @@ object AirPodsModels {
         "A1523" to "AirPods (1st generation)", "A1722" to "AirPods (1st generation)",
         "A2032" to "AirPods (2nd generation)", "A2031" to "AirPods (2nd generation)",
         "A2565" to "AirPods (3rd generation)", "A2564" to "AirPods (3rd generation)",
-        "A3053" to "AirPods 4", "A3050" to "AirPods 4", "A3054" to "AirPods 4",
+        "A3053" to "AirPods 4", "A3050" to "AirPods 4", "A3054" to "AirPods 4", "A3058" to "AirPods 4",
         "A3056" to "AirPods 4 (Active Noise Cancellation)", "A3055" to "AirPods 4 (Active Noise Cancellation)", "A3057" to "AirPods 4 (Active Noise Cancellation)",
-        "A3531" to "AirPods 5", "A3532" to "AirPods 5", "A3533" to "AirPods 5",
+        "A3059" to "AirPods 4 (Active Noise Cancellation)",
+        "A3531" to "AirPods 5", "A3532" to "AirPods 5", "A3533" to "AirPods 5", "A3530" to "AirPods 5",
         "A3439" to "AirPods 5 (Wireless Charging Case)", "A3440" to "AirPods 5 (Wireless Charging Case)", "A3441" to "AirPods 5 (Wireless Charging Case)",
+        "A3529" to "AirPods 5 (Wireless Charging Case)",
         "A2084" to "AirPods Pro", "A2083" to "AirPods Pro",
         "A2931" to "AirPods Pro 2 (Lightning)", "A2699" to "AirPods Pro 2 (Lightning)", "A2698" to "AirPods Pro 2 (Lightning)",
         "A3047" to "AirPods Pro 2 (USB-C)", "A3048" to "AirPods Pro 2 (USB-C)", "A3049" to "AirPods Pro 2 (USB-C)",
         "A3063" to "AirPods Pro 3", "A3064" to "AirPods Pro 3", "A3065" to "AirPods Pro 3",
-        "A2096" to "AirPods Max", "A3184" to "AirPods Max (USB-C)",
+        "A2096" to "AirPods Max", "A3184" to "AirPods Max (USB-C)", "A3454" to "AirPods Max 2",
     )
 
+    private val gen1and2 = setOf("A1523", "A1722", "A2032", "A2031")
+    private val gen3 = setOf("A2565", "A2564")
+    private val gen4 = setOf("A3053", "A3050", "A3054", "A3058")
+    private val pro1 = setOf("A2084", "A2083")
+    private val max1 = setOf("A2096", "A3184")
+    private val max = max1 + "A3454"
+
     /** 没有主动降噪的型号：不显示降噪/通透控制 */
-    private val noAnc = setOf("A1523", "A1722", "A2032", "A2031", "A2565", "A2564", "A3053", "A3050", "A3054")
+    private val noAnc = gen1and2 + gen3 + gen4
+
+    /** 界面上不看耳机上报、一直显示的几项设置；按型号去掉不支持的 */
+    enum class Feature { CONVERSATION_AWARENESS, HOLD_CYCLE, MIC_SIDE, CALL_CONTROLS }
+
+    // 只列确定没有这项功能的型号。不认识的型号（包括以后的新款）一律当作支持，免得把能用的设置藏起来
+    private val unsupported = mapOf(
+        Feature.CONVERSATION_AWARENESS to noAnc + pro1 + max1,
+        Feature.HOLD_CYCLE to noAnc,
+        Feature.MIC_SIDE to max,
+        Feature.CALL_CONTROLS to gen1and2 + max,
+    )
+
+    fun supports(modelNumber: String?, feature: Feature): Boolean =
+        modelNumber == null || modelNumber !in unsupported.getValue(feature)
 
     fun isPro(modelNumber: String?): Boolean = nameOf(modelNumber)?.contains("Pro") == true
     fun nameOf(modelNumber: String?): String? = modelNumber?.let { byModelNumber[it] }

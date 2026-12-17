@@ -78,6 +78,10 @@
     <string name="limited_body">由于系统兼容性问题，当前设备只能显示耳机电量，暂不支持切换降噪模式和修改耳机设置。升级到 Android 17 后可使用全部功能。</string>
     <string name="limited_body_no_battery">由于系统兼容性问题，当前设备暂时读不到耳机电量，也不支持切换降噪模式和修改耳机设置。升级到 Android 17 后可使用全部功能。</string>
     <string name="limited_no_battery">暂无电量</string>
+    <string name="limited_location">手机的定位服务已关闭，系统因此不提供耳机电量。打开定位后即可显示。</string>
+    <string name="open_location">打开定位</string>
+    <string name="dropped_title">连接被打断</string>
+    <string name="dropped_body">耳机接通后又立刻断开了。请关掉手机上其他管理 AirPods 的应用和系统自带的耳机弹窗功能，然后再试一次。</string>
     <string name="connecting">正在连接…</string>
     <string name="please_wait">请稍候。</string>
     <string name="no_paired_title">尚未配对 AirPods</string>

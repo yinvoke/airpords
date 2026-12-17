@@ -234,7 +234,7 @@ object BatteryWidget {
     private class Gauges(val context: Context, val v: RemoteViews, val size: Size, val style: Style) {
         private val ringPx = (size.ringDp * context.resources.displayMetrics.density).toInt()
 
-        /** @param label 4×2 圆环下面的名字；在充电时后面跟上「充电中」 */
+        /** @param label 4×2 圆环下面的名字；在充电时后面跟一个闪电 */
         fun draw(ids: GaugeIds, r: Reading, icon: Int, label: Int) {
             val level = r.level
             v.setViewVisibility(ids.root, View.VISIBLE)
@@ -244,8 +244,14 @@ object BatteryWidget {
             v.setColorStateList(ids.icon, "setImageTintList", if (level != null) style.ink else style.ink3)
             if (size == Size.WIDE) {
                 v.setColor(ids.label, "setTextColor", style.ink2)
-                val charging = context.getString(R.string.charging).takeIf { r.charging && level != null }
-                v.setTextViewText(ids.label, listOfNotNull(context.getString(label), charging).joinToString(" · "))
+                val charging = r.charging && level != null
+                v.setTextViewText(ids.label, context.getString(label))
+                v.setTextViewCompoundDrawablesRelative(ids.label, 0, 0, if (charging) R.drawable.ic_bolt else 0, 0)
+                // 读屏时仍然念出「充电中」
+                v.setContentDescription(
+                    ids.label,
+                    listOfNotNull(context.getString(label), context.getString(R.string.charging).takeIf { charging }).joinToString(" · "),
+                )
             }
             if (level == null) {
                 v.setViewVisibility(ids.arc, View.INVISIBLE)
