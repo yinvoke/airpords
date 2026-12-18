@@ -17,6 +17,14 @@ class FeedbackTest {
         assertFalse(shouldConnect(null, 0, true))
     }
 
+    @Test fun audioIsRequestedOnlyWhenTheSystemSaysItIsDisconnected() {
+        assertTrue(audioMissing(0))   // 未连接
+        assertFalse(audioMissing(1))  // 正在连
+        assertFalse(audioMissing(2))  // 已连接
+        assertFalse(audioMissing(3))  // 正在断开
+        assertFalse(audioMissing(null))
+    }
+
     @Test fun modeRequiresMatchingReport() {
         val request = ModeRequest(ListeningMode.ANC)
         val waiting = AapState(pendingMode = request)
