@@ -1,5 +1,9 @@
 package com.yin.podsdroid
 
+import com.yin.podsdroid.aap.Aap
+import com.yin.podsdroid.aap.AapMessage
+import com.yin.podsdroid.aap.PendingControls
+import com.yin.podsdroid.aap.micModeToReapply
 import com.yin.podsdroid.ble.ScanBudget
 import com.yin.podsdroid.firmware.Firmware
 import com.yin.podsdroid.update.AppUpdate
@@ -10,6 +14,45 @@ class RetryAndScanTest {
     private val minute = 60_000L
     private val hour = 60 * minute
     private val now = 1_800_000_000_000L
+
+    @Test fun earlyConfirmationAndQuickToggleLeaveNothingToRetry() {
+        val pending = PendingControls()
+        val on = AapMessage.Control(Aap.Ctl.CONVERSATION_DETECT, 1, 0)
+        val off = on.copy(value = 2)
+        pending.register(on)
+        pending.acknowledge(on.id)
+        assertFalse(pending.needsRetry(on))
+        pending.register(off)
+        pending.acknowledge(off.id)
+        assertFalse(pending.needsRetry(on))
+        assertFalse(pending.needsRetry(off))
+    }
+
+    @Test fun onlyTheLatestUnconfirmedWriteCanRetry() {
+        val pending = PendingControls()
+        val first = AapMessage.Control(Aap.Ctl.CONVERSATION_DETECT, 1, 0)
+        pending.register(first)
+        assertTrue(pending.needsRetry(first))
+        val newer = first.copy()
+        pending.register(newer)
+        pending.discard(first)
+        assertFalse(pending.needsRetry(first))
+        assertTrue(pending.needsRetry(newer))
+        pending.discard(newer)
+        assertFalse(pending.needsRetry(newer))
+    }
+
+    @Test fun choosingAutomaticDuringHandshakeOverridesSavedMic() {
+        assertNull(micModeToReapply(2, 0, manuallyChanged = true))
+    }
+
+    @Test fun choosingOtherSideDuringHandshakeOverridesSavedMicEvenWithoutEcho() {
+        assertNull(micModeToReapply(2, null, manuallyChanged = true))
+    }
+
+    @Test fun untouchedMicIsRestoredDuringHandshake() {
+        assertEquals(2, micModeToReapply(2, 0, manuallyChanged = false))
+    }
 
     @Test fun firmwareQueriedOnceADayAfterSuccess() {
         assertTrue(Firmware.shouldQuery(now, successAt = 0, failedAt = 0, failures = 0))
