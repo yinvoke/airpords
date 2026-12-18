@@ -13,6 +13,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 
+/** 完整地址优先。只露出末两段时必须能唯一定位，读不到地址时只接受唯一的输出。 */
+internal fun findOutputIndex(target: String, addresses: List<String>): Int? {
+    if (target.isBlank()) return null
+    val exact = addresses.indexOfFirst { it.equals(target, ignoreCase = true) }
+    if (exact >= 0) return exact
+    val masked = "XX:XX:XX:XX:" + target.takeLast(5)
+    val matches = addresses.indices.filter { addresses[it].equals(masked, ignoreCase = true) }
+    if (matches.isNotEmpty()) return matches.singleOrNull()
+    return 0.takeIf { addresses.singleOrNull()?.isBlank() == true }
+}
+
 /**
  * "播放声音找耳机"：往耳机里循环播一段由弱到强的提示音。
  * 耳机必须还连着手机（在蓝牙范围内）才有用；苹果的"查找"网络定位需要 Apple ID，安卓做不了。
@@ -22,8 +33,13 @@ class FindSound(private val context: Context, private val scope: CoroutineScope)
     private var ramp: Job? = null
 
     /** @return 是否找到了蓝牙耳机作为输出设备 */
-    fun start(): Boolean {
+    fun start(address: String): Boolean {
         stop()
+        val am = context.getSystemService(AudioManager::class.java)
+        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        }
+        val index = findOutputIndex(address, outputs.map { it.address }) ?: return false
         val rate = 44_100
         // 1 秒一个循环：两声短促的高音 + 停顿
         val pcm = ShortArray(rate)
@@ -53,22 +69,17 @@ class FindSound(private val context: Context, private val scope: CoroutineScope)
             .setTransferMode(AudioTrack.MODE_STATIC)
             .setBufferSizeInBytes(pcm.size * 2)
             .build()
-        t.write(pcm, 0, pcm.size)
-        t.setLoopPoints(0, pcm.size, -1)
-
-        // 只往蓝牙耳机里放，免得手机外放把人吓一跳
-        val am = context.getSystemService(AudioManager::class.java)
-        val bt = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
-            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        try {
+            // 系统拒绝指定的耳机时不能继续往默认输出播。
+            if (!t.setPreferredDevice(outputs[index])) return false
+            t.write(pcm, 0, pcm.size)
+            t.setLoopPoints(0, pcm.size, -1)
+            t.setVolume(0.05f)
+            t.play()
+            track = t
+        } finally {
+            if (track !== t) t.release()
         }
-        if (bt == null) {
-            t.release()
-            return false
-        }
-        t.setPreferredDevice(bt)
-        t.setVolume(0.05f)
-        t.play()
-        track = t
         // 8 秒内从很小声渐强到最大，万一耳机还戴在耳朵里也来得及摘
         ramp = scope.launch {
             for (step in 1..16) {
