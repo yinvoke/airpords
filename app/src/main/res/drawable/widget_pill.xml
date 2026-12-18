@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件上选中的模式按钮的底（4×2 那一排、「降噪模式」2×1）。白色，用时由 BatteryWidget 着成 ink 色 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFFFF" />
+    <corners android:radius="13dp" />
+</shape>

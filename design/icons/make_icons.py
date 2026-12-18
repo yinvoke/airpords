@@ -309,6 +309,63 @@ def export_android(res_dir):
         vector_xml('pods_pair', '#FF1D1D1F', size_dp=108, viewport=108, scale=round(s, 4), offset=round(54 - 12 * s, 3)))
     # README 用的 logo：和桌面图标同一个画面（中间 72dp），带圆角底色
     open(os.path.join(DESIGN, 'readme', 'logo.svg'), 'w').write(logo_svg(s))
+    # 桌面小组件上的降噪模式图标：白色，使用时再着色
+    for n in MODE_ICONS:
+        open(os.path.join(d, f'ic_mode_{n}.xml'), 'w').write(mode_vector_xml(n))
+
+
+# ───────── 降噪模式图标 ─────────
+# 和 App 里的 ModeIcon（app/.../ui/PodsArt.kt）同一套画法：28×28 的格子，描边为主。
+# 那边在 Compose 里直接画，桌面小组件只能用资源，所以在这里再生成一份 VectorDrawable。
+# VectorDrawable 不支持虚线：「通透」的两圈虚线拆成一段段短弧，和 Skia 画虚线圆一样从 3 点钟方向起、顺时针排
+def circle_d(cx, cy, r):
+    return f'M{cx - r:g} {cy:g}a{r:g} {r:g} 0 1 0 {2 * r:g} 0a{r:g} {r:g} 0 1 0 {-2 * r:g} 0Z'
+
+
+def dashes_d(cx, cy, r, on, off):
+    length = 2 * math.pi * r
+    out = []
+    o = 0.0
+    while o < length:
+        a0, a1 = o / r, min(o + on, length) / r
+        p0 = (cx + r * math.cos(a0), cy + r * math.sin(a0))
+        p1 = (cx + r * math.cos(a1), cy + r * math.sin(a1))
+        out.append(f'M{p0[0]:.2f} {p0[1]:.2f}A{r:g} {r:g} 0 0 1 {p1[0]:.2f} {p1[1]:.2f}')
+        o += on + off
+    return ''.join(out)
+
+
+SPARKLE_D = 'M21 3l1.4 3.6L26 8l-3.6 1.4L21 13l-1.4-3.6L16 8l3.6-1.4z'
+
+# (fill / stroke, 线宽, pathData)
+MODE_ICONS = {
+    'off': [('stroke', 2.2, circle_d(14, 14, 5))],
+    'transparency': [('fill', 0, circle_d(14, 14, 4)),
+                     ('stroke', 2, dashes_d(14, 14, 8.5, 1.5, 4)),
+                     ('stroke', 2, dashes_d(14, 14, 12.5, 1.5, 5))],
+    'adaptive': [('fill', 0, circle_d(12, 16, 4)),
+                 ('stroke', 2, 'M3.5 16A8.5 8.5 0 0 1 12 7.5'),
+                 ('fill', 0, SPARKLE_D)],
+    'anc': [('fill', 0, circle_d(14, 14, 4)),
+            ('stroke', 2.2, circle_d(14, 14, 8.5)),
+            ('stroke', 2.2, circle_d(14, 14, 12.5))],
+}
+
+
+def mode_vector_xml(name):
+    paths = []
+    for kind, width, d in MODE_ICONS[name]:
+        if kind == 'fill':
+            paths.append(f'    <path android:fillColor="#FFFFFFFF"\n        android:pathData="{d}" />')
+        else:
+            paths.append(f'    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="{width:g}" android:strokeLineCap="round"\n'
+                         f'        android:pathData="{d}" />')
+    return (f'<?xml version="1.0" encoding="utf-8"?>\n'
+            f'<!-- 由 design/icons/make_icons.py 生成，不要手改 -->\n'
+            f'<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            f'    android:width="28dp" android:height="28dp"\n'
+            f'    android:viewportWidth="28" android:viewportHeight="28">\n'
+            + '\n'.join(paths) + '\n</vector>\n')
 
 
 # 桌面图标里耳机图形的宽度（dp）。44 时图形的外接圆半径约 28，在 33 的安全区内

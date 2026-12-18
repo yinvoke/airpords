@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 design/icons/make_icons.py 生成，不要手改 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp" android:height="28dp"
+    android:viewportWidth="28" android:viewportHeight="28">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M10 14a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M22.50 14.00A8.5 8.5 0 0 1 22.37 15.49M20.78 19.12A8.5 8.5 0 0 1 19.78 20.24M16.32 22.18A8.5 8.5 0 0 1 14.85 22.46M10.92 21.92A8.5 8.5 0 0 1 9.58 21.26M6.77 18.47A8.5 8.5 0 0 1 6.10 17.13M5.54 13.20A8.5 8.5 0 0 1 5.81 11.73M7.73 8.26A8.5 8.5 0 0 1 8.83 7.25M12.45 5.64A8.5 8.5 0 0 1 13.94 5.50M17.80 6.40A8.5 8.5 0 0 1 19.08 7.18M21.62 10.23A8.5 8.5 0 0 1 22.16 11.62" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M26.50 14.00A12.5 12.5 0 0 1 26.41 15.50M24.85 20.21A12.5 12.5 0 0 1 24.03 21.46M20.33 24.78A12.5 12.5 0 0 1 18.99 25.46M14.13 26.50A12.5 12.5 0 0 1 12.64 26.43M7.91 24.91A12.5 12.5 0 0 1 6.64 24.11M3.29 20.44A12.5 12.5 0 0 1 2.59 19.12M1.50 14.27A12.5 12.5 0 0 1 1.56 12.77M3.02 8.02A12.5 12.5 0 0 1 3.81 6.75M7.44 3.36A12.5 12.5 0 0 1 8.76 2.65M13.60 1.51A12.5 12.5 0 0 1 15.09 1.55M19.86 2.96A12.5 12.5 0 0 1 21.14 3.74M24.57 7.33A12.5 12.5 0 0 1 25.29 8.64M26.49 13.46A12.5 12.5 0 0 1 26.50 14.00" />
+</vector>

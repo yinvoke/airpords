@@ -69,15 +69,13 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     )
 }
 
-/** 卡片上方的小标题 */
+/** 卡片上方的小标题。note 是标题下面一行小字说明，比标题小一号、不加粗，和标题分得开 */
 @Composable
-fun Caption(text: String) {
-    Text(
-        text,
-        modifier = Modifier.padding(start = Ds.Margin + Ds.s3, end = Ds.Margin + Ds.s3, top = Ds.s6, bottom = Ds.s2),
-        style = Ds.Label,
-        color = LocalPalette.current.ink2,
-    )
+fun Caption(text: String, note: String? = null) {
+    Column(Modifier.padding(start = Ds.Margin + Ds.s3, end = Ds.Margin + Ds.s3, top = Ds.s6, bottom = Ds.s2)) {
+        Text(text, style = Ds.Label, color = LocalPalette.current.ink2)
+        if (note != null) Text(note, Modifier.padding(top = 2.dp), style = Ds.Foot, color = LocalPalette.current.ink2)
+    }
 }
 
 /** 卡片下方居中的说明 */

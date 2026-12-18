@@ -2,16 +2,23 @@ package com.yin.podsdroid.widget
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.LocaleManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelUuid
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
@@ -23,10 +30,13 @@ import com.yin.podsdroid.UiState
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AirPodsModels
+import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.deviceName
+import com.yin.podsdroid.ui.labelRes
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlin.math.floor
 
 /** 一项电量读数 */
 internal data class Reading(val level: Int?, val charging: Boolean = false)
@@ -41,6 +51,10 @@ internal data class WidgetContent(
     /** 三项都没有读数时，系统记录的总电量 */
     val system: Int?,
     val pro: Boolean,
+    /** 能在小组件上切换降噪模式：控制通道连着，耳机支持降噪（判断和 App 主页的模式条一样） */
+    val modes: Boolean = false,
+    /** 显示成选中的模式：点了还没等到耳机确认的那个优先，和主页一样先切过去；还没读到为 null */
+    val mode: ListeningMode? = null,
 ) {
     enum class Link {
         CONNECTED,
@@ -76,12 +90,21 @@ internal fun UiState.widgetContent(last: Prefs.LastDevice?): WidgetContent {
         left = left, right = right, case = case,
         system = systemBattery.takeIf { left.level == null && right.level == null && case.level == null },
         pro = if (model != null) AirPodsModels.isPro(model) else last?.pro ?: false,
+        modes = link == WidgetContent.Link.CONNECTED && AirPodsModels.supportsAnc(model),
+        mode = aap.pendingMode?.mode ?: aap.reportedMode,
     )
 }
 
+/** 2×2 的切换键只在通透和降噪之间切：当前是降噪就切到通透，其他情况（包括关闭、自适应）都切到降噪 */
+internal fun toggleTarget(current: ListeningMode?): ListeningMode =
+    if (current == ListeningMode.ANC) ListeningMode.TRANSPARENCY else ListeningMode.ANC
+
 /**
- * 桌面小组件：左耳、右耳、充电盒三个电量圆环。2×1 只有圆环；2×2 是田字格，右下一格空着（没连上时写状态）；
+ * 桌面小组件：左耳、右耳、充电盒三个电量圆环。2×1 只有圆环；2×2 是田字格，右下一格没连上时写状态；
  * 4×2 是名字一行加三个大圆环。连上时不显示「已连接」（有电量就说明连着），没连上时才有一行状态。
+ *
+ * 连着并且耳机支持降噪时还能切换模式：2×2 右下角是通透 / 降噪切换键，4×2 换成带一排四个模式的布局，
+ * 另有一个单独的「降噪模式」2×1（通透、自适应、降噪）。点按钮发广播给 [ModeTapReceiver]，由 App 去切，不在小组件里连耳机。
  *
  * 是普通的安卓小组件。布局沿用小米小部件规范里通用的部分（根布局用 @android:id/background、背景不透明、
  * 2×2 / 4×2 的标准尺寸），但不是「小米小部件」：那个要在小米应用商店上架并通过审核，
@@ -96,6 +119,8 @@ object BatteryWidget {
         MINI(R.layout.widget_mini, BatteryWidgetMini::class.java),
         SMALL(R.layout.widget_small, BatteryWidgetSmall::class.java),
         WIDE(R.layout.widget_wide, BatteryWidgetWide::class.java),
+        /** 单独的「降噪模式」小组件（2×1），只有模式按钮，没有电量 */
+        MODE(R.layout.widget_mode, ModeWidget::class.java),
     }
 
     /**
@@ -105,26 +130,58 @@ object BatteryWidget {
     internal enum class Style(
         val bg: Int, val track: Int, val dot: Int,
         val ink: Int, val ink2: Int, val ink3: Int, val on: Int, val warn: Int, val danger: Int,
+        /** 选中的模式按钮：ink 底、onInk 图标，和 App 里「选中」的样子一样 */
+        val onInk: Int,
     ) {
         SOLID(
             R.drawable.widget_bg, R.drawable.widget_ring_track, R.drawable.widget_dot,
             R.color.widget_ink, R.color.widget_ink2, R.color.widget_ink3, R.color.widget_on, R.color.widget_warn, R.color.widget_danger,
+            R.color.widget_on_ink,
         ),
         GLASS(
             R.drawable.widget_bg_glass, R.drawable.widget_ring_track_glass, R.drawable.widget_dot_glass,
             R.color.widget_glass_ink, R.color.widget_glass_ink2, R.color.widget_glass_ink3,
             R.color.widget_glass_on, R.color.widget_glass_warn, R.color.widget_glass_danger,
+            R.color.widget_glass_on_ink,
         ),
     }
 
     internal fun style(context: Context): Style = if (Prefs(context).widgetGlass()) Style.GLASS else Style.SOLID
 
-    /** 三种尺寸的布局里用的是同一套 ID。@param label 圆环下面的「左耳 / 右耳 / 充电盒」，只有 4×2 有 */
-    private class GaugeIds(val root: Int, val track: Int, val arc: Int, val icon: Int, val text: Int, val label: Int)
+    /**
+     * 电量布局里用的是同一套 ID。@param label 圆环下面的「左耳 / 右耳 / 充电盒」，只有 4×2 有；
+     * @param bolt 百分比后面的闪电，只有带模式的 4×2 有（那里圆环下面没有名字）
+     */
+    private class GaugeIds(val root: Int, val track: Int, val arc: Int, val icon: Int, val text: Int, val label: Int, val bolt: Int)
 
-    private val LEFT = GaugeIds(R.id.gauge_left, R.id.gauge_left_track, R.id.gauge_left_arc, R.id.gauge_left_icon, R.id.gauge_left_text, R.id.gauge_left_label)
-    private val RIGHT = GaugeIds(R.id.gauge_right, R.id.gauge_right_track, R.id.gauge_right_arc, R.id.gauge_right_icon, R.id.gauge_right_text, R.id.gauge_right_label)
-    private val CASE = GaugeIds(R.id.gauge_case, R.id.gauge_case_track, R.id.gauge_case_arc, R.id.gauge_case_icon, R.id.gauge_case_text, R.id.gauge_case_label)
+    private val LEFT = GaugeIds(R.id.gauge_left, R.id.gauge_left_track, R.id.gauge_left_arc, R.id.gauge_left_icon, R.id.gauge_left_text, R.id.gauge_left_label, R.id.gauge_left_bolt)
+    private val RIGHT = GaugeIds(R.id.gauge_right, R.id.gauge_right_track, R.id.gauge_right_arc, R.id.gauge_right_icon, R.id.gauge_right_text, R.id.gauge_right_label, R.id.gauge_right_bolt)
+    private val CASE = GaugeIds(R.id.gauge_case, R.id.gauge_case_track, R.id.gauge_case_arc, R.id.gauge_case_icon, R.id.gauge_case_text, R.id.gauge_case_label, R.id.gauge_case_bolt)
+
+    /** 一个模式按钮：选中时才显示的底（pill）和图标。带模式的 4×2 和「降噪模式」2×1 用同一套 ID */
+    private class ModeIds(val mode: ListeningMode, val root: Int, val pill: Int, val icon: Int)
+
+    private val MODE_BUTTONS = listOf(
+        ModeIds(ListeningMode.OFF, R.id.mode_off, R.id.mode_off_pill, R.id.mode_off_icon),
+        ModeIds(ListeningMode.TRANSPARENCY, R.id.mode_transparency, R.id.mode_transparency_pill, R.id.mode_transparency_icon),
+        ModeIds(ListeningMode.ADAPTIVE, R.id.mode_adaptive, R.id.mode_adaptive_pill, R.id.mode_adaptive_icon),
+        ModeIds(ListeningMode.ANC, R.id.mode_anc, R.id.mode_anc_pill, R.id.mode_anc_icon),
+    )
+
+    /** 「降噪模式」2×1 太窄，不放「关闭」 */
+    private val MODE_WIDGET_MODES = listOf(ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
+
+    private val ListeningMode.icon: Int
+        get() = when (this) {
+            ListeningMode.OFF -> R.drawable.ic_mode_off
+            ListeningMode.TRANSPARENCY -> R.drawable.ic_mode_transparency
+            ListeningMode.ADAPTIVE -> R.drawable.ic_mode_adaptive
+            ListeningMode.ANC -> R.drawable.ic_mode_anc
+        }
+
+    internal const val ACTION_MODE = "com.yin.podsdroid.widget.MODE"
+    /** 要切到的模式（[ListeningMode.code]）；0 是 2×2 的通透 / 降噪切换键 */
+    private const val EXTRA_MODE = "mode"
 
     private val aapUuid: ParcelUuid = ParcelUuid.fromString(Aap.SERVICE_UUID)
 
@@ -178,8 +235,26 @@ object BatteryWidget {
         WidgetContent.Link.IDLE -> context.getString(R.string.widget_tap_to_connect)
     }
 
-    internal fun render(context: Context, size: Size, c: WidgetContent, style: Style = style(context)): RemoteViews {
-        val v = RemoteViews(context.packageName, size.layout)
+    internal fun render(context: Context, size: Size, c: WidgetContent, style: Style = style(context)): RemoteViews =
+        draw(inAppLanguage(context), size, c, style)
+
+    /**
+     * 小组件上的字按 App 自己的语言取。App 里单独选了语言（Android 13 起才有这个设置）时，
+     * Application 的资源在打开过界面之后会退回系统语言，直接拿它取字，小组件上就成了系统语言
+     */
+    private fun inAppLanguage(context: Context): Context {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return context
+        val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+        if (locales == null || locales.isEmpty) return context
+        return context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocales(locales) })
+    }
+
+    private fun draw(context: Context, size: Size, c: WidgetContent, style: Style): RemoteViews {
+        if (size == Size.MODE) return renderModes(context, c, style)
+        // 4×2 能切模式时换一套布局：圆环缩小、去掉圆环下面的名字，底下加一排模式。
+        // 换布局而不是在一个布局里改尺寸：HyperOS 4 的桌面只认白名单里的操作，换布局一定会照做
+        val wideModes = size == Size.WIDE && c.modes
+        val v = RemoteViews(context.packageName, if (wideModes) R.layout.widget_wide_modes else size.layout)
         v.setInt(android.R.id.background, "setBackgroundResource", style.bg)
         val pro = c.pro
         val pair = if (pro) R.drawable.ic_pods_pro_pair else R.drawable.ic_pods_pair
@@ -194,9 +269,12 @@ object BatteryWidget {
                 if (status != null) v.setTextViewText(R.id.widget_status, status)
             }
             Size.SMALL -> {
-                // 右下那一格空着，只在没连上时写一行状态
+                // 右下那一格：连着、有电量、能切模式时是通透 / 降噪切换键；没连上时写一行状态；其余时候空着
+                val toggle = status == null && c.modes
                 v.setViewVisibility(R.id.widget_status, if (status != null) View.VISIBLE else View.GONE)
                 if (status != null) v.setTextViewText(R.id.widget_status, status)
+                v.setViewVisibility(R.id.mode_toggle, if (toggle) View.VISIBLE else View.GONE)
+                if (toggle) drawToggle(context, v, c, style)
             }
             Size.WIDE -> {
                 v.setTextViewText(R.id.widget_name, c.name)
@@ -204,12 +282,14 @@ object BatteryWidget {
                 v.setImageViewResource(R.id.widget_dot, style.dot)
                 v.setViewVisibility(R.id.widget_status_box, if (status != null) View.VISIBLE else View.GONE)
                 if (status != null) v.setTextViewText(R.id.widget_status, status)
+                if (wideModes) drawModeButtons(context, v, c, style, ListeningMode.entries)
             }
+            Size.MODE -> {} // 上面单独画
         }
 
         v.setColor(R.id.widget_status, "setTextColor", style.ink2)
 
-        val g = Gauges(context, v, size, style)
+        val g = Gauges(context, v, size, style, compact = wideModes)
         val system = c.system
         if (system != null) {
             // 只有系统记录的一个总电量：一个圆环，用一对耳机的图标。田字格里另外两格留空，不打乱格子
@@ -226,19 +306,30 @@ object BatteryWidget {
         return v
     }
 
-    /** 颜色都给资源 ID，由桌面按当前的深浅色解析，切换深色模式时不用重画 */
-    private class Gauges(val context: Context, val v: RemoteViews, val size: Size, val style: Style) {
+    /**
+     * 颜色都给资源 ID，由桌面按当前的深浅色解析，切换深色模式时不用重画。
+     * @param compact 带模式的 4×2：圆环下面没有名字，充电的闪电跟在百分比后面
+     */
+    private class Gauges(val context: Context, val v: RemoteViews, val size: Size, val style: Style, val compact: Boolean) {
         /** @param label 4×2 圆环下面的名字；在充电时后面跟一个闪电 */
         fun draw(ids: GaugeIds, r: Reading, icon: Int, label: Int) {
             val level = r.level
+            val charging = r.charging && level != null
             v.setViewVisibility(ids.root, View.VISIBLE)
             v.setImageViewResource(ids.track, style.track)
             v.setImageViewResource(ids.icon, icon)
             // 用着色（SRC_IN）而不是 setColorFilter：玻璃样式的灰色是半透明的，滤镜会和图标原色混在一起
             v.setColorStateList(ids.icon, "setImageTintList", if (level != null) style.ink else style.ink3)
-            if (size == Size.WIDE) {
+            if (compact) {
+                v.setViewVisibility(ids.bolt, if (charging) View.VISIBLE else View.GONE)
+                // 圆环下面没写名字，读屏时念「左耳 · 85% · 充电中」
+                v.setContentDescription(
+                    ids.root,
+                    listOfNotNull(context.getString(label), level?.let { "$it%" }, context.getString(R.string.charging).takeIf { charging })
+                        .joinToString(" · "),
+                )
+            } else if (size == Size.WIDE) {
                 v.setColor(ids.label, "setTextColor", style.ink2)
-                val charging = r.charging && level != null
                 v.setTextViewText(ids.label, context.getString(label))
                 v.setTextViewCompoundDrawablesRelative(ids.label, 0, 0, if (charging) R.drawable.ic_bolt else 0, 0)
                 // 读屏时仍然念出「充电中」
@@ -280,6 +371,100 @@ object BatteryWidget {
     private fun arc(context: Context, level: Int): Int =
         context.resources.obtainTypedArray(R.array.widget_arcs).use { it.getResourceId(level.coerceIn(1, 100) - 1, 0) }
 
+    /** 2×2 右下角的切换键：ink 色的圆底 + 当前模式的图标，下面写模式名。点一下在通透和降噪之间切（[toggleTarget]） */
+    private fun drawToggle(context: Context, v: RemoteViews, c: WidgetContent, style: Style) {
+        val mode = c.mode
+        val name = mode?.let { context.getString(it.labelRes) } ?: "—"
+        v.setColorStateList(R.id.mode_toggle_pill, "setImageTintList", style.ink)
+        v.setViewVisibility(R.id.mode_toggle_icon, if (mode != null) View.VISIBLE else View.INVISIBLE)
+        if (mode != null) v.setImageViewResource(R.id.mode_toggle_icon, mode.icon)
+        v.setColorStateList(R.id.mode_toggle_icon, "setImageTintList", style.onInk)
+        v.setTextViewText(R.id.mode_toggle_text, name)
+        v.setColor(R.id.mode_toggle_text, "setTextColor", style.ink)
+        // 这一格约 69dp 宽，英文的 Transparency 13sp 放不下
+        v.setTextViewTextSize(R.id.mode_toggle_text, TypedValue.COMPLEX_UNIT_SP, fitSp(context, name, 13f, 64f))
+        v.setContentDescription(R.id.mode_toggle, "${context.getString(R.string.widget_mode_label)} · $name")
+        v.setOnClickPendingIntent(R.id.mode_toggle, modeIntent(context, null))
+    }
+
+    /** 一排模式按钮：当前的那个显示 ink 底（App 里「选中」的样子），点哪个切到哪个 */
+    private fun drawModeButtons(context: Context, v: RemoteViews, c: WidgetContent, style: Style, modes: List<ListeningMode>) {
+        for (b in MODE_BUTTONS) {
+            if (b.mode !in modes) continue
+            val on = b.mode == c.mode
+            v.setViewVisibility(b.pill, if (on) View.VISIBLE else View.INVISIBLE)
+            v.setColorStateList(b.pill, "setImageTintList", style.ink)
+            v.setColorStateList(b.icon, "setImageTintList", if (on) style.onInk else style.ink2)
+            v.setContentDescription(b.root, context.getString(b.mode.labelRes))
+            v.setOnClickPendingIntent(b.root, modeIntent(context, b.mode))
+        }
+    }
+
+    /**
+     * 「降噪模式」2×1：上面一行当前模式的名字，下面通透、自适应、降噪三个按钮。
+     * 切不了时整块换成「图标 + 一行状态」，和 2×1 电量小组件没连上时一个样子；点状态打开 App
+     */
+    private fun renderModes(context: Context, c: WidgetContent, style: Style): RemoteViews {
+        val v = RemoteViews(context.packageName, R.layout.widget_mode)
+        v.setInt(android.R.id.background, "setBackgroundResource", style.bg)
+        val status = when (c.link) {
+            WidgetContent.Link.CONNECTED -> if (c.modes) null else context.getString(R.string.widget_mode_unsupported)
+            WidgetContent.Link.CONNECTING -> context.getString(R.string.connecting_short)
+            WidgetContent.Link.LIMITED -> context.getString(R.string.limited_title)
+            WidgetContent.Link.OFF -> context.getString(R.string.not_connected)
+            WidgetContent.Link.IDLE -> context.getString(R.string.widget_tap_to_connect)
+        }
+        v.setViewVisibility(R.id.widget_modes_box, if (status == null) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.widget_status_box, if (status == null) View.GONE else View.VISIBLE)
+        if (status != null) {
+            v.setImageViewResource(R.id.widget_status_icon, if (c.pro) R.drawable.ic_pods_pro_pair else R.drawable.ic_pods_pair)
+            v.setColorStateList(R.id.widget_status_icon, "setImageTintList", style.ink3)
+            v.setTextViewText(R.id.widget_status, status)
+            v.setColor(R.id.widget_status, "setTextColor", style.ink2)
+        } else {
+            // 在 App 或耳机上切到了「关闭」：名字写「关闭」，三个按钮都不选中
+            v.setTextViewText(R.id.widget_mode_name, context.getString(c.mode?.labelRes ?: R.string.widget_mode_label))
+            v.setColor(R.id.widget_mode_name, "setTextColor", style.ink)
+            drawModeButtons(context, v, c, style, MODE_WIDGET_MODES)
+        }
+        v.setOnClickPendingIntent(android.R.id.background, openApp(context))
+        return v
+    }
+
+    /** 字太长时缩小字号，直到放得下。HyperOS 4 的桌面自己重画小组件，不一定认 TextView 的 autoSize，所以自己量 */
+    private fun fitSp(context: Context, text: String, sp: Float, maxDp: Float): Float {
+        val dm = context.resources.displayMetrics
+        val paint = Paint().apply {
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
+            typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+        }
+        val max = maxDp * dm.density
+        val width = paint.measureText(text)
+        return if (width <= max) sp else floor(sp * max / width * 2) / 2
+    }
+
+    /** @param mode null 是 2×2 的通透 / 降噪切换键：点的时候再按当前模式决定切到哪个 */
+    private fun modeIntent(context: Context, mode: ListeningMode?): PendingIntent {
+        val code = mode?.code ?: 0
+        return PendingIntent.getBroadcast(
+            // 每个模式一个 requestCode：只差 extra 的 PendingIntent 会被系统当成同一个
+            context, 100 + code,
+            Intent(context, ModeTapReceiver::class.java).setAction(ACTION_MODE).putExtra(EXTRA_MODE, code),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /**
+     * 小组件上点了模式按钮。App 进程刚被叫起来、或者已经切不了（小组件停在旧画面上）时，
+     * 只把小组件刷新成真实状态：不在这里连耳机，后台广播也打不开 App 界面
+     */
+    internal fun onModeTap(context: Context, intent: Intent) {
+        val repo = (context.applicationContext as PodsApp).repoIfCreated
+        val c = repo?.state?.value?.widgetContent(null)
+        if (repo == null || c == null || !c.modes) return refreshAll(context)
+        repo.widgetModeTap(ListeningMode.of(intent.getIntExtra(EXTRA_MODE, 0)) ?: toggleTarget(c.mode))
+    }
+
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         // 和通知的 PendingIntent 分开（通知用的 requestCode 是 0）
         context, 1,
@@ -298,6 +483,7 @@ abstract class BatteryWidgetProvider internal constructor(private val size: Batt
         // 桌面换了网格或者用户拖了大小：重画一遍
         mgr.updateAppWidget(id, BatteryWidget.render(context, size, BatteryWidget.currentContent(context)))
     }
+
 }
 
 class BatteryWidgetMini : BatteryWidgetProvider(BatteryWidget.Size.MINI)
@@ -305,3 +491,16 @@ class BatteryWidgetMini : BatteryWidgetProvider(BatteryWidget.Size.MINI)
 class BatteryWidgetSmall : BatteryWidgetProvider(BatteryWidget.Size.SMALL)
 
 class BatteryWidgetWide : BatteryWidgetProvider(BatteryWidget.Size.WIDE)
+
+/** 「降噪模式」小组件 */
+class ModeWidget : BatteryWidgetProvider(BatteryWidget.Size.MODE)
+
+/**
+ * 小组件上的模式按钮都发广播给它。单独一个不导出的接收器：小组件的接收器要导出给系统，
+ * 别的 App 就也能发广播进来，不能让它们借此切耳机的模式
+ */
+class ModeTapReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == BatteryWidget.ACTION_MODE) BatteryWidget.onModeTap(context, intent)
+    }
+}

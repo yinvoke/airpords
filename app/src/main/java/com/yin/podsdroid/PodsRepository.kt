@@ -657,6 +657,15 @@ class PodsRepository(private val app: Application) {
     fun onModeShown(mode: ListeningMode) = diagnostics.record(Event.MODE_SHOWN, mode.code)
     fun onIgnoredModeTap(mode: ListeningMode, busy: Boolean) =
         diagnostics.record(if (busy) Event.MODE_TAP_BUSY else Event.MODE_TAP_SELECTED, mode.code)
+
+    /** 桌面小组件上点了模式：和主页的模式条同一套规则，正在显示的就是它时不再发给耳机 */
+    fun widgetModeTap(target: ListeningMode) {
+        val pending = state.value.aap.pendingMode?.mode
+        val shown = pending ?: state.value.aap.reportedMode
+        log("小组件：切换到 $target")
+        if (target == shown) onIgnoredModeTap(target, pending != null) else setListeningMode(shown, target, pending)
+    }
+
     fun setControl(id: Int, value: Int, value2: Int = 0) = aap.setControl(id, value, value2)
     fun setEq(low: Int, mid: Int, high: Int) = aap.setEq(low, mid, high)
 

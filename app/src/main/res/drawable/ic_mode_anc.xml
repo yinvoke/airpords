@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 design/icons/make_icons.py 生成，不要手改 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp" android:height="28dp"
+    android:viewportWidth="28" android:viewportHeight="28">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M10 14a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M5.5 14a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round"
+        android:pathData="M1.5 14a12.5 12.5 0 1 0 25 0a12.5 12.5 0 1 0 -25 0Z" />
+</vector>
