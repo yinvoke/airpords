@@ -193,7 +193,8 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:gravity="center">
+                android:gravity="center"
+                android:orientation="horizontal">
 
                 <!-- 和另外三格一样：54dp 的圆 + 16dp 高的一行字。圆底由 BatteryWidget 着成 ink 色，图标是当前模式 -->
                 <LinearLayout
