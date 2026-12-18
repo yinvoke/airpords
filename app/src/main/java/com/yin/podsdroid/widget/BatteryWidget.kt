@@ -68,6 +68,15 @@ internal data class WidgetContent(
 
     /** 有没有任何一项电量可以显示 */
     val hasData: Boolean get() = system != null || left.level != null || right.level != null || case.level != null
+
+    /** 纯电量小组件不用跟着模式重画，单独的模式小组件也不用跟着电量重画。 */
+    fun changedFor(size: BatteryWidget.Size, old: WidgetContent): Boolean {
+        if (link != old.link || pro != old.pro) return true
+        if (size != BatteryWidget.Size.MINI && (modes != old.modes || (modes && mode != old.mode))) return true
+        if (size == BatteryWidget.Size.MODE) return false
+        if (size == BatteryWidget.Size.WIDE && name != old.name) return true
+        return left != old.left || right != old.right || case != old.case || system != old.system
+    }
 }
 
 /** @param last 上次连上的耳机，断开后（包括进程重启后）名字和图标还按它显示 */
@@ -185,23 +194,38 @@ object BatteryWidget {
 
     private val aapUuid: ParcelUuid = ParcelUuid.fromString(Aap.SERVICE_UUID)
 
+    // 只记哪些尺寸还没放到桌面，不缓存实例 ID。系统新添小组件时由接收器清掉标记。
+    private val absent = mutableSetOf<Size>()
+
+    internal fun onWidgetAdded(size: Size) {
+        absent.remove(size)
+    }
+
     /** 状态变了就刷新桌面上的小组件；同时记下连着的这副耳机，断开后照样显示它的名字 */
     internal suspend fun watch(context: Context, state: StateFlow<UiState>, prefs: Prefs) {
+        var previous: WidgetContent? = null
         state.map { it.widgetContent(prefs.lastDevice()) }.distinctUntilChanged().collect { c ->
             val info = state.value.aap.info
             if (c.link == WidgetContent.Link.CONNECTED && info?.name != null) prefs.saveLastDevice(Prefs.LastDevice(c.name, c.pro))
-            updateAll(context, c)
+            updateAll(context, c, previous)
+            previous = c
         }
     }
 
-    /** 按当前状态把桌面上的小组件全部重画一遍 */
-    fun refreshAll(context: Context) = updateAll(context, currentContent(context))
+    /** 样式、语言等变化时重新核对所有尺寸，按当前状态重画一遍 */
+    fun refreshAll(context: Context) {
+        absent.clear()
+        updateAll(context, currentContent(context), null)
+    }
 
-    private fun updateAll(context: Context, content: WidgetContent) {
+    private fun updateAll(context: Context, content: WidgetContent, previous: WidgetContent?) {
+        if (absent.size == Size.entries.size) return
         val mgr = AppWidgetManager.getInstance(context) ?: return
         for (size in Size.entries) {
+            if (size in absent || (previous != null && !content.changedFor(size, previous))) continue
             val ids = mgr.getAppWidgetIds(ComponentName(context, size.provider))
-            if (ids.isNotEmpty()) mgr.updateAppWidget(ids, render(context, size, content))
+            if (ids.isEmpty()) absent.add(size)
+            else mgr.updateAppWidget(ids, render(context, size, content))
         }
     }
 
@@ -475,11 +499,15 @@ object BatteryWidget {
 
 /** 每种尺寸一个接收器 */
 abstract class BatteryWidgetProvider internal constructor(private val size: BatteryWidget.Size) : AppWidgetProvider() {
+    override fun onEnabled(context: Context) = BatteryWidget.onWidgetAdded(size)
+
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+        BatteryWidget.onWidgetAdded(size)
         mgr.updateAppWidget(ids, BatteryWidget.render(context, size, BatteryWidget.currentContent(context)))
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, mgr: AppWidgetManager, id: Int, options: Bundle) {
+        BatteryWidget.onWidgetAdded(size)
         // 桌面换了网格或者用户拖了大小：重画一遍
         mgr.updateAppWidget(id, BatteryWidget.render(context, size, BatteryWidget.currentContent(context)))
     }

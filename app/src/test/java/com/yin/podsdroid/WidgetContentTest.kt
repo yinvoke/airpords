@@ -7,6 +7,8 @@ import com.yin.podsdroid.aap.AapState
 import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.aap.PodBattery
 import com.yin.podsdroid.ble.BleStatus
+import com.yin.podsdroid.widget.BatteryWidget.Size
+import com.yin.podsdroid.widget.Reading
 import com.yin.podsdroid.widget.WidgetContent.Link
 import com.yin.podsdroid.widget.toggleTarget
 import com.yin.podsdroid.widget.widgetContent
@@ -149,6 +151,20 @@ class WidgetContentTest {
         assertEquals(ListeningMode.ANC, toggleTarget(ListeningMode.OFF))
         assertEquals(ListeningMode.ANC, toggleTarget(ListeningMode.ADAPTIVE))
         assertEquals(ListeningMode.ANC, toggleTarget(null))
+    }
+
+    @Test fun refreshOnlyWidgetsThatShowTheChangedValue() {
+        val c = UiState(aap = AapState(connection = connected, controls = modeControls(ListeningMode.ANC)))
+            .widgetContent(null).copy(left = Reading(75))
+        val mode = c.copy(mode = ListeningMode.TRANSPARENCY)
+        assertEquals(listOf(Size.SMALL, Size.WIDE, Size.MODE), Size.entries.filter { mode.changedFor(it, c) })
+        val charging = c.copy(left = Reading(75, true))
+        assertEquals(listOf(Size.MINI, Size.SMALL, Size.WIDE), Size.entries.filter { charging.changedFor(it, c) })
+        val renamed = c.copy(name = "New name")
+        assertEquals(listOf(Size.WIDE), Size.entries.filter { renamed.changedFor(it, c) })
+        val disconnected = c.copy(link = Link.OFF, modes = false)
+        assertTrue(Size.entries.all { disconnected.changedFor(it, c) })
+        assertTrue(Size.entries.none { c.changedFor(it, c) })
     }
 
     @Test fun connectingIsItsOwnState() {
