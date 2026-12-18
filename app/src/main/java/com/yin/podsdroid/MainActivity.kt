@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
             debug = repo::setDebug,
             hideRecents = { on -> repo.setHideRecents(on); applyHideRecents(on) },
             smartScan = repo::setSmartScan,
+            dismissLimited = repo.prefs::dismissLimitedHint,
             checkUpdate = { repo.checkAppUpdate() },
             forget = repo::forgetDevice,
             reset = repo::resetApp,

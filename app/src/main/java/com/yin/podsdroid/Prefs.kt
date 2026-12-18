@@ -18,6 +18,8 @@ data class Settings(
     val lowBatteryAlert: Boolean = true,
     /** 实验性功能：只在界面开着时扫描耳机广播，见 [com.yin.podsdroid.ble.BleScanner] */
     val smartScan: Boolean = false,
+    /** 主页的兼容模式提示被用户关掉了 */
+    val limitedHintDismissed: Boolean = false,
 )
 
 /** 保存在本机的少量设置和缓存 */
@@ -25,7 +27,8 @@ class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("pods", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(
-        Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, false)),
+        Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, false),
+            sp.getBoolean(K_LIMITED_HINT_DISMISSED, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
@@ -71,6 +74,11 @@ class Prefs(context: Context) {
     fun setSmartScan(on: Boolean) {
         sp.edit().putBoolean(K_SMART_SCAN, on).apply()
         _settings.value = _settings.value.copy(smartScan = on)
+    }
+
+    fun dismissLimitedHint() {
+        sp.edit().putBoolean(K_LIMITED_HINT_DISMISSED, true).apply()
+        _settings.value = _settings.value.copy(limitedHintDismissed = true)
     }
 
     /**
@@ -164,6 +172,7 @@ class Prefs(context: Context) {
         private const val K_DEBUG = "debug"
         private const val K_HIDE_RECENTS = "hide_recents"
         private const val K_SMART_SCAN = "smart_scan"
+        private const val K_LIMITED_HINT_DISMISSED = "limited_hint_dismissed"
         private const val K_LIMITED_BUILD = "limited_build"
         private const val K_WORKED_BUILD = "worked_build"
         private const val K_UPDATE_AT = "update_at"

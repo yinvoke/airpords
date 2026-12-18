@@ -75,8 +75,7 @@
     <string name="cant_connect_title">无法连接耳机</string>
     <string name="cant_connect_body">请确认耳机已连接这台手机并能播放声音，然后再试一次。如果耳机正连着其他设备，先在蓝牙设置里切换回来。</string>
     <string name="limited_title">仅提供部分功能</string>
-    <string name="limited_body">由于系统兼容性问题，当前设备只能显示耳机电量，暂不支持切换降噪模式和修改耳机设置。升级到 Android 17 后可使用全部功能。</string>
-    <string name="limited_body_no_battery">由于系统兼容性问题，当前设备暂时读不到耳机电量，也不支持切换降噪模式和修改耳机设置。升级到 Android 17 后可使用全部功能。</string>
+    <string name="limited_body">该机型安卓版本过低，由于蓝牙 bug 导致无法正常使用相关功能。将开启兼容模式。兼容模式下，部分功能无法使用。</string>
     <string name="limited_no_battery">暂无电量</string>
     <string name="limited_location">手机的定位服务已关闭，系统因此不提供耳机电量。打开定位后即可显示。</string>
     <string name="open_location">打开定位</string>
@@ -276,6 +275,8 @@
     <string name="hide_recents">在最近任务中隐藏</string>
     <string name="caption_experimental">实验性功能</string>
     <string name="smart_scan">电量优化</string>
+    <string name="compat_scan">兼容模式</string>
+    <string name="compat_scan_locked">该选项不支持关闭，关闭后将无法正常使用</string>
     <string name="smart_scan_note">通过优化通信策略降低电量消耗，打开后如遇异常可关闭</string>
     <string name="lock_title">在最近任务里锁定</string>
     <string name="got_it">知道了</string>

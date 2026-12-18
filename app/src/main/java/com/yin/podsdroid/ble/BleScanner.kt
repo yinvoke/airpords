@@ -3,6 +3,7 @@ package com.yin.podsdroid.ble
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.os.SystemClock
@@ -58,10 +59,21 @@ internal class ScanBudget(private val max: Int = 4, private val windowMs: Long =
 }
 
 /**
+ * 系统把耳机广播藏起来了：这段时间里收到过别的 Apple 设备的广播（扫描本身是通的），耳机广播却一条也没有。
+ * 小米 HyperOS 就这样，耳机广播只交给系统自己的弹窗。
+ */
+internal fun advertsHidden(appleSeen: Int, proximitySeen: Int) = appleSeen > 0 && proximitySeen == 0
+
+/**
  * 两种扫描方式，由设置里的「省电扫描」（实验性）决定用哪种：
  *  - 原来的方式：蓝牙开着就用最高频率一直扫，每 3 秒清一次过期的读数。
  *  - 省电扫描：只在界面开着时扫。开头几秒用最高频率尽快拿到读数，之后降到低功耗；
  *    停扫以后读数再留 [STALE_MS] 就清掉；耳机连着却一直收不到它的广播（有的系统不给）时，这次连接就不扫了。
+ *
+ * 兼容模式下（控制通道打不开，电量全靠广播），普通扫描要是收不到耳机广播（见 [advertsHidden]），就换成批量扫描：
+ * 只要 `07 19` 开头的 Apple 厂商数据，结果由系统攒着批量给，再每 [FLUSH_MS] 主动取一次。
+ * HyperOS 1 和 4 上实测只有这种方式收得到，锁屏后也照样送达。换过一次就一直用到进程结束；
+ * 手机不支持批量扫描时退回普通扫描，不再尝试。
  * 所有方法都要在主线程调用（扫描结果系统也是在主线程给的）。
  */
 @SuppressLint("MissingPermission")
@@ -95,6 +107,16 @@ class BleScanner(
     private var headsetConnected = false
     private val budget = ScanBudget()
 
+    // ── 下面几项只有批量扫描用 ──
+    /** 兼容模式：控制通道打不开，电量全靠广播 */
+    private var limited = false
+    /** 已经换成批量扫描 */
+    private var batch = false
+    /** 这台手机开不了批量扫描，不再换 */
+    private var batchUnsupported = false
+    private var batchCheck: Job? = null
+    private var flusher: Job? = null
+
     private inner class Callback : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             if (active === this) onResult(result)
@@ -105,8 +127,20 @@ class BleScanner(
         override fun onScanFailed(errorCode: Int) {
             if (active !== this) return
             scanning = false
+            flusher?.cancel()
             diagnostics.record(Event.BLE_SCAN_FAILED, errorCode)
             log("BLE 扫描失败，错误码 $errorCode")
+            if (batch) {
+                // 批量扫描开不起来：退回普通扫描，这个进程里不再换
+                batch = false
+                batchUnsupported = true
+                log("批量扫描不可用，退回普通扫描")
+                active = null
+                val wasSmart = smart
+                stop()
+                start(wasSmart)
+                return
+            }
             if (smart) {
                 // 这一轮作废；下次界面回到前台时再试，不在这里循环重试
                 active = null
@@ -126,7 +160,7 @@ class BleScanner(
 
     private fun startLegacy() {
         if (scanning) return
-        // 不加任何过滤器：HyperOS 的硬件过滤会吞掉 AirPods 5 的双记录广播；前台时允许无过滤扫描
+        // 平时不加过滤器；HyperOS 上光加过滤器也收不到耳机广播，要配合批量上报（见类注释）
         if (!begin(ScanSettings.SCAN_MODE_LOW_LATENCY, Event.BLE_SCAN_STARTED)) return
 
         janitor?.cancel()
@@ -174,14 +208,16 @@ class BleScanner(
             return false
         }
         val callback = Callback()
-        val settings = ScanSettings.Builder().setScanMode(mode).build()
-        return runCatching { scanner.startScan(null, settings, callback) }
+        val settings = ScanSettings.Builder().setScanMode(mode)
+            .apply { if (batch) setReportDelay(BATCH_DELAY_MS) }.build()
+        return runCatching { scanner.startScan(if (batch) listOf(proximityFilter()) else null, settings, callback) }
             .onSuccess {
                 active = callback
                 scanning = true
                 budget.mark(now())
                 diagnostics.record(event)
                 log(if (mode == ScanSettings.SCAN_MODE_LOW_POWER) "BLE 扫描降到低功耗" else "开始 BLE 扫描 AirPods 广播")
+                if (batch) startFlushing(callback) else armBatchCheck()
             }
             .onFailure {
                 diagnostics.record(Event.BLE_SCAN_FAILED)
@@ -195,11 +231,47 @@ class BleScanner(
         val callback = active ?: return
         active = null
         scanning = false
+        flusher?.cancel()
         runCatching { adapter.bluetoothLeScanner?.stopScan(callback) }
+    }
+
+    /** 只要耳机的「靠近配对」广播：Apple 厂商数据，开头 `07 19` */
+    private fun proximityFilter(): ScanFilter = ScanFilter.Builder()
+        .setManufacturerData(APPLE_ID, byteArrayOf(0x07, 0x19), byteArrayOf(-1, -1)).build()
+
+    /** 批量扫描：系统攒着的结果不等它自己送，定时取一次 */
+    private fun startFlushing(callback: Callback) {
+        flusher?.cancel()
+        flusher = scope.launch {
+            while (isActive) {
+                delay(FLUSH_MS)
+                if (active === callback) runCatching { adapter.bluetoothLeScanner?.flushPendingScanResults(callback) }
+            }
+        }
+    }
+
+    /** 兼容模式下普通扫描了 [BATCH_CHECK_MS] 还收不到耳机广播，就换成批量扫描 */
+    private fun armBatchCheck() {
+        batchCheck?.cancel()
+        if (!limited || batch || batchUnsupported || !scanning) return
+        val appleBefore = appleSeen
+        val proximityBefore = proximitySeen
+        batchCheck = scope.launch {
+            delay(BATCH_CHECK_MS)
+            if (limited && !batch && scanning && advertsHidden(appleSeen - appleBefore, proximitySeen - proximityBefore)) {
+                batch = true
+                diagnostics.record(Event.BLE_BATCH_SCAN)
+                log("收不到耳机的 BLE 广播，换成批量扫描")
+                val wasSmart = smart
+                stop()
+                start(wasSmart)
+            }
+        }
     }
 
     fun stop() {
         janitor?.cancel()
+        batchCheck?.cancel()
         // 省电扫描：读数不在这里清，expiry 会在它们过期时清掉
         smart = false
         session?.cancel()
@@ -222,10 +294,12 @@ class BleScanner(
      * 控制通道连上或断开了。耳机连着时它一定在发广播，这时还一直收不到，说明系统没把广播给我们；
      * 每次连接重新判断一次，所以这里也把上一次的"放弃"清掉。
      */
-    fun setHeadsetConnected(connected: Boolean) {
+    fun setHeadsetConnected(connected: Boolean, limited: Boolean = false) {
         headsetConnected = connected
+        this.limited = limited
         gaveUp = false
         armGiveUp()
+        armBatchCheck()
     }
 
     /**
@@ -311,6 +385,12 @@ class BleScanner(
         private const val BURST_MS = 6_000L
         /** 省电扫描：耳机连着却收不到它的广播，等多久就不扫了 */
         private const val GIVE_UP_MS = 20_000L
+        /** 兼容模式下普通扫描多久收不到耳机广播，就换成批量扫描。要比 [GIVE_UP_MS] 短，省电扫描才不会先放弃 */
+        private const val BATCH_CHECK_MS = 8_000L
+        /** 批量扫描：系统最多攒多久再送 */
+        private const val BATCH_DELAY_MS = 2_000L
+        /** 批量扫描：多久主动取一次攒着的结果 */
+        private const val FLUSH_MS = 3_000L
 
         private val models = mapOf(
             0x0220 to "AirPods (1st generation)",

@@ -212,6 +212,18 @@ object BatteryWidget {
         }
     }
 
+    /**
+     * 模式小组件只给能切模式的机型：控制通道打不开的机型上把它的接收器停用，
+     * 桌面的小组件列表里就没有它。这个系统版本后来连通过控制通道时再打开
+     */
+    internal fun setModeWidgetAvailable(context: Context, available: Boolean) {
+        val pm = context.packageManager
+        val component = ComponentName(context, ModeWidget::class.java)
+        val target = if (available) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        if (pm.getComponentEnabledSetting(component) == target) return
+        runCatching { pm.setComponentEnabledSetting(component, target, PackageManager.DONT_KILL_APP) }
+    }
+
     /** 样式、语言等变化时重新核对所有尺寸，按当前状态重画一遍 */
     fun refreshAll(context: Context) {
         absent.clear()

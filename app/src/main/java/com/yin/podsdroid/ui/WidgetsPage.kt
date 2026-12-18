@@ -110,7 +110,8 @@ fun ColumnScope.WidgetsContent(state: UiState) {
                     WidgetPreview(BatteryWidget.Size.SMALL, content, style, scale)
                     Column(verticalArrangement = Arrangement.spacedBy(GRID_GAP * scale)) {
                         WidgetPreview(BatteryWidget.Size.MINI, content, style, scale)
-                        WidgetPreview(BatteryWidget.Size.MODE, content, style, scale)
+                        // 控制通道打不开的机型切不了模式，没有模式小组件
+                        if (!state.oldSystem) WidgetPreview(BatteryWidget.Size.MODE, content, style, scale)
                     }
                 }
                 WidgetPreview(BatteryWidget.Size.WIDE, content, style, scale)
@@ -148,7 +149,7 @@ fun ColumnScope.WidgetsContent(state: UiState) {
                         }
                     }
                 }
-                add {
+                if (!state.oldSystem) add {
                     BaseRow(stringResource(R.string.widget_mode_label)) {
                         SmallButton(stringResource(BatteryWidget.Size.MODE.title)) { pin(BatteryWidget.Size.MODE) }
                     }

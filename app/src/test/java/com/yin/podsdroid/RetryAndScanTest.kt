@@ -5,6 +5,7 @@ import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.PendingControls
 import com.yin.podsdroid.aap.micModeToReapply
 import com.yin.podsdroid.ble.ScanBudget
+import com.yin.podsdroid.ble.advertsHidden
 import com.yin.podsdroid.firmware.Firmware
 import com.yin.podsdroid.update.AppUpdate
 import org.junit.Assert.*
@@ -115,5 +116,13 @@ class RetryAndScanTest {
         assertEquals(0, budget.waitMs(30_000))
         budget.mark(30_000)
         assertEquals(1_000, budget.waitMs(30_000))
+    }
+
+    @Test fun advertsCountAsHiddenOnlyWhenScanningWorks() {
+        // 小米 10（HyperOS 1）实测：普通扫描收到上千条 Apple 广播，耳机广播 0 条
+        assertTrue(advertsHidden(appleSeen = 2600, proximitySeen = 0))
+        // 一条 Apple 广播都没有：扫描本身没在工作，不是系统藏了
+        assertFalse(advertsHidden(appleSeen = 0, proximitySeen = 0))
+        assertFalse(advertsHidden(appleSeen = 150, proximitySeen = 3))
     }
 }

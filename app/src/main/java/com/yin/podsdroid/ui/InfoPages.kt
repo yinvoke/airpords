@@ -110,13 +110,22 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback:
     UpdateSection(result, state.checkingUpdate, actions.checkUpdate, ::open)
     Caption(stringResource(R.string.caption_experimental))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOf({
-            ToggleRow(
-                stringResource(R.string.smart_scan), state.settings.smartScan,
-                note = stringResource(R.string.smart_scan_note),
-                onChange = actions.smartScan,
-            )
-        }))
+        Rows(buildList {
+            // 控制通道打不开的机型才有：一直开着，不能关，只是告诉用户现在用的是兼容模式；点它时说明为什么关不了
+            if (state.oldSystem) add {
+                BaseRow(
+                    stringResource(R.string.compat_scan), note = stringResource(R.string.limited_body),
+                    onClick = { Toast.makeText(ctx, R.string.compat_scan_locked, Toast.LENGTH_SHORT).show() },
+                ) { Switch(true) }
+            }
+            add {
+                ToggleRow(
+                    stringResource(R.string.smart_scan), state.settings.smartScan,
+                    note = stringResource(R.string.smart_scan_note),
+                    onChange = actions.smartScan,
+                )
+            }
+        })
     }
     ResetSection(actions.reset)
 }
