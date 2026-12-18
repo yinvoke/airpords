@@ -48,7 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
@@ -82,6 +85,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -228,21 +233,35 @@ object ConnectPopup {
         )
     }
 
+    /** 胶囊最宽多少：竖屏手机都到不了，横屏、折叠屏、平板上不再拉满整个屏幕 */
+    private val MaxWidth = 420.dp
+
+    /** 贴边的一圈淡阴影：把胶囊的上沿也勾出来 */
+    private val EdgeShadow = Shadow(radius = 6.dp, color = Color.Black.copy(alpha = 0.08f), offset = DpOffset(0.dp, 1.dp))
+    /** 大而柔、往下沉的阴影 */
+    private val DropShadow = Shadow(radius = 22.dp, color = Color.Black.copy(alpha = 0.12f), spread = (-4).dp, offset = DpOffset(0.dp, 8.dp))
+
     private val GaugeText = Ds.Foot.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", fontSize = 11.sp, lineHeight = 14.sp)
 
-    /** 弹窗本身：一条圆角的横条 */
+    /** 弹窗本身：一条胶囊形的横条 */
     @Composable
     private fun Banner(c: Content, topInsetPx: Int, onClick: () -> Unit) {
         val p = LocalPalette.current
         // 有的系统已经把悬浮窗放在状态栏下面了，有的从屏幕最顶上算起：
         // 看窗口实际在屏幕上的位置，只补还差的那一段，让横条正好贴在状态栏下面
+        // 横向同理：横屏时窗口可能让开挖孔或导航栏，比屏幕窄、也不居中，胶囊按屏幕中线摆
         val view = LocalView.current
+        var windowX by remember { mutableIntStateOf(0) }
         var windowY by remember { mutableIntStateOf(0) }
+        var screenWidth by remember { mutableIntStateOf(0) }
         DisposableEffect(view) {
             val xy = IntArray(2)
+            val wm = view.context.getSystemService(WindowManager::class.java)
             val listener = ViewTreeObserver.OnGlobalLayoutListener {
                 view.getLocationOnScreen(xy)
+                windowX = xy[0]
                 windowY = xy[1]
+                screenWidth = wm.maximumWindowMetrics.bounds.width()
             }
             view.viewTreeObserver.addOnGlobalLayoutListener(listener)
             onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(listener) }
@@ -261,10 +280,23 @@ object ConnectPopup {
         Row(
             Modifier
                 .fillMaxWidth()
-                // 左右多留一些，不要占满整个屏幕宽
-                .padding(start = Ds.s8, end = Ds.s8, top = top + Ds.s1, bottom = Ds.s5)
-                .shadow(16.dp, Ds.CardShape)
-                .clip(Ds.CardShape)
+                // 左右留一些，不要占满整个屏幕宽。上下留出阴影淡出的地方：
+                // 窗口外面画不了，阴影散到窗口边上会被切出一道硬边
+                .padding(start = Ds.s6, end = Ds.s6, top = top + Ds.s3, bottom = Ds.s8)
+                // 屏幕宽的时候不超过 MaxWidth，对准屏幕中线；摆不下就贴着窗口边
+                .layout { measurable, constraints ->
+                    val card = measurable.measure(constraints.copy(minWidth = 0))
+                    val free = (constraints.maxWidth - card.width).coerceAtLeast(0)
+                    val margin = Ds.s6.roundToPx()
+                    val x = if (screenWidth == 0) free / 2 else (screenWidth / 2 - windowX - margin - card.width / 2).coerceIn(0, free)
+                    layout(constraints.maxWidth, card.height) { card.place(x, 0) }
+                }
+                .widthIn(max = MaxWidth)
+                .fillMaxWidth()
+                // 两头整圆的胶囊形
+                .dropShadow(Ds.FullShape, DropShadow)
+                .dropShadow(Ds.FullShape, EdgeShadow)
+                .clip(Ds.FullShape)
                 .background(p.surface)
                 .pointerInput(Unit) {
                     // 往上划：提前收起
@@ -275,7 +307,8 @@ object ConnectPopup {
                     }
                 }
                 .clickable(onClick = onClick)
-                .padding(start = Ds.s5, end = Ds.s4, top = Ds.s3, bottom = Ds.s3),
+                // 内边距让最右边的圆环和胶囊右端的半圆大致同心，斜上方不会贴着边
+                .padding(horizontal = Ds.s6, vertical = Ds.s4),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
