@@ -44,7 +44,7 @@ object Ds {
     val CardShape = RoundedCornerShape(32.dp)   // 卡片、容器
     val InnerShape = RoundedCornerShape(24.dp)  // 卡片里贴边的元素（32 − 8）
     val SmallShape = RoundedCornerShape(16.dp)  // 再往里一层、菜单
-    val FullShape = CircleShape                 // 按钮、开关、状态点
+    val FullShape = CircleShape                 // 按钮、开关、状态点、连接弹窗
 
     // 间距：4 的倍数
     val s1 = 4.dp
