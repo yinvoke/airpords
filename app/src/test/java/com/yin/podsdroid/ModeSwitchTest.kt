@@ -15,6 +15,19 @@ class ModeSwitchTest {
     private fun AapState.write(mode: ListeningMode) =
         requestMode(mode).let { it.beginModeWrite(requireNotNull(it.pendingMode)) }
 
+    @Test fun identicalControlsReuseStateButChangesToTheSecondByteStillApply() {
+        val mute = AapMessage.Control(Aap.Ctl.CALL_MANAGEMENT, 0, 3)
+        val s = AapState().reported(mute)
+        assertSame(s, s.reported(mute.copy()))
+        assertEquals(2, s.reported(mute.copy(value2 = 2)).controls2[mute.id])
+    }
+
+    @Test fun identicalModeReportStillConfirmsThePendingRequest() {
+        val pending = AapState().receive(ANC).write(ANC)
+        assertNotNull(pending.pendingMode)
+        assertNull(pending.receive(ANC).pendingMode)
+    }
+
     @Test fun delayedPreviousReportCannotMoveSelectionAwayFromAdaptive() {
         // 0.5.2 真机顺序：先点降噪，再点自适应。旧回包比目标回包早 1344 ms。
         for (previous in listOf(ANC, OFF, TRANSPARENCY)) {

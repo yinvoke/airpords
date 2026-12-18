@@ -105,6 +105,8 @@ data class AapState(
     fun reported(msg: AapMessage.Control): AapState {
         val isMode = msg.id == Aap.Ctl.LISTENING_MODE && ListeningMode.of(msg.value) != null
         val isStrength = msg.id == Aap.Ctl.AUTO_ANC_STRENGTH
+        // 普通设置重复上报时复用当前状态；模式和强度仍要处理待确认的请求。
+        if (!isMode && !isStrength && controls[msg.id] == msg.value && controls2[msg.id] == msg.value2) return this
         return copy(
             controls = controls + (msg.id to msg.value),
             controls2 = controls2 + (msg.id to msg.value2),
