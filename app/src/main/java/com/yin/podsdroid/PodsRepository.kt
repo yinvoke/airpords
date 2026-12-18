@@ -70,6 +70,9 @@ import java.time.format.DateTimeFormatter
 internal fun shouldConnect(linked: Boolean?, candidates: Int, force: Boolean) =
     candidates > 0 && (force || linked == true || (linked == null && candidates == 1))
 
+/** 控制通道接通后要不要替用户请系统连音频：只在系统明确说这副耳机的音频没连着时。正在连、读不到状态都不动 */
+internal fun audioMissing(a2dpState: Int?) = a2dpState == BluetoothProfile.STATE_DISCONNECTED
+
 /** 从这个系统版本起，普通应用才能稳定打开 AirPods 的控制通道（Android 17）。 */
 const val FULL_SUPPORT_SDK = 37
 
@@ -313,6 +316,7 @@ class PodsRepository(private val app: Application) {
             appUpdate.value = AppUpdate.fromCache(version, notes, url, currentVersion())
         }
         scope.launch { watchConnection() }
+        scope.launch { watchAudio() }
         scope.launch { watchFirmware() }
         scope.launch { watchLowBattery() }
         scope.launch { watchEar() }
@@ -604,28 +608,11 @@ class PodsRepository(private val app: Application) {
         aap.markConnecting(device)
         audioRequest = scope.launch {
             val proxy = withTimeoutOrNull(AUDIO_PROXY_MS) { a2dpProxy(a) }
-            val accepted = proxy != null && runCatching {
-                proxy.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(proxy, device) as? Boolean
-            }.getOrNull() == true
+            val accepted = proxy != null && askAudio(proxy, device)
             diagnostics.record(Event.AUDIO_REQUEST, if (accepted) 1 else 0)
-            var up = false
-            if (accepted) {
-                log("请系统连接 ${device.name} 的音频")
-                var connecting = false
-                var waited = 0L
-                while (waited < AUDIO_WAIT_MS) {
-                    val state = runCatching { proxy?.getConnectionState(device) }.getOrNull()
-                    if (deviceLink(device) == true || state == BluetoothProfile.STATE_CONNECTED) {
-                        up = true
-                        break
-                    }
-                    if (state == BluetoothProfile.STATE_CONNECTING) connecting = true
-                    // 连过又掉回未连接是没连上；一直没开始连是系统没理这次请求
-                    else if (connecting || waited >= AUDIO_START_MS) break
-                    delay(AUDIO_POLL_MS)
-                    waited += AUDIO_POLL_MS
-                }
-            }
+            if (accepted) log("请系统连接 ${device.name} 的音频")
+            // 这里链路起来就算数：控制通道只需要链路，音频有没有跟上由 watchAudio 再核对
+            val up = proxy != null && accepted && awaitAudio(proxy, device, linkCounts = true)
             proxy?.let { runCatching { a.closeProfileProxy(BluetoothProfile.A2DP, it) } }
             if (up) {
                 diagnostics.record(Event.AUDIO_LINK_UP)
@@ -635,6 +622,70 @@ class PodsRepository(private val app: Application) {
                 log(if (accepted) "系统没能连上音频，改为直接连控制通道" else "系统不接受应用请求音频连接，直接连控制通道")
                 fallback()
             }
+        }
+    }
+
+    /** 请系统连这副耳机的音频（隐藏接口）。@return 系统接没接这次请求 */
+    private fun askAudio(proxy: BluetoothProfile, device: BluetoothDevice): Boolean = runCatching {
+        proxy.javaClass.getMethod("connect", BluetoothDevice::class.java).invoke(proxy, device) as? Boolean
+    }.getOrNull() == true
+
+    /** 请求发出后等音频连上。@param linkCounts 耳机连上手机（链路起来）就算数，不等音频本身 */
+    private suspend fun awaitAudio(proxy: BluetoothProfile, device: BluetoothDevice, linkCounts: Boolean): Boolean {
+        var connecting = false
+        var waited = 0L
+        while (waited < AUDIO_WAIT_MS) {
+            val state = runCatching { proxy.getConnectionState(device) }.getOrNull()
+            if (state == BluetoothProfile.STATE_CONNECTED || (linkCounts && deviceLink(device) == true)) return true
+            if (state == BluetoothProfile.STATE_CONNECTING) connecting = true
+            // 连过又掉回未连接是没连上；一直没开始连是系统没理这次请求
+            else if (connecting || waited >= AUDIO_START_MS) return false
+            delay(AUDIO_POLL_MS)
+            waited += AUDIO_POLL_MS
+        }
+        return false
+    }
+
+    /**
+     * 控制通道每次接通后核对一次系统的音频。耳机有时自己连上手机却不带音频：界面显示已连接，声音还从手机出，
+     * 要到系统蓝牙里再点一次耳机才行。这里替用户请系统连一次。
+     * 每次接通只查一次：之后用户自己在系统里断开音频，不会被连回去。
+     */
+    private suspend fun watchAudio() {
+        aap.state.map { (it.connection as? AapConnection.Connected)?.address }.distinctUntilChanged().collectLatest { address ->
+            if (address == null) return@collectLatest
+            // 正常情况下音频和链路几乎同时起来，这时早就连好了；留一点时间给慢半拍的
+            delay(AUDIO_CHECK_MS)
+            ensureAudio(address)
+        }
+    }
+
+    private suspend fun ensureAudio(address: String) {
+        if (!hasBluetoothPermission()) return
+        val a = adapter ?: return
+        val device = currentDevice?.takeIf { it.address == address } ?: return
+        val proxy = withTimeoutOrNull(AUDIO_PROXY_MS) { a2dpProxy(a) }
+        try {
+            val state = runCatching { proxy?.getConnectionState(device) }.getOrNull()
+            diagnostics.record(Event.AUDIO_CHECK, state ?: -1)
+            if (proxy == null || !audioMissing(state)) return log("核对音频：" + when (state) {
+                BluetoothProfile.STATE_CONNECTED -> "已连上"
+                null -> "读不到状态"
+                else -> "正在连接或断开"
+            })
+            val accepted = askAudio(proxy, device)
+            diagnostics.record(Event.AUDIO_REQUEST, if (accepted) 1 else 0)
+            if (!accepted) return log("${device.name} 已连接但音频没连上，系统不接受应用请求音频连接")
+            log("${device.name} 已连接但音频没连上，请系统连接音频")
+            if (awaitAudio(proxy, device, linkCounts = false)) {
+                diagnostics.record(Event.AUDIO_LINK_UP)
+                log("音频已连上")
+            } else {
+                diagnostics.record(Event.AUDIO_TIMEOUT)
+                log("系统没能连上音频")
+            }
+        } finally {
+            proxy?.let { runCatching { a.closeProfileProxy(BluetoothProfile.A2DP, it) } }
         }
     }
 
@@ -1023,6 +1074,8 @@ class PodsRepository(private val app: Application) {
         /** 等音频连上的上限；耳机不在身边时系统自己约 5 秒就会放弃 */
         const val AUDIO_WAIT_MS = 8000L
         const val AUDIO_POLL_MS = 250L
+        /** 控制通道接通后过这么久核对音频 */
+        const val AUDIO_CHECK_MS = 2000L
         const val UPDATE_CHECK_MS = 12 * 60 * 60 * 1000L
     }
 }
