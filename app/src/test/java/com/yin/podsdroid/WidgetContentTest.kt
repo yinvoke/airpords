@@ -1,11 +1,14 @@
 package com.yin.podsdroid
 
+import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.AapState
+import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.aap.PodBattery
 import com.yin.podsdroid.ble.BleStatus
 import com.yin.podsdroid.widget.WidgetContent.Link
+import com.yin.podsdroid.widget.toggleTarget
 import com.yin.podsdroid.widget.widgetContent
 import org.junit.Assert.*
 import org.junit.Test
@@ -115,6 +118,37 @@ class WidgetContentTest {
         assertEquals(80, system.widgetContent(null).system)
         assertTrue(system.levels().any)
         assertEquals(80, system.levels().lowestPod)
+    }
+
+    private val connected = AapConnection.Connected("AirPods", "00:11")
+    private fun modeControls(mode: ListeningMode) = mapOf(Aap.Ctl.LISTENING_MODE to mode.code)
+
+    @Test fun modeButtonsFollowTheMainScreenRule() {
+        // 连着、耳机支持降噪：显示模式按钮，选中耳机报的模式
+        val anc = UiState(aap = AapState(connection = connected, info = info("y's airpods5", "A3441"), controls = modeControls(ListeningMode.ANC)))
+            .widgetContent(null)
+        assertTrue(anc.modes)
+        assertEquals(ListeningMode.ANC, anc.mode)
+        // AirPods 4（不带降噪）不显示
+        assertFalse(UiState(aap = AapState(connection = connected, info = info("AirPods", "A3053"))).widgetContent(null).modes)
+        // 没连上、兼容模式都不显示
+        assertFalse(UiState().widgetContent(null).modes)
+        assertFalse(UiState(linked = true, oldSystem = true, aap = failed).widgetContent(null).modes)
+    }
+
+    @Test fun tappedModeShowsBeforeTheHeadsetConfirms() {
+        val aap = AapState(connection = connected, controls = modeControls(ListeningMode.ANC))
+            .requestMode(ListeningMode.TRANSPARENCY)
+        assertEquals(ListeningMode.TRANSPARENCY, UiState(aap = aap).widgetContent(null).mode)
+    }
+
+    @Test fun toggleOnlyGoesBetweenTransparencyAndAnc() {
+        assertEquals(ListeningMode.TRANSPARENCY, toggleTarget(ListeningMode.ANC))
+        assertEquals(ListeningMode.ANC, toggleTarget(ListeningMode.TRANSPARENCY))
+        // 在别处切到了关闭、自适应，或者还没读到：点一下回到降噪
+        assertEquals(ListeningMode.ANC, toggleTarget(ListeningMode.OFF))
+        assertEquals(ListeningMode.ANC, toggleTarget(ListeningMode.ADAPTIVE))
+        assertEquals(ListeningMode.ANC, toggleTarget(null))
     }
 
     @Test fun connectingIsItsOwnState() {

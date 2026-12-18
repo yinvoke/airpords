@@ -309,12 +309,14 @@
     <!-- 桌面小组件 -->
     <string name="widget_label">AirPods Battery</string>
     <string name="widget_desc">Battery for each AirPod and the case</string>
+    <string name="widget_mode_label">Noise Control</string>
+    <string name="widget_mode_desc">Switch between Transparency, Adaptive and ANC</string>
+    <string name="widget_mode_unsupported">No noise control</string>
     <string name="widget_tap_to_connect">Tap to connect</string>
     <string name="page_widgets">Home screen widgets</string>
     <string name="widget_mini">2 × 1</string>
     <string name="widget_small">2 × 2</string>
     <string name="widget_wide">4 × 2</string>
-    <string name="widget_add_to_home">Add</string>
     <string name="widget_style">Style</string>
     <string name="widget_style_solid">Solid</string>
     <string name="widget_style_glass">Glass</string>
@@ -322,11 +324,13 @@
     <string name="widget_shortcut_note">Turn on Home screen shortcuts under Other permissions first, then add widgets from here.</string>
     <string name="widget_shortcut_toast">Turn on Home screen shortcuts, then come back and tap Add.</string>
     <string name="widget_add_failed">Your launcher didn\'t accept it. Add it by hand with the steps below.</string>
+    <string name="widget_add_title">Add to home screen</string>
+    <string name="widget_add_note">Tap an option below to add it to the home screen.</string>
     <string name="widget_manual">Add by hand</string>
     <string name="widget_step_hold">Touch and hold an empty spot on the home screen.</string>
     <string name="widget_step_widgets">Tap Widgets.</string>
     <string name="widget_step_xiaomi_all">Tap Widgets, then open All apps.</string>
     <string name="widget_step_xiaomi_android">Scroll to the bottom and open Android widgets.</string>
-    <string name="widget_step_find">Find %1$s and drag a size onto the home screen.</string>
-    <string name="widget_hint">Widgets show the battery the app has read. If the system stops the app, they stop updating. Tap a widget to reconnect.</string>
+    <string name="widget_step_find">Find %1$s and drag a widget onto the home screen.</string>
+    <string name="widget_hint">Widgets show the battery and noise control mode the app has read. If the system stops the app, they stop updating. Tap a widget to reconnect.</string>
 </resources>

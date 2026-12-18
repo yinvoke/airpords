@@ -188,12 +188,59 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <!-- 第四格空着；没连上时在这里写一行状态（「轻点连接」「未连接」） -->
+            <!-- 第四格：连着并且耳机支持降噪时是通透 / 降噪切换键；没连上时写一行状态（「轻点连接」「未连接」）；其余时候空着 -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:gravity="center">
+
+                <!-- 和另外三格一样：54dp 的圆 + 16dp 高的一行字。圆底由 BatteryWidget 着成 ink 色，图标是当前模式 -->
+                <LinearLayout
+                    android:id="@+id/mode_toggle"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="54dp"
+                        android:layout_height="54dp">
+
+                        <ImageView
+                            android:id="@+id/mode_toggle_pill"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:importantForAccessibility="no"
+                            android:scaleType="fitXY"
+                            android:src="@drawable/widget_circle"
+                            android:tint="@color/widget_ink" />
+
+                        <ImageView
+                            android:id="@+id/mode_toggle_icon"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_mode_anc"
+                            android:tint="@color/widget_on_ink" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/mode_toggle_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="16dp"
+                        android:layout_marginTop="3dp"
+                        android:fontFamily="sans-serif"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/mode_anc"
+                        android:textColor="@color/widget_ink"
+                        android:textFontWeight="600"
+                        android:textSize="13sp" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/widget_status"

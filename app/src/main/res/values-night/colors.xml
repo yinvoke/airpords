@@ -8,4 +8,5 @@
     <color name="widget_on">#FF30D158</color>
     <color name="widget_warn">#FFFF9F0A</color>
     <color name="widget_danger">#FFFF453A</color>
+    <color name="widget_on_ink">#FF1D1D1F</color>
 </resources>

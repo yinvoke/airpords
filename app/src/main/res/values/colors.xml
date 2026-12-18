@@ -16,6 +16,8 @@
     <color name="widget_on">#FF34C759</color>
     <color name="widget_warn">#FFFF9500</color>
     <color name="widget_danger">#FFFF3B30</color>
+    <!-- 选中的模式按钮上的图标：ink 底上的颜色 -->
+    <color name="widget_on_ink">#FFFFFFFF</color>
 
     <color name="widget_glass_bg">#804C4C4E</color>
     <color name="widget_glass_edge">#1FFFFFFF</color>
@@ -26,4 +28,5 @@
     <color name="widget_glass_on">#FF30D158</color>
     <color name="widget_glass_warn">#FFFF9F0A</color>
     <color name="widget_glass_danger">#FFFF453A</color>
+    <color name="widget_glass_on_ink">#FF1D1D1F</color>
 </resources>

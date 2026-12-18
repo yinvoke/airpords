@@ -53,8 +53,8 @@ import com.yin.podsdroid.UiState
 import com.yin.podsdroid.widget.BatteryWidget
 
 /**
- * 「桌面小组件」：一块台子上按桌面的样子摆着三种尺寸的实时预览，下面是样式和「添加到桌面」，
- * 再下面写手动添加的步骤。小米桌面把普通安卓小组件放在「安卓小部件」里，步骤单独写。
+ * 「桌面小组件」：一块台子上按桌面的样子摆着所有小组件的实时预览，下面是样式；
+ * 再下面是「添加到桌面」（桌面支持时）和手动添加的步骤。小米桌面把普通安卓小组件放在「安卓小部件」里，步骤单独写。
  */
 @Composable
 fun ColumnScope.WidgetsContent(state: UiState) {
@@ -89,7 +89,7 @@ fun ColumnScope.WidgetsContent(state: UiState) {
 
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        // 三种尺寸按桌面上的样子摆在一块「桌面」上：上面一行 2×2 和 2×1，下面 4×2。
+        // 所有小组件按桌面上的样子摆在一块「桌面」上：左上 2×2，右边上下两个 2×1（电量、降噪模式），下面 4×2。
         // 底下垫一张抽象壁纸（几团彩色光），亮处暗处都有：纯色的小组件看得出边，玻璃的看得出半透明。
         // 读不到用户自己的壁纸：Android 13 起要特殊权限
         BoxWithConstraints(
@@ -108,39 +108,53 @@ fun ColumnScope.WidgetsContent(state: UiState) {
             Column(Modifier.padding(Ds.s3), verticalArrangement = Arrangement.spacedBy(GRID_GAP * scale)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(GRID_WIDTH * scale - BatteryWidget.Size.SMALL.previewWidth * scale * 2)) {
                     WidgetPreview(BatteryWidget.Size.SMALL, content, style, scale)
-                    WidgetPreview(BatteryWidget.Size.MINI, content, style, scale)
+                    Column(verticalArrangement = Arrangement.spacedBy(GRID_GAP * scale)) {
+                        WidgetPreview(BatteryWidget.Size.MINI, content, style, scale)
+                        WidgetPreview(BatteryWidget.Size.MODE, content, style, scale)
+                    }
                 }
                 WidgetPreview(BatteryWidget.Size.WIDE, content, style, scale)
             }
         }
-        Rows(buildList {
-            // 样式对桌面上已经放好的小组件也生效
-            add {
-                ChoiceRow(
-                    stringResource(R.string.widget_style),
-                    listOf(0 to stringResource(R.string.widget_style_solid), 1 to stringResource(R.string.widget_style_glass)),
-                    selected = if (glass) 1 else 0,
-                ) {
-                    glass = it == 1
-                    prefs.setWidgetGlass(glass)
-                    BatteryWidget.refreshAll(ctx)
+        // 样式对桌面上已经放好的小组件也生效
+        ChoiceRow(
+            stringResource(R.string.widget_style),
+            listOf(0 to stringResource(R.string.widget_style_solid), 1 to stringResource(R.string.widget_style_glass)),
+            selected = if (glass) 1 else 0,
+        ) {
+            glass = it == 1
+            prefs.setWidgetGlass(glass)
+            BatteryWidget.refreshAll(ctx)
+        }
+    }
+
+    // 「添加到桌面」单独一块，标题下面写一句怎么用，免得看不出这些按钮是添加用的
+    if (canPin) {
+        Caption(stringResource(R.string.widget_add_title), note = stringResource(R.string.widget_add_note))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            Rows(buildList {
+                if (!shortcutOk) add {
+                    BaseRow(stringResource(R.string.widget_shortcut_title), note = stringResource(R.string.widget_shortcut_note)) {
+                        SmallButton(stringResource(R.string.turn_on)) { KeepAlive.openAppPermissions(ctx) }
+                    }
                 }
-            }
-            if (canPin && !shortcutOk) add {
-                BaseRow(stringResource(R.string.widget_shortcut_title), note = stringResource(R.string.widget_shortcut_note)) {
-                    SmallButton(stringResource(R.string.turn_on)) { KeepAlive.openAppPermissions(ctx) }
-                }
-            }
-            if (canPin) add {
-                BaseRow(stringResource(R.string.widget_add_to_home)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
-                        for (size in listOf(BatteryWidget.Size.MINI, BatteryWidget.Size.SMALL, BatteryWidget.Size.WIDE)) {
-                            SmallButton(stringResource(size.title)) { pin(size) }
+                // 两种小组件各一行：都有 2×1，写在一行里分不清
+                add {
+                    BaseRow(stringResource(R.string.widget_label)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
+                            for (size in listOf(BatteryWidget.Size.MINI, BatteryWidget.Size.SMALL, BatteryWidget.Size.WIDE)) {
+                                SmallButton(stringResource(size.title)) { pin(size) }
+                            }
                         }
                     }
                 }
-            }
-        })
+                add {
+                    BaseRow(stringResource(R.string.widget_mode_label)) {
+                        SmallButton(stringResource(BatteryWidget.Size.MODE.title)) { pin(BatteryWidget.Size.MODE) }
+                    }
+                }
+            })
+        }
     }
 
     Caption(stringResource(R.string.widget_manual))
@@ -158,7 +172,7 @@ fun ColumnScope.WidgetsContent(state: UiState) {
     Hint(stringResource(R.string.widget_hint))
 }
 
-/** 桌面上 4 列的宽度（2×2 和 2×1 并排正好占满）和行间距，按小米 14 量的 */
+/** 桌面上 4 列的宽度（2×2 和 2×1 并排正好占满）和行间距，按小米 14 量的。两个 2×1 叠起来比 2×2 矮，放得下 */
 private val GRID_WIDTH = 350.dp
 private val GRID_GAP = 16.dp
 
@@ -216,6 +230,7 @@ private val BatteryWidget.Size.title: Int
         BatteryWidget.Size.MINI -> R.string.widget_mini
         BatteryWidget.Size.SMALL -> R.string.widget_small
         BatteryWidget.Size.WIDE -> R.string.widget_wide
+        BatteryWidget.Size.MODE -> R.string.widget_mini
     }
 
 /** 小米 14 桌面上量到的实际大小 */
@@ -224,7 +239,7 @@ private val BatteryWidget.Size.previewWidth: Dp
 
 private val BatteryWidget.Size.previewHeight: Dp
     get() = when (this) {
-        BatteryWidget.Size.MINI -> 80.dp
+        BatteryWidget.Size.MINI, BatteryWidget.Size.MODE -> 80.dp
         BatteryWidget.Size.SMALL -> 187.dp
         BatteryWidget.Size.WIDE -> 186.dp
     }
