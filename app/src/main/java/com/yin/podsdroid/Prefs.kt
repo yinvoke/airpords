@@ -79,11 +79,13 @@ class Prefs(context: Context) {
      */
     fun savedControls(address: String): Map<Int, Pair<Int, Int>> = decodeControls(sp.getString(K_CONTROLS + address, null))
 
+    @Synchronized
     fun saveControl(address: String, id: Int, value: Int, value2: Int) {
         val next = savedControls(address) + (id to (value to value2))
         sp.edit().putString(K_CONTROLS + address, encodeControls(next)).apply()
     }
 
+    @Synchronized
     fun forgetControls(address: String) {
         sp.edit().remove(K_CONTROLS + address).apply()
     }
