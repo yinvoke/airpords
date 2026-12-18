@@ -1,6 +1,7 @@
 package com.yin.podsdroid.notify
 
 import com.yin.podsdroid.aap.AirPodsModels
+import com.yin.podsdroid.aap.ListeningMode
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -18,6 +19,7 @@ import com.yin.podsdroid.UiState
 import com.yin.podsdroid.deviceName
 import com.yin.podsdroid.levels
 import com.yin.podsdroid.text
+import com.yin.podsdroid.ui.labelRes
 
 object Notifications {
     const val ID_STATUS = 1
@@ -73,12 +75,23 @@ object Notifications {
     private fun smallIcon(state: UiState) =
         if (AirPodsModels.isPro(state.aap.info?.modelNumber)) R.drawable.ic_stat_pods_pro else R.drawable.ic_stat_pods
 
-    /** 常驻通知：标题是耳机名，内容是电量 */
+    /** 常驻通知的内容：电量，耳机报了模式时接在末尾，例如"左 96% · 右 95% · 降噪" */
+    private fun statusText(context: Context, state: UiState): String {
+        val levels = state.levels()
+        val battery = levels.text(context)
+        // 电量还没读到时只显示"正在读取电量…"，后面不接模式
+        val mode = state.aap.displayMode?.takeIf { levels.any } ?: return battery
+        // 「关闭」单独接在电量后面看不出关的是什么，换成说全的那条
+        val label = if (mode == ListeningMode.OFF) R.string.notif_mode_off else mode.labelRes
+        return "$battery · ${context.getString(label)}"
+    }
+
+    /** 常驻通知：标题是耳机名，内容是电量和当前模式 */
     fun status(context: Context, state: UiState): Notification =
         NotificationCompat.Builder(context, CH_STATUS)
             .setSmallIcon(smallIcon(state))
             .setContentTitle(state.deviceName)
-            .setContentText(state.levels().text(context))
+            .setContentText(statusText(context, state))
             .setContentIntent(openApp(context))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
