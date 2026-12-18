@@ -129,6 +129,8 @@ class PodsActions(
     val hideRecents: (Boolean) -> Unit,
     /** 省电扫描（实验性） */
     val smartScan: (Boolean) -> Unit,
+    /** 关掉主页的兼容模式提示 */
+    val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
     /** 在系统蓝牙里取消配对这副耳机；返回 false 表示要用户自己去系统设置里删 */
     val forget: () -> Boolean,
@@ -232,8 +234,14 @@ private fun MainPage(
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
             Header(state)
             Stage(state)
-            if (state.limited) LimitedPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
-            else if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
+            // 提示可以关掉；但定位关着、读不到电量时还要靠它告诉用户去打开定位
+            val needLocation = state.locationOff && state.ble == null
+            if (state.limited) {
+                // 关掉以后这里什么都不放：兼容模式下控制通道本来就连不上，不显示「正在连接」
+                if (!state.settings.limitedHintDismissed || needLocation) {
+                    LimitedPanel(state, needLocation, actions.reconnect, actions.dismissLimited) { onOpen(Page.Feedback) }
+                }
+            } else if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
                 ModeDock(state, actions) { onOpen(Page.Feedback) }
             }
@@ -441,17 +449,21 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
 
 /** 兼容模式的说明：系统版本低，只能显示电量 */
 @Composable
-private fun LimitedPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, onFeedback: () -> Unit) {
+private fun LimitedPanel(
+    state: UiState,
+    /** 定位关着时系统不把耳机广播交给 App：这时读不到左右耳和充电盒的电量，打开定位就好 */
+    needLocation: Boolean,
+    onReconnect: (ConnectAction) -> Unit,
+    onDismiss: () -> Unit,
+    onFeedback: () -> Unit,
+) {
     val p = LocalPalette.current
-    val hasBattery = state.levels().any
     val ctx = LocalContext.current
-    // 定位关着时系统不把耳机广播交给 App：这时读不到左右耳和充电盒的电量，打开定位就好
-    val needLocation = state.locationOff && state.ble == null
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
         Column(Modifier.padding(Ds.s5)) {
             Text(stringResource(R.string.limited_title), style = Ds.Title, color = p.ink)
             Spacer(Modifier.height(Ds.s1))
-            Text(stringResource(if (hasBattery) R.string.limited_body else R.string.limited_body_no_battery), style = Ds.Body, color = p.ink2)
+            Text(stringResource(R.string.limited_body), style = Ds.Body, color = p.ink2)
             if (needLocation) {
                 Spacer(Modifier.height(Ds.s3))
                 Text(stringResource(R.string.limited_location), style = Ds.Body, color = p.ink2)
@@ -468,6 +480,7 @@ private fun LimitedPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, o
                     }
                 }
                 TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.got_it), style = Ds.Label, color = p.ink2) }
             }
         }
     }

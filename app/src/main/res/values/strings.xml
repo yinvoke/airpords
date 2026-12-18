@@ -76,8 +76,7 @@
     <string name="cant_connect_title">Can\'t connect to AirPods</string>
     <string name="cant_connect_body">Make sure your AirPods are connected to this phone and can play audio, then try again. If they\'re connected to another device, switch them back in Bluetooth settings.</string>
     <string name="limited_title">Limited features</string>
-    <string name="limited_body">Due to a system compatibility issue, this phone can only show your AirPods battery. Switching listening modes and changing AirPods settings aren\'t available. Update to Android 17 for all features.</string>
-    <string name="limited_body_no_battery">Due to a system compatibility issue, this phone can\'t read your AirPods battery right now. Switching listening modes and changing AirPods settings aren\'t available either. Update to Android 17 for all features.</string>
+    <string name="limited_body">This phone\'s Android version is too old, and a Bluetooth bug keeps some features from working. Compatibility mode is turned on. Some features aren\'t available in compatibility mode.</string>
     <string name="limited_no_battery">No battery data</string>
     <string name="limited_location">Location is turned off on this phone, so the system doesn\'t provide your AirPods battery. Turn it on to see battery levels.</string>
     <string name="open_location">Turn on location</string>
@@ -277,6 +276,8 @@
     <string name="hide_recents">Hide from Recents</string>
     <string name="caption_experimental">Experimental</string>
     <string name="smart_scan">Battery Optimization</string>
+    <string name="compat_scan">Compatibility Mode</string>
+    <string name="compat_scan_locked">This option can\'t be turned off. The app won\'t work properly without it</string>
     <string name="smart_scan_note">Reduces battery use by optimizing how the app communicates with your AirPods. Turn this off if anything looks wrong</string>
     <string name="lock_title">Lock in Recents</string>
     <string name="got_it">Got It</string>
@@ -324,6 +325,7 @@
     <string name="widget_shortcut_title">Allow adding to home screen</string>
     <string name="widget_shortcut_note">Turn on Home screen shortcuts under Other permissions first, then add widgets from here.</string>
     <string name="widget_shortcut_toast">Turn on Home screen shortcuts, then come back and tap Add.</string>
+    <string name="widget_added">Added to Home Screen</string>
     <string name="widget_add_failed">Your launcher didn\'t accept it. Add it by hand with the steps below.</string>
     <string name="widget_add_title">Add to home screen</string>
     <string name="widget_add_note">Tap an option below to add it to the home screen.</string>

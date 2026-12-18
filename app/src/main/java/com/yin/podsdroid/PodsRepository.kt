@@ -352,6 +352,7 @@ class PodsRepository(private val app: Application) {
         scope.launch { watchEar() }
         scope.launch { watchEvents() }
         scope.launch { BatteryWidget.watch(app, state, prefs) }
+        scope.launch { oldSystem.collect { BatteryWidget.setModeWidgetAvailable(app, !it) } }
     }
 
     fun hasBluetoothPermission() =
@@ -942,8 +943,9 @@ class PodsRepository(private val app: Application) {
                 drops = 0
             }
             if (connected != wasConnected || limited != wasLimited) {
-                // 省电扫描（实验性）按每次连接判断收不收得到广播；上次放弃过的话，这里重新开始
-                ble?.setHeadsetConnected(connected || limited)
+                // 省电扫描（实验性）按每次连接判断收不收得到广播；上次放弃过的话，这里重新开始。
+                // 兼容模式下收不到广播会换成批量扫描
+                ble?.setHeadsetConnected(connected || limited, limited)
                 if (s.settings.smartScan) syncScan()
             }
             // 记住这个系统版本打不开控制通道；系统升级后指纹会变，自动重新判断

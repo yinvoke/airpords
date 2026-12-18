@@ -22,6 +22,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
+import android.widget.Toast
 import com.yin.podsdroid.MainActivity
 import com.yin.podsdroid.PodsApp
 import com.yin.podsdroid.Prefs
@@ -210,6 +211,18 @@ object BatteryWidget {
             updateAll(context, c, previous)
             previous = c
         }
+    }
+
+    /**
+     * 模式小组件只给能切模式的机型：控制通道打不开的机型上把它的接收器停用，
+     * 桌面的小组件列表里就没有它。这个系统版本后来连通过控制通道时再打开
+     */
+    internal fun setModeWidgetAvailable(context: Context, available: Boolean) {
+        val pm = context.packageManager
+        val component = ComponentName(context, ModeWidget::class.java)
+        val target = if (available) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        if (pm.getComponentEnabledSetting(component) == target) return
+        runCatching { pm.setComponentEnabledSetting(component, target, PackageManager.DONT_KILL_APP) }
     }
 
     /** 样式、语言等变化时重新核对所有尺寸，按当前状态重画一遍 */
@@ -530,5 +543,23 @@ class ModeWidget : BatteryWidgetProvider(BatteryWidget.Size.MODE)
 class ModeTapReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == BatteryWidget.ACTION_MODE) BatteryWidget.onModeTap(context, intent)
+    }
+}
+
+/**
+ * 桌面放好了 App 请求添加的小组件。有的桌面（如小米 10 的 HyperOS 1）直接放上去，不跳回桌面，
+ * 用户看不出加没加上会一直点：这里弹一句提示
+ */
+class WidgetPinnedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        Toast.makeText(context, R.string.widget_added, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        /** 交给 requestPinAppWidget 的成功回调；桌面会往里面塞小组件编号，所以要可变 */
+        fun callback(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 0, Intent(context, WidgetPinnedReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
     }
 }

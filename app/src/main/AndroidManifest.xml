@@ -115,5 +115,9 @@
         <receiver
             android:name=".widget.ModeTapReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".widget.WidgetPinnedReceiver"
+            android:exported="false" />
     </application>
 </manifest>

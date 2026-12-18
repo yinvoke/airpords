@@ -51,6 +51,7 @@ import com.yin.podsdroid.Prefs
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.widget.BatteryWidget
+import com.yin.podsdroid.widget.WidgetPinnedReceiver
 
 /**
  * 「桌面小组件」：一块台子上按桌面的样子摆着所有小组件的实时预览，下面是样式；
@@ -83,7 +84,7 @@ fun ColumnScope.WidgetsContent(state: UiState) {
             KeepAlive.openAppPermissions(ctx)
             return
         }
-        val ok = runCatching { mgr.requestPinAppWidget(ComponentName(ctx, size.provider), null, null) }.getOrDefault(false)
+        val ok = runCatching { mgr.requestPinAppWidget(ComponentName(ctx, size.provider), null, WidgetPinnedReceiver.callback(ctx)) }.getOrDefault(false)
         if (!ok) Toast.makeText(ctx, R.string.widget_add_failed, Toast.LENGTH_LONG).show()
     }
 
@@ -110,7 +111,8 @@ fun ColumnScope.WidgetsContent(state: UiState) {
                     WidgetPreview(BatteryWidget.Size.SMALL, content, style, scale)
                     Column(verticalArrangement = Arrangement.spacedBy(GRID_GAP * scale)) {
                         WidgetPreview(BatteryWidget.Size.MINI, content, style, scale)
-                        WidgetPreview(BatteryWidget.Size.MODE, content, style, scale)
+                        // 控制通道打不开的机型切不了模式，没有模式小组件
+                        if (!state.oldSystem) WidgetPreview(BatteryWidget.Size.MODE, content, style, scale)
                     }
                 }
                 WidgetPreview(BatteryWidget.Size.WIDE, content, style, scale)
@@ -148,7 +150,7 @@ fun ColumnScope.WidgetsContent(state: UiState) {
                         }
                     }
                 }
-                add {
+                if (!state.oldSystem) add {
                     BaseRow(stringResource(R.string.widget_mode_label)) {
                         SmallButton(stringResource(BatteryWidget.Size.MODE.title)) { pin(BatteryWidget.Size.MODE) }
                     }
