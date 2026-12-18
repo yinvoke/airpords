@@ -296,6 +296,7 @@
     <string name="notif_connected">%1$s 已连接</string>
     <string name="notif_low_title">%1$s 电量低</string>
     <string name="notif_low_text">%1$s，请及时充电</string>
+    <string name="notif_mode_off">降噪关闭</string>
 
     <!-- Model names (the English text is what the code stores) -->
     <string name="model_gen_1">第1代</string>

@@ -57,7 +57,7 @@ class PodsService : Service() {
                 // 不刷新，让通知停在断开前的样子，否则会变成"正在读取电量…"，看起来像还在不停地读
                 repo.state
                     .filter { it.limited || it.aap.connection.let { c -> c is AapConnection.Connected || c is AapConnection.Connecting } }
-                    .distinctUntilChangedBy { Triple(it.deviceName, it.levels(), it.limited || it.aap.connection is AapConnection.Connected) }
+                    .distinctUntilChangedBy { listOf(it.deviceName, it.levels(), it.aap.displayMode, it.limited || it.aap.connection is AapConnection.Connected) }
                     .collect { Notifications.updateStatus(this@PodsService, it) }
             }
             launch {

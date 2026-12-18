@@ -297,6 +297,7 @@
     <string name="notif_connected">%1$s connected</string>
     <string name="notif_low_title">%1$s battery low</string>
     <string name="notif_low_text">%1$s. Charge soon.</string>
+    <string name="notif_mode_off">Noise Control Off</string>
 
     <!-- Model names (the English text is what the code stores) -->
     <string name="model_gen_1">1st generation</string>
