@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 电量圆环的底环：环宽是边长的 1/11（内半径 = 边长 / 2.444），和 BatteryWidget.arc 画的那段弧一致 -->
+<!-- 电量圆环的底环：环宽是边长的 1/11（内半径 = 边长 / 2.444），和电量弧 widget_arc_*（编译时生成，见 app/build.gradle.kts）一致 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="ring"
     android:innerRadiusRatio="2.444"

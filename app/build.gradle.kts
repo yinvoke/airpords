@@ -1,3 +1,5 @@
+import java.util.Locale
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -68,6 +70,57 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+/**
+ * 小组件的电量弧：1%–100% 每个电量一张画好的矢量图，外加按电量排好的数组 widget_arcs。
+ * 小组件刷新时只换图（setImageResource）：HyperOS 4 的桌面自己重画小组件，
+ * 每次发过去的位图会停在旧电量上，setImageLevel 不在它的白名单里、直接被丢掉。
+ * 弧从 12 点顺时针，圆头，粗细和底环 widget_ring_track 一致（边长的 1/11）
+ */
+abstract class WidgetArcsTask : DefaultTask() {
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val res = outputDir.get().asFile.apply { deleteRecursively() }
+        val drawable = File(res, "drawable").apply { mkdirs() }
+        val values = File(res, "values").apply { mkdirs() }
+        val r = 21.82
+        fun n(v: Double) = String.format(Locale.ROOT, "%.2f", v)
+        for (level in 1..100) {
+            val path = if (level == 100) {
+                "M24,2.18 A$r,$r 0 1,1 24,45.82 A$r,$r 0 1,1 24,2.18 Z"
+            } else {
+                val a = Math.toRadians(3.6 * level)
+                val large = if (3.6 * level > 180) 1 else 0
+                "M24,2.18 A$r,$r 0 $large,1 ${n(24 + r * Math.sin(a))},${n(24 - r * Math.cos(a))}"
+            }
+            File(drawable, "widget_arc_$level.xml").writeText(
+                """
+                <vector xmlns:android="http://schemas.android.com/apk/res/android"
+                    android:width="48dp" android:height="48dp"
+                    android:viewportWidth="48" android:viewportHeight="48">
+                    <path android:strokeColor="@color/widget_on" android:strokeWidth="4.36" android:strokeLineCap="round"
+                        android:fillColor="#00000000" android:pathData="$path" />
+                </vector>
+                """.trimIndent() + "\n",
+            )
+        }
+        File(values, "widget_arcs.xml").writeText(
+            (1..100).joinToString("\n", "<resources>\n    <array name=\"widget_arcs\">\n", "\n    </array>\n</resources>\n") {
+                "        <item>@drawable/widget_arc_$it</item>"
+            },
+        )
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<WidgetArcsTask>("generate${variant.name.replaceFirstChar { it.uppercase() }}WidgetArcs")
+        variant.sources.res?.addGeneratedSourceDirectory(task, WidgetArcsTask::outputDir)
     }
 }
 

@@ -10,9 +10,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.Bundle
 import android.os.ParcelUuid
 import android.view.View
@@ -95,11 +92,10 @@ internal fun UiState.widgetContent(last: Prefs.LastDevice?): WidgetContent {
  * 从后台连上以后既起不来常驻通知，又会冒出一次「已连接」弹窗。
  */
 object BatteryWidget {
-    /** @param ringDp 圆环的边长，和布局里的一致 */
-    internal enum class Size(val layout: Int, val ringDp: Int, val provider: Class<out BatteryWidgetProvider>) {
-        MINI(R.layout.widget_mini, 40, BatteryWidgetMini::class.java),
-        SMALL(R.layout.widget_small, 54, BatteryWidgetSmall::class.java),
-        WIDE(R.layout.widget_wide, 64, BatteryWidgetWide::class.java),
+    internal enum class Size(val layout: Int, val provider: Class<out BatteryWidgetProvider>) {
+        MINI(R.layout.widget_mini, BatteryWidgetMini::class.java),
+        SMALL(R.layout.widget_small, BatteryWidgetSmall::class.java),
+        WIDE(R.layout.widget_wide, BatteryWidgetWide::class.java),
     }
 
     /**
@@ -232,8 +228,6 @@ object BatteryWidget {
 
     /** 颜色都给资源 ID，由桌面按当前的深浅色解析，切换深色模式时不用重画 */
     private class Gauges(val context: Context, val v: RemoteViews, val size: Size, val style: Style) {
-        private val ringPx = (size.ringDp * context.resources.displayMetrics.density).toInt()
-
         /** @param label 4×2 圆环下面的名字；在充电时后面跟一个闪电 */
         fun draw(ids: GaugeIds, r: Reading, icon: Int, label: Int) {
             val level = r.level
@@ -260,8 +254,14 @@ object BatteryWidget {
                 return
             }
             val low = levelColor(style, level, r.charging)
-            v.setViewVisibility(ids.arc, View.VISIBLE)
-            v.setImageViewBitmap(ids.arc, arc(level, ringPx))
+            // 每个电量一张画好的弧，只发「换图」。HyperOS 4 的桌面自己重画小组件：
+            // 位图会停在旧电量上，setImageLevel 不在它的白名单里。0% 时什么都不画
+            if (level > 0) {
+                v.setViewVisibility(ids.arc, View.VISIBLE)
+                v.setImageViewResource(ids.arc, arc(context, level))
+            } else {
+                v.setViewVisibility(ids.arc, View.INVISIBLE)
+            }
             v.setColor(ids.arc, "setColorFilter", low ?: style.on)
             v.setTextViewText(ids.text, "$level%")
             v.setColor(ids.text, "setTextColor", low ?: style.ink)
@@ -276,24 +276,9 @@ object BatteryWidget {
         else -> null
     }
 
-    /**
-     * 电量那一段圆弧（圆头）。RemoteViews 里不能自己画，只好画成位图。
-     * 只存透明度（ALPHA_8），颜色由 setColorFilter 套上去，体积只有彩色位图的四分之一。
-     * 粗细和底环 widget_ring_track 一致：边长的 1/11。
-     */
-    private fun arc(level: Int, px: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ALPHA_8)
-        if (level <= 0) return bmp
-        val stroke = px / 11f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            strokeCap = Paint.Cap.ROUND
-        }
-        val inset = stroke / 2
-        Canvas(bmp).drawArc(inset, inset, px - inset, px - inset, -90f, 3.6f * level.coerceAtMost(100), false, paint)
-        return bmp
-    }
+    /** 1%–100% 对应的那张电量弧，编译时生成（app/build.gradle.kts 里的 WidgetArcsTask），颜色由 setColorFilter 套上去 */
+    private fun arc(context: Context, level: Int): Int =
+        context.resources.obtainTypedArray(R.array.widget_arcs).use { it.getResourceId(level.coerceIn(1, 100) - 1, 0) }
 
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
         // 和通知的 PendingIntent 分开（通知用的 requestCode 是 0）
