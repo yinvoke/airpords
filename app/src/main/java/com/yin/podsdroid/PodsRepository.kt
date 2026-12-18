@@ -736,7 +736,7 @@ class PodsRepository(private val app: Application) {
     /** @return false 表示没找到可以出声的蓝牙耳机 */
     fun startFinding(): Boolean {
         diagnostics.record(Event.FIND_REQUEST)
-        val result = runCatching { findSound.start() }.onFailure { log("播放查找提示音失败: $it") }
+        val result = runCatching { currentDevice?.address?.let(findSound::start) ?: false }.onFailure { log("播放查找提示音失败: $it") }
         val ok = result.getOrDefault(false)
         diagnostics.record(when {
             ok -> Event.FIND_STARTED
