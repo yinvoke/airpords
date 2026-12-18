@@ -325,6 +325,7 @@
     <string name="widget_shortcut_title">Allow adding to home screen</string>
     <string name="widget_shortcut_note">Turn on Home screen shortcuts under Other permissions first, then add widgets from here.</string>
     <string name="widget_shortcut_toast">Turn on Home screen shortcuts, then come back and tap Add.</string>
+    <string name="widget_added">Added to Home Screen</string>
     <string name="widget_add_failed">Your launcher didn\'t accept it. Add it by hand with the steps below.</string>
     <string name="widget_add_title">Add to home screen</string>
     <string name="widget_add_note">Tap an option below to add it to the home screen.</string>

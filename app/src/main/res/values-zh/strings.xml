@@ -324,6 +324,7 @@
     <string name="widget_shortcut_title">允许添加到桌面</string>
     <string name="widget_shortcut_note">先在「其他权限」里打开「桌面快捷方式」，才能在这里直接添加。</string>
     <string name="widget_shortcut_toast">打开「桌面快捷方式」后，回来再点「添加」</string>
+    <string name="widget_added">已添加到桌面</string>
     <string name="widget_add_failed">桌面没有接受，请按下面的步骤手动添加</string>
     <string name="widget_add_title">添加到桌面</string>
     <string name="widget_add_note">点击下方选项添加到桌面。</string>
