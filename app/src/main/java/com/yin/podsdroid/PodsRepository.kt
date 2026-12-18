@@ -48,16 +48,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -147,6 +147,28 @@ data class UiState(
     val updateAvailable: Boolean get() = Firmware.isNewer(latestFirmware, aap.info?.firmware)
 }
 
+/** 始终保留最近 300 条。只通知有新内容，日志页在看时才按时间顺序复制一份。 */
+internal class LogBuffer {
+    private val lines = ArrayDeque<String>(CAPACITY)
+    private val changed = MutableSharedFlow<Unit>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val snapshots = changed.map { synchronized(this) { lines.toList() } }
+
+    @Synchronized fun append(line: String) {
+        if (lines.size == CAPACITY) lines.removeFirst()
+        lines.addLast(line)
+        changed.tryEmit(Unit)
+    }
+
+    @Synchronized fun clear() {
+        lines.clear()
+        changed.tryEmit(Unit)
+    }
+
+    private companion object {
+        const val CAPACITY = 300
+    }
+}
+
 /**
  * 耳机的连接和状态，整个进程只有一份（见 [PodsApp.repo]）。
  * 界面关掉以后，前台服务还靠它维持连接、更新通知。
@@ -158,12 +180,13 @@ class PodsRepository(private val app: Application) {
 
     private val adapter: BluetoothAdapter? = app.getSystemService(BluetoothManager::class.java)?.adapter
 
-    private val _logs = MutableStateFlow<List<String>>(emptyList())
+    private val logBuffer = LogBuffer()
     /**
      * 调试日志。故意不放进 [UiState]：收发每个数据包都会写一行，
      * 放进去的话每写一行，主页、弹窗、通知就都要跟着刷新一遍；现在只有打开「调试日志」页时才有人读。
      */
-    val logs: StateFlow<List<String>> = _logs.asStateFlow()
+    val logs: StateFlow<List<String>> = logBuffer.snapshots
+        .stateIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), emptyList())
     private val pairedName = MutableStateFlow<String?>(null)
     private val btOn = MutableStateFlow(adapter?.isEnabled == true)
     private val systemBattery = MutableStateFlow<Int?>(null)
@@ -203,7 +226,7 @@ class PodsRepository(private val app: Application) {
 
     private fun log(msg: String) {
         android.util.Log.d("PodsDroid", msg)
-        _logs.update { (it + "${LocalTime.now().format(timeFmt)}  $msg").takeLast(300) }
+        logBuffer.append("${LocalTime.now().format(timeFmt)}  $msg")
     }
 
     internal val diagnostics = Diagnostics(SystemClock::elapsedRealtime)
@@ -795,7 +818,7 @@ class PodsRepository(private val app: Application) {
     }
 
     fun clearLogs() {
-        _logs.value = emptyList()
+        logBuffer.clear()
         diagnostics.clear()
     }
 

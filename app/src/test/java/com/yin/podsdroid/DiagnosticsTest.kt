@@ -4,10 +4,37 @@ import com.yin.podsdroid.aap.*
 import com.yin.podsdroid.ble.BleStatus
 import com.yin.podsdroid.feedback.*
 import com.yin.podsdroid.feedback.Diagnostics.Event
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 
 class DiagnosticsTest {
+    @Test fun logsWrapWithoutReadersAndSnapshotsSurviveClear() = runBlocking {
+        val buffer = LogBuffer()
+        repeat(725) { buffer.append(it.toString()) }
+        val history = withTimeout(1000) { buffer.snapshots.first() }
+        buffer.clear()
+        assertTrue(withTimeout(1000) { buffer.snapshots.first() }.isEmpty())
+        assertEquals((425..724).map { it.toString() }, history)
+        buffer.append("next")
+        assertEquals(listOf("next"), withTimeout(1000) { buffer.snapshots.first() })
+    }
+
+    @Test fun simultaneousLogWritersKeepCompleteLines() = runBlocking {
+        val buffer = LogBuffer()
+        val writers = List(3) { n ->
+            Thread { repeat(100) { buffer.append("$n/$it") } }.apply { start() }
+        }
+        writers.forEach { it.join() }
+        val snapshot = withTimeout(1000) { buffer.snapshots.first() }
+        assertEquals(300, snapshot.toSet().size)
+        repeat(3) { n ->
+            assertEquals(List(100) { "$n/$it" }, snapshot.filter { it.startsWith("$n/") })
+        }
+    }
+
     private val info = AapMessage.DeviceInfo(
         "secret-name", "A3441", "vendor", "serial", "9B47", "private",
         null, null, null, "left-secret", "right-secret", listOf("raw"),
