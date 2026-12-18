@@ -231,6 +231,8 @@ class PodsRepository(private val app: Application) {
     private var lastUpdateCheck = 0L
     private var updateJob: Job? = null
     private var audioRequest: Job? = null
+    private var audioCheck: Job? = null
+    private var checkAudioFor: String? = null
     private val extra = combine(finding, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
         UiState(finding = f, latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
     }
@@ -253,6 +255,7 @@ class PodsRepository(private val app: Application) {
                     if (on != btOn.value) diagnostics.record(if (on) Event.BT_ON else Event.BT_OFF)
                     btOn.value = on
                     if (on) { syncScan(report = true); connect(0) } else {
+                        cancelAudioRequests()
                         ble?.stop()
                         if (prefs.settings.value.smartScan) ble?.clear()
                         stopFinding()
@@ -277,7 +280,11 @@ class PodsRepository(private val app: Application) {
                         arrivalAddress = null
                     }
                     if (d != null && !le && d.address == currentDevice?.address) {
+                        val waitingForAudio = audioRequest?.isActive == true
+                        cancelAudioRequests()
                         linked.value = false
+                        // 手动连接还在等音频时，取消后不会再有后续回调把「连接中」清掉。
+                        if (waitingForAudio && cur is AapConnection.Connecting) aap.disconnect()
                         // 耳机已经离开手机：上一次的连接失败不再有意义，回到未连接
                         if (cur is AapConnection.Failed) aap.disconnect()
                     }
@@ -553,6 +560,7 @@ class PodsRepository(private val app: Application) {
             if (candidates.isNotEmpty()) return
         }
         if (candidates.isEmpty()) {
+            cancelAudioRequests()
             diagnostics.forgetHeadset()
             currentDevice = null
             systemBattery.value = null
@@ -566,7 +574,9 @@ class PodsRepository(private val app: Application) {
         val device = target ?: candidates.keys.firstOrNull { deviceLink(it) == true } ?: candidates.keys.first()
         diagnostics.record(candidates.getValue(device))
         pairedName.value = displayName(device.name)
+        val newLink = currentDevice != device || linked.value != true
         if (currentDevice != null && currentDevice != device) {
+            cancelAudioRequests()
             diagnostics.record(Event.TARGET_CHANGED)
             // 换了一副耳机：之前收到的广播读数不能算到新的这副头上
             if (prefs.settings.value.smartScan) ble?.clear()
@@ -589,6 +599,12 @@ class PodsRepository(private val app: Application) {
             return
         }
         if (simulateOldSystem) return aap.markUnavailable()
+        // 只对新到的耳机或用户主动发起的连接核对一次。控制通道自己恢复时不干预媒体音频。
+        if (force && audioFirst && (target == null || newLink)) {
+            cancelAudioRequests()
+            checkAudioFor = device.address
+            checkAudioIfReady()
+        }
         // 手动连接、而系统明确说耳机没连着：先请系统把音频连上，控制通道等它连好再接
         if (force && audioFirst && target == null && link == false) {
             return requestAudio(a, device) { aap.connect(a, device, delayMs, ready) }
@@ -602,18 +618,20 @@ class PodsRepository(private val app: Application) {
      * 用的是隐藏接口：被系统拦掉，或者请求了却没连上，就走 [fallback] 直接拨控制通道，和以前一样。
      */
     private fun requestAudio(a: BluetoothAdapter, device: BluetoothDevice, fallback: () -> Unit) {
-        audioRequest?.cancel()
         // 这是一次新的连接：不要因为几秒前刚连过同一副耳机，就把接下来的「已连接」当成重复的丢掉
         arrivalAddress = null
         aap.markConnecting(device)
         audioRequest = scope.launch {
-            val proxy = withTimeoutOrNull(AUDIO_PROXY_MS) { a2dpProxy(a) }
-            val accepted = proxy != null && askAudio(proxy, device)
-            diagnostics.record(Event.AUDIO_REQUEST, if (accepted) 1 else 0)
-            if (accepted) log("请系统连接 ${device.name} 的音频")
-            // 这里链路起来就算数：控制通道只需要链路，音频有没有跟上由 watchAudio 再核对
-            val up = proxy != null && accepted && awaitAudio(proxy, device, linkCounts = true)
-            proxy?.let { runCatching { a.closeProfileProxy(BluetoothProfile.A2DP, it) } }
+            var accepted = false
+            val up = withAudioProxy(a) { proxy ->
+                accepted = proxy != null && askAudio(proxy, device)
+                diagnostics.record(Event.AUDIO_REQUEST, if (accepted) 1 else 0)
+                if (accepted) log("请系统连接 ${device.name} 的音频")
+                // 控制通道只需要链路，音频有没有跟上由 watchAudio 再核对
+                proxy != null && accepted && awaitAudio(proxy, device, linkCounts = true)
+            }
+            if (!btOn.value || currentDevice != device || !hasBluetoothPermission() || !a.isEnabled) return@launch
+            audioRequest = null
             if (up) {
                 diagnostics.record(Event.AUDIO_LINK_UP)
                 // 系统的「已连接」广播通常已经先到了；这里再报一次，重复的会被忽略
@@ -646,17 +664,28 @@ class PodsRepository(private val app: Application) {
         return false
     }
 
-    /**
-     * 控制通道每次接通后核对一次系统的音频。耳机有时自己连上手机却不带音频：界面显示已连接，声音还从手机出，
-     * 要到系统蓝牙里再点一次耳机才行。这里替用户请系统连一次。
-     * 每次接通只查一次：之后用户自己在系统里断开音频，不会被连回去。
-     */
+    private fun cancelAudioRequests() {
+        audioRequest?.cancel()
+        audioCheck?.cancel()
+        checkAudioFor = null
+    }
+
     private suspend fun watchAudio() {
-        aap.state.map { (it.connection as? AapConnection.Connected)?.address }.distinctUntilChanged().collectLatest { address ->
-            if (address == null) return@collectLatest
-            // 正常情况下音频和链路几乎同时起来，这时早就连好了；留一点时间给慢半拍的
+        aap.state.map { it.connection }.distinctUntilChanged().collect { connection ->
+            if (connection !is AapConnection.Connected) audioCheck?.cancel()
+            if (connection is AapConnection.Failed) checkAudioFor = null
+            if (connection is AapConnection.Connected) checkAudioIfReady()
+        }
+    }
+
+    /** 手动重试时控制通道可能已经连着，不一定会再收到一次连接事件。 */
+    private fun checkAudioIfReady() {
+        val connection = aap.state.value.connection as? AapConnection.Connected ?: return
+        if (connection.address != checkAudioFor) return
+        checkAudioFor = null
+        audioCheck = scope.launch {
             delay(AUDIO_CHECK_MS)
-            ensureAudio(address)
+            if (aap.state.value.connection === connection) ensureAudio(connection.address)
         }
     }
 
@@ -664,8 +693,7 @@ class PodsRepository(private val app: Application) {
         if (!hasBluetoothPermission()) return
         val a = adapter ?: return
         val device = currentDevice?.takeIf { it.address == address } ?: return
-        val proxy = withTimeoutOrNull(AUDIO_PROXY_MS) { a2dpProxy(a) }
-        try {
+        withAudioProxy(a) { proxy ->
             val state = runCatching { proxy?.getConnectionState(device) }.getOrNull()
             diagnostics.record(Event.AUDIO_CHECK, state ?: -1)
             if (proxy == null || !audioMissing(state)) return log("核对音频：" + when (state) {
@@ -684,8 +712,17 @@ class PodsRepository(private val app: Application) {
                 diagnostics.record(Event.AUDIO_TIMEOUT)
                 log("系统没能连上音频")
             }
+        }
+    }
+
+    /** 请求被替换、轮询被取消或等待代理超时时，也要归还已经拿到的代理。 */
+    private suspend inline fun <T> withAudioProxy(a: BluetoothAdapter, block: (BluetoothProfile?) -> T): T {
+        var acquired: BluetoothProfile? = null
+        try {
+            val proxy = withTimeoutOrNull(AUDIO_PROXY_MS) { a2dpProxy(a).also { acquired = it } }
+            return block(proxy)
         } finally {
-            proxy?.let { runCatching { a.closeProfileProxy(BluetoothProfile.A2DP, it) } }
+            acquired?.let { runCatching { a.closeProfileProxy(BluetoothProfile.A2DP, it) } }
         }
     }
 
@@ -693,7 +730,9 @@ class PodsRepository(private val app: Application) {
         val asked = runCatching {
             a.getProfileProxy(app, object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-                    if (cont.isActive) cont.resume(proxy) else runCatching { a.closeProfileProxy(profile, proxy) }
+                    if (cont.isActive) {
+                        cont.resume(proxy) { _, unused, _ -> runCatching { a.closeProfileProxy(profile, unused) } }
+                    } else runCatching { a.closeProfileProxy(profile, proxy) }
                 }
                 override fun onServiceDisconnected(profile: Int) {}
             }, BluetoothProfile.A2DP)
@@ -810,6 +849,7 @@ class PodsRepository(private val app: Application) {
     fun forgetDevice(): Boolean {
         diagnostics.record(Event.FORGET_REQUEST)
         val d = currentDevice
+        cancelAudioRequests()
         stopFinding()
         aap.disconnect()
         if (d == null) {
@@ -834,6 +874,7 @@ class PodsRepository(private val app: Application) {
 
     /** 恢复初始状态：清空 App 的全部数据和权限，系统随后会把 App 关掉 */
     fun resetApp() {
+        cancelAudioRequests()
         aap.disconnect()
         app.getSystemService(ActivityManager::class.java).clearApplicationUserData()
     }
