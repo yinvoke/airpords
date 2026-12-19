@@ -31,13 +31,13 @@ Free, open source, no ads, no root<br>
 
 ## Features
 
-- Battery levels in the notification shade
+- Battery levels and the current noise control mode in the notification shade
 - Low battery alerts
 - Noise control modes
 - Equalizer and call gesture settings
 - Find your AirPods by playing a sound
 - Connection popup
-- Home screen widgets in three sizes, with solid and glass styles
+- Home screen widgets: battery in three sizes plus a Noise Control widget, so you can switch modes from the home screen. Solid and glass styles
 - Device information
 - English and Chinese. Choose **English**, **中文** or **System Default** in **More → Language**.
 - Feedback through GitHub Issues or the in-app form
@@ -63,7 +63,7 @@ AirPords checks for updates automatically when you open it. If an update is avai
 1. Pair and connect your AirPods in your phone’s Bluetooth settings.
 2. Open AirPords and grant the **Nearby devices** permission.
 3. For the connection popup and persistent battery notification, open **Popup & Notifications**. Allow **Display Over Other Apps** and **Autostart**, then remove battery restrictions for AirPords. On Xiaomi phones, look for **Battery Saver**. If the popup or battery still doesn’t appear, turn on **Linked Start** on the same page.
-4. To see the battery on your home screen, add a widget from **More → Home screen widgets**.
+4. To see the battery or switch noise control modes from your home screen, add a widget from **More → Home screen widgets**.
 
 ## Tested devices
 
