@@ -111,6 +111,16 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mode_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.ModeWidgetWide"
+            android:exported="true"
+            android:label="@string/widget_mode_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mode_wide_info" />
+        </receiver>
+
         <!-- 小组件上点了模式按钮（PendingIntent 指名发给它，不用导出） -->
         <receiver
             android:name=".widget.ModeTapReceiver"

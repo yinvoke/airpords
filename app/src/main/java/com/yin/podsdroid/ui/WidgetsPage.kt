@@ -3,6 +3,21 @@ package com.yin.podsdroid.ui
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.widget.FrameLayout
+import android.view.MotionEvent
+import android.view.View
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,11 +30,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,15 +67,14 @@ import com.yin.podsdroid.widget.BatteryWidget
 import com.yin.podsdroid.widget.WidgetPinnedReceiver
 
 /**
- * 「桌面小组件」：一块台子上按桌面的样子摆着所有小组件的实时预览，下面是样式；
- * 再下面是「添加到桌面」（桌面支持时）和手动添加的步骤。小米桌面把普通安卓小组件放在「安卓小部件」里，步骤单独写。
+ * 「桌面小组件」：最上面是样式；下面「耳机电量」「降噪模式」两块，每块垫一张壁纸，摆着这一类每个小组件的实时预览，
+ * 下面标尺寸，点哪个就请桌面添加哪个（桌面支持时）；最后是手动添加的步骤。
  */
 @Composable
 fun ColumnScope.WidgetsContent(state: UiState) {
-    val p = LocalPalette.current
     val ctx = LocalContext.current
     val mgr = remember { AppWidgetManager.getInstance(ctx) }
-    // 桌面不支持时 requestPinAppWidget 什么都不会做，按钮干脆不显示
+    // 桌面不支持时 requestPinAppWidget 什么都不会做，预览点了也没反应，只能按步骤手动添加
     val canPin = remember { mgr.isRequestPinAppWidgetSupported }
     // 从系统权限页回来后重新读一遍
     var tick by remember { mutableIntStateOf(0) }
@@ -88,37 +100,11 @@ fun ColumnScope.WidgetsContent(state: UiState) {
         if (!ok) Toast.makeText(ctx, R.string.widget_add_failed, Toast.LENGTH_LONG).show()
     }
 
+    val onTap: ((BatteryWidget.Size) -> Unit)? = if (canPin) ::pin else null
+
     Spacer(Modifier.height(Ds.s4))
+    // 样式对两种小组件、对桌面上已经放好的都生效；放在最上面，改了能马上看到下面的预览跟着变
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        // 所有小组件按桌面上的样子摆在一块「桌面」上：左上 2×2，右边上下两个 2×1（电量、降噪模式），下面 4×2。
-        // 底下垫一张抽象壁纸（几团彩色光），亮处暗处都有：纯色的小组件看得出边，玻璃的看得出半透明。
-        // 读不到用户自己的壁纸：Android 13 起要特殊权限
-        BoxWithConstraints(
-            Modifier
-                .padding(Ds.s2)
-                .fillMaxWidth()
-                .clip(Ds.InnerShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painterResource(R.drawable.widget_preview_wallpaper), null,
-                Modifier.matchParentSize(), contentScale = ContentScale.Crop,
-            )
-            // 按小米 14 上量到的格子大小画，整体按比例缩到放得下，不改小组件自己的排版
-            val scale = ((maxWidth - Ds.s3 * 2) / GRID_WIDTH).coerceAtMost(1f)
-            Column(Modifier.padding(Ds.s3), verticalArrangement = Arrangement.spacedBy(GRID_GAP * scale)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(GRID_WIDTH * scale - BatteryWidget.Size.SMALL.previewWidth * scale * 2)) {
-                    WidgetPreview(BatteryWidget.Size.SMALL, content, style, scale)
-                    Column(verticalArrangement = Arrangement.spacedBy(GRID_GAP * scale)) {
-                        WidgetPreview(BatteryWidget.Size.MINI, content, style, scale)
-                        // 控制通道打不开的机型切不了模式，没有模式小组件
-                        if (!state.oldSystem) WidgetPreview(BatteryWidget.Size.MODE, content, style, scale)
-                    }
-                }
-                WidgetPreview(BatteryWidget.Size.WIDE, content, style, scale)
-            }
-        }
-        // 样式对桌面上已经放好的小组件也生效
         ChoiceRow(
             stringResource(R.string.widget_style),
             listOf(0 to stringResource(R.string.widget_style_solid), 1 to stringResource(R.string.widget_style_glass)),
@@ -130,43 +116,30 @@ fun ColumnScope.WidgetsContent(state: UiState) {
         }
     }
 
-    // 「添加到桌面」单独一块，标题下面写一句怎么用，免得看不出这些按钮是添加用的
-    if (canPin) {
-        Caption(stringResource(R.string.widget_add_title), note = stringResource(R.string.widget_add_note))
-        Panel(Modifier.padding(horizontal = Ds.Margin)) {
-            Rows(buildList {
-                if (!shortcutOk) add {
-                    BaseRow(stringResource(R.string.widget_shortcut_title), note = stringResource(R.string.widget_shortcut_note)) {
-                        SmallButton(stringResource(R.string.turn_on)) { KeepAlive.openAppPermissions(ctx) }
-                    }
-                }
-                // 两种小组件各一行：都有 2×1，写在一行里分不清
-                add {
-                    BaseRow(stringResource(R.string.widget_label)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
-                            for (size in listOf(BatteryWidget.Size.MINI, BatteryWidget.Size.SMALL, BatteryWidget.Size.WIDE)) {
-                                SmallButton(stringResource(size.title)) { pin(size) }
-                            }
-                        }
-                    }
-                }
-                if (!state.oldSystem) add {
-                    BaseRow(stringResource(R.string.widget_mode_label)) {
-                        SmallButton(stringResource(BatteryWidget.Size.MODE.title)) { pin(BatteryWidget.Size.MODE) }
-                    }
-                }
-            })
+    // 电量：左上 2×2，右上 2×1，下面 4×2，和桌面上的格子对齐
+    Caption(stringResource(R.string.widget_label), note = if (canPin) stringResource(R.string.widget_tap_to_add) else null)
+    WidgetBoard { scale ->
+        Row(horizontalArrangement = Arrangement.spacedBy(GRID_WIDTH * scale - BatteryWidget.Size.SMALL.previewWidth * scale * 2)) {
+            WidgetTile(BatteryWidget.Size.SMALL, content, style, scale, onTap)
+            WidgetTile(BatteryWidget.Size.MINI, content, style, scale, onTap)
+        }
+        WidgetTile(BatteryWidget.Size.WIDE, content, style, scale, onTap)
+    }
+
+    // 控制通道打不开的机型切不了模式，没有模式小组件
+    if (!state.oldSystem) {
+        Caption(stringResource(R.string.widget_mode_label))
+        WidgetBoard { scale ->
+            WidgetTile(BatteryWidget.Size.MODE, content, style, scale, onTap)
+            WidgetTile(BatteryWidget.Size.MODE_WIDE, content, style, scale, onTap)
         }
     }
 
     Caption(stringResource(R.string.widget_manual))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         val app = remember { ctx.applicationInfo.loadLabel(ctx.packageManager).toString() }
-        val steps = if (KeepAlive.isXiaomi) {
-            listOf(R.string.widget_step_hold, R.string.widget_step_xiaomi_all, R.string.widget_step_xiaomi_android)
-        } else {
-            listOf(R.string.widget_step_hold, R.string.widget_step_widgets)
-        }.map { stringResource(it) } + stringResource(R.string.widget_step_find, app)
+        // 各家桌面打开小组件列表的路径不一样（小米还藏在「安卓小部件」里），只写通用的两步
+        val steps = listOf(stringResource(R.string.widget_step_hold), stringResource(R.string.widget_step_find, app))
         Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4), verticalArrangement = Arrangement.spacedBy(Ds.s3)) {
             steps.forEachIndexed { i, step -> Step(i + 1, step) }
         }
@@ -174,16 +147,93 @@ fun ColumnScope.WidgetsContent(state: UiState) {
     Hint(stringResource(R.string.widget_hint))
 }
 
-/** 桌面上 4 列的宽度（2×2 和 2×1 并排正好占满）和行间距，按小米 14 量的。两个 2×1 叠起来比 2×2 矮，放得下 */
+/** 桌面上 4 列的宽度（2×2 和 2×1 并排正好占满），按小米 14 量的 */
 private val GRID_WIDTH = 350.dp
-private val GRID_GAP = 16.dp
+
+/**
+ * 一块垫着壁纸的「桌面」，小组件按桌面的格子左对齐摆。壁纸是一张抽象图（几团彩色光），亮处暗处都有：
+ * 纯色的小组件看得出边，玻璃的看得出半透明。读不到用户自己的壁纸：Android 13 起要特殊权限
+ * @param content 参数是缩放比例：按小米 14 上的格子大小排，整体缩到放得下
+ */
+@Composable
+private fun WidgetBoard(content: @Composable ColumnScope.(scale: Float) -> Unit) {
+    Panel(Modifier.padding(horizontal = Ds.Margin)) {
+        BoxWithConstraints(
+            Modifier
+                .padding(Ds.s2)
+                .fillMaxWidth()
+                .clip(Ds.InnerShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painterResource(R.drawable.widget_preview_wallpaper), null,
+                Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+            )
+            val scale = ((maxWidth - Ds.s3 * 2) / GRID_WIDTH).coerceAtMost(1f)
+            Column(
+                Modifier.padding(Ds.s3).width(GRID_WIDTH * scale),
+                verticalArrangement = Arrangement.spacedBy(Ds.s3),
+            ) { content(scale) }
+        }
+    }
+}
+
+/**
+ * 一个小组件：实时预览，下面标尺寸。@param onTap 点了请桌面添加它；null 时（桌面不支持）点了没反应。
+ * 预览上盖一层接住点击：里面的模式按钮、打开 App 都是桌面上的动作，在这里点不能切模式
+ */
+@Composable
+private fun WidgetTile(
+    size: BatteryWidget.Size, content: WidgetContent, style: BatteryWidget.Style, scale: Float,
+    onTap: ((BatteryWidget.Size) -> Unit)?,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 1f else 0f, label = "press")
+    val shape = RoundedCornerShape(dimensionResource(android.R.dimen.system_app_widget_background_radius) * scale)
+    val title = stringResource(size.title)
+    Column(verticalArrangement = Arrangement.spacedBy(Ds.s1 + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = 1f - 0.04f * press
+                scaleY = 1f - 0.04f * press
+            },
+        ) {
+            WidgetPreview(size, content, style, scale)
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(shape)
+                    .background(Color.Black.copy(alpha = 0.08f * press))
+                    .then(
+                        if (onTap == null) Modifier
+                        else Modifier.clickable(
+                            interaction, indication = null,
+                            onClickLabel = stringResource(R.string.widget_add_title),
+                            role = Role.Button,
+                        ) { onTap(size) },
+                    )
+                    .semantics { contentDescription = title },
+            )
+        }
+        Text(title, style = Ds.Foot.copy(fontWeight = FontWeight.Medium, shadow = LabelShadow), color = Color.White)
+    }
+}
+
+/** 尺寸标在壁纸上，和桌面上图标下面的名字一样加一点阴影，亮处也看得清 */
+private val LabelShadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 2f), blurRadius = 6f)
 
 /** 一个小组件的实时预览：用和桌面上一样的 RemoteViews 画，按原尺寸排版后整体缩放 */
 @Composable
 private fun WidgetPreview(size: BatteryWidget.Size, content: WidgetContent, style: BatteryWidget.Style, scale: Float) {
     val ctx = LocalContext.current
     AndroidView(
-        factory = { FrameLayout(it) },
+        // 里面的按钮只是样子：不接触摸，读屏也跳过，由上面盖的那层代替
+        factory = {
+            object : FrameLayout(it) {
+                override fun onInterceptTouchEvent(ev: MotionEvent) = true
+            }.apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        },
         update = { frame ->
             frame.removeAllViews()
             frame.addView(BatteryWidget.render(ctx, size, content, style).apply(ctx, frame))
@@ -216,32 +266,26 @@ private fun Step(n: Int, text: String) {
     }
 }
 
-/** 行尾的小号胶囊按钮 */
-@Composable
-private fun SmallButton(text: String, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Box(
-        Modifier.heightIn(min = 32.dp).widthIn(min = 56.dp).clip(Ds.FullShape).background(p.ink).clickable(onClick = onClick)
-            .padding(horizontal = Ds.s3),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, style = Ds.Label, color = p.onInk) }
-}
-
 private val BatteryWidget.Size.title: Int
     get() = when (this) {
         BatteryWidget.Size.MINI -> R.string.widget_mini
         BatteryWidget.Size.SMALL -> R.string.widget_small
         BatteryWidget.Size.WIDE -> R.string.widget_wide
         BatteryWidget.Size.MODE -> R.string.widget_mini
+        BatteryWidget.Size.MODE_WIDE -> R.string.widget_bar
     }
 
-/** 小米 14 桌面上量到的实际大小 */
+/** 小米 14 桌面上量到的实际大小。3×1 没有量，按 2×1 和 4×2 推算：格子 68dp、间距 26dp */
 private val BatteryWidget.Size.previewWidth: Dp
-    get() = if (this == BatteryWidget.Size.WIDE) 350.dp else 162.dp
+    get() = when (this) {
+        BatteryWidget.Size.WIDE -> 350.dp
+        BatteryWidget.Size.MODE_WIDE -> 256.dp
+        else -> 162.dp
+    }
 
 private val BatteryWidget.Size.previewHeight: Dp
     get() = when (this) {
-        BatteryWidget.Size.MINI, BatteryWidget.Size.MODE -> 80.dp
+        BatteryWidget.Size.MINI, BatteryWidget.Size.MODE, BatteryWidget.Size.MODE_WIDE -> 80.dp
         BatteryWidget.Size.SMALL -> 187.dp
         BatteryWidget.Size.WIDE -> 186.dp
     }
