@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「降噪模式」3×1 小组件：和 widget_mode（2×1）一样，按钮多一个「关闭」，顺序和 4×2 的一排模式相同。
+     文字和选中的模式是小组件选择器里的预览，真正显示时由 BatteryWidget.render 填上。
+     根布局用 @android:id/background：系统按它裁圆角、做打开 App 的过渡动画 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:clipToOutline="true"
+    android:padding="8dp">
+
+    <LinearLayout
+        android:id="@+id/widget_modes_box"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_mode_name"
+            android:layout_width="match_parent"
+            android:layout_height="16dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/mode_anc"
+            android:textColor="@color/widget_ink"
+            android:textFontWeight="600"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/mode_off"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/mode_off_pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill"
+                    android:tint="@color/widget_ink"
+                    android:visibility="invisible" />
+
+                <ImageView
+                    android:id="@+id/mode_off_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mode_off"
+                    android:tint="@color/widget_ink2" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/mode_transparency"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/mode_transparency_pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill"
+                    android:tint="@color/widget_ink"
+                    android:visibility="invisible" />
+
+                <ImageView
+                    android:id="@+id/mode_transparency_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mode_transparency"
+                    android:tint="@color/widget_ink2" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/mode_adaptive"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/mode_adaptive_pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill"
+                    android:tint="@color/widget_ink"
+                    android:visibility="invisible" />
+
+                <ImageView
+                    android:id="@+id/mode_adaptive_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mode_adaptive"
+                    android:tint="@color/widget_ink2" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/mode_anc"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/mode_anc_pill"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_pill"
+                    android:tint="@color/widget_ink"
+                    android:visibility="visible" />
+
+                <ImageView
+                    android:id="@+id/mode_anc_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_mode_anc"
+                    android:tint="@color/widget_on_ink" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_status_box"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/widget_status_icon"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_pods_pair"
+            android:tint="@color/widget_ink3" />
+
+        <TextView
+            android:id="@+id/widget_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxLines="1"
+            android:text="@string/widget_tap_to_connect"
+            android:textColor="@color/widget_ink2"
+            android:textFontWeight="500"
+            android:textSize="14sp" />
+    </LinearLayout>
+</FrameLayout>

@@ -157,7 +157,7 @@ class WidgetContentTest {
         val c = UiState(aap = AapState(connection = connected, controls = modeControls(ListeningMode.ANC)))
             .widgetContent(null).copy(left = Reading(75))
         val mode = c.copy(mode = ListeningMode.TRANSPARENCY)
-        assertEquals(listOf(Size.SMALL, Size.WIDE, Size.MODE), Size.entries.filter { mode.changedFor(it, c) })
+        assertEquals(listOf(Size.SMALL, Size.WIDE, Size.MODE, Size.MODE_WIDE), Size.entries.filter { mode.changedFor(it, c) })
         val charging = c.copy(left = Reading(75, true))
         assertEquals(listOf(Size.MINI, Size.SMALL, Size.WIDE), Size.entries.filter { charging.changedFor(it, c) })
         val renamed = c.copy(name = "New name")

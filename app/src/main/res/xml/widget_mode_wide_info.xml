@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 「降噪模式」3×1 小组件（四个模式按钮，没有电量）。最小宽度按 3 格的老算法 70 × 3 − 30。其余同 widget_small_info -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_mode_wide_desc"
+    android:initialLayout="@layout/widget_mode_wide"
+    android:minWidth="180dp"
+    android:minHeight="40dp"
+    android:previewImage="@drawable/widget_preview_mode_wide"
+    android:previewLayout="@layout/widget_mode_wide"
+    android:resizeMode="none"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

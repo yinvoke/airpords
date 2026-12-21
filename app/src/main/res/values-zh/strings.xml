@@ -312,11 +312,13 @@
     <string name="widget_desc">左右耳机和充电盒的电量</string>
     <string name="widget_mode_label">降噪模式</string>
     <string name="widget_mode_desc">切换通透、自适应和降噪</string>
+    <string name="widget_mode_wide_desc">切换关闭、通透、自适应和降噪</string>
     <string name="widget_mode_unsupported">不支持降噪模式</string>
     <string name="widget_tap_to_connect">轻点连接</string>
     <string name="page_widgets">桌面小组件</string>
     <string name="widget_mini">2 × 1</string>
     <string name="widget_small">2 × 2</string>
+    <string name="widget_bar">3 × 1</string>
     <string name="widget_wide">4 × 2</string>
     <string name="widget_style">样式</string>
     <string name="widget_style_solid">纯色</string>

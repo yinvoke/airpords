@@ -313,11 +313,13 @@
     <string name="widget_desc">Battery for each AirPod and the case</string>
     <string name="widget_mode_label">Noise Control</string>
     <string name="widget_mode_desc">Switch between Transparency, Adaptive and ANC</string>
+    <string name="widget_mode_wide_desc">Switch between Off, Transparency, Adaptive and ANC</string>
     <string name="widget_mode_unsupported">No noise control</string>
     <string name="widget_tap_to_connect">Tap to connect</string>
     <string name="page_widgets">Home screen widgets</string>
     <string name="widget_mini">2 × 1</string>
     <string name="widget_small">2 × 2</string>
+    <string name="widget_bar">3 × 1</string>
     <string name="widget_wide">4 × 2</string>
     <string name="widget_style">Style</string>
     <string name="widget_style_solid">Solid</string>

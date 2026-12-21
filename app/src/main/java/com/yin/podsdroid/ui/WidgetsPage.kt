@@ -152,7 +152,11 @@ fun ColumnScope.WidgetsContent(state: UiState) {
                 }
                 if (!state.oldSystem) add {
                     BaseRow(stringResource(R.string.widget_mode_label)) {
-                        SmallButton(stringResource(BatteryWidget.Size.MODE.title)) { pin(BatteryWidget.Size.MODE) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Ds.s2)) {
+                            for (size in listOf(BatteryWidget.Size.MODE, BatteryWidget.Size.MODE_WIDE)) {
+                                SmallButton(stringResource(size.title)) { pin(size) }
+                            }
+                        }
                     }
                 }
             })
@@ -233,15 +237,20 @@ private val BatteryWidget.Size.title: Int
         BatteryWidget.Size.SMALL -> R.string.widget_small
         BatteryWidget.Size.WIDE -> R.string.widget_wide
         BatteryWidget.Size.MODE -> R.string.widget_mini
+        BatteryWidget.Size.MODE_WIDE -> R.string.widget_bar
     }
 
-/** 小米 14 桌面上量到的实际大小 */
+/** 小米 14 桌面上量到的实际大小。3×1 没有量，按 2×1 和 4×2 推算：格子 68dp、间距 26dp */
 private val BatteryWidget.Size.previewWidth: Dp
-    get() = if (this == BatteryWidget.Size.WIDE) 350.dp else 162.dp
+    get() = when (this) {
+        BatteryWidget.Size.WIDE -> 350.dp
+        BatteryWidget.Size.MODE_WIDE -> 256.dp
+        else -> 162.dp
+    }
 
 private val BatteryWidget.Size.previewHeight: Dp
     get() = when (this) {
-        BatteryWidget.Size.MINI, BatteryWidget.Size.MODE -> 80.dp
+        BatteryWidget.Size.MINI, BatteryWidget.Size.MODE, BatteryWidget.Size.MODE_WIDE -> 80.dp
         BatteryWidget.Size.SMALL -> 187.dp
         BatteryWidget.Size.WIDE -> 186.dp
     }

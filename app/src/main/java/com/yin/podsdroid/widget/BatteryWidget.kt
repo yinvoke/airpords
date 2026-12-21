@@ -74,7 +74,7 @@ internal data class WidgetContent(
     fun changedFor(size: BatteryWidget.Size, old: WidgetContent): Boolean {
         if (link != old.link || pro != old.pro) return true
         if (size != BatteryWidget.Size.MINI && (modes != old.modes || (modes && mode != old.mode))) return true
-        if (size == BatteryWidget.Size.MODE) return false
+        if (size.modeOnly) return false
         if (size == BatteryWidget.Size.WIDE && name != old.name) return true
         return left != old.left || right != old.right || case != old.case || system != old.system
     }
@@ -114,7 +114,8 @@ internal fun toggleTarget(current: ListeningMode?): ListeningMode =
  * 4×2 是名字一行加三个大圆环。连上时不显示「已连接」（有电量就说明连着），没连上时才有一行状态。
  *
  * 连着并且耳机支持降噪时还能切换模式：2×2 右下角是通透 / 降噪切换键，4×2 换成带一排四个模式的布局，
- * 另有一个单独的「降噪模式」2×1（通透、自适应、降噪）。点按钮发广播给 [ModeTapReceiver]，由 App 去切，不在小组件里连耳机。
+ * 另有单独的「降噪模式」小组件：2×1（通透、自适应、降噪）和 3×1（再加「关闭」）。
+ * 点按钮发广播给 [ModeTapReceiver]，由 App 去切，不在小组件里连耳机。
  *
  * 是普通的安卓小组件。布局沿用小米小部件规范里通用的部分（根布局用 @android:id/background、背景不透明、
  * 2×2 / 4×2 的标准尺寸），但不是「小米小部件」：那个要在小米应用商店上架并通过审核，
@@ -131,6 +132,12 @@ object BatteryWidget {
         WIDE(R.layout.widget_wide, BatteryWidgetWide::class.java),
         /** 单独的「降噪模式」小组件（2×1），只有模式按钮，没有电量 */
         MODE(R.layout.widget_mode, ModeWidget::class.java),
+        /** 「降噪模式」3×1：比 2×1 多一个「关闭」 */
+        MODE_WIDE(R.layout.widget_mode_wide, ModeWidgetWide::class.java),
+        ;
+
+        /** 只有模式按钮、没有电量的「降噪模式」小组件 */
+        val modeOnly: Boolean get() = this == MODE || this == MODE_WIDE
     }
 
     /**
@@ -168,7 +175,7 @@ object BatteryWidget {
     private val RIGHT = GaugeIds(R.id.gauge_right, R.id.gauge_right_track, R.id.gauge_right_arc, R.id.gauge_right_icon, R.id.gauge_right_text, R.id.gauge_right_label, R.id.gauge_right_bolt)
     private val CASE = GaugeIds(R.id.gauge_case, R.id.gauge_case_track, R.id.gauge_case_arc, R.id.gauge_case_icon, R.id.gauge_case_text, R.id.gauge_case_label, R.id.gauge_case_bolt)
 
-    /** 一个模式按钮：选中时才显示的底（pill）和图标。带模式的 4×2 和「降噪模式」2×1 用同一套 ID */
+    /** 一个模式按钮：选中时才显示的底（pill）和图标。带模式的 4×2 和「降噪模式」小组件用同一套 ID */
     private class ModeIds(val mode: ListeningMode, val root: Int, val pill: Int, val icon: Int)
 
     private val MODE_BUTTONS = listOf(
@@ -178,8 +185,9 @@ object BatteryWidget {
         ModeIds(ListeningMode.ANC, R.id.mode_anc, R.id.mode_anc_pill, R.id.mode_anc_icon),
     )
 
-    /** 「降噪模式」2×1 太窄，不放「关闭」 */
-    private val MODE_WIDGET_MODES = listOf(ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
+    /** 「降噪模式」2×1 太窄，不放「关闭」；3×1 四个都有 */
+    private val Size.modes: List<ListeningMode>
+        get() = if (this == Size.MODE) listOf(ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC) else ListeningMode.entries
 
     private val ListeningMode.icon: Int
         get() = when (this) {
@@ -214,15 +222,17 @@ object BatteryWidget {
     }
 
     /**
-     * 模式小组件只给能切模式的机型：控制通道打不开的机型上把它的接收器停用，
-     * 桌面的小组件列表里就没有它。这个系统版本后来连通过控制通道时再打开
+     * 模式小组件只给能切模式的机型：控制通道打不开的机型上把它们的接收器停用，
+     * 桌面的小组件列表里就没有它们。这个系统版本后来连通过控制通道时再打开
      */
     internal fun setModeWidgetAvailable(context: Context, available: Boolean) {
         val pm = context.packageManager
-        val component = ComponentName(context, ModeWidget::class.java)
         val target = if (available) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        if (pm.getComponentEnabledSetting(component) == target) return
-        runCatching { pm.setComponentEnabledSetting(component, target, PackageManager.DONT_KILL_APP) }
+        for (size in Size.entries.filter { it.modeOnly }) {
+            val component = ComponentName(context, size.provider)
+            if (pm.getComponentEnabledSetting(component) == target) continue
+            runCatching { pm.setComponentEnabledSetting(component, target, PackageManager.DONT_KILL_APP) }
+        }
     }
 
     /** 样式、语言等变化时重新核对所有尺寸，按当前状态重画一遍 */
@@ -287,7 +297,7 @@ object BatteryWidget {
     }
 
     private fun draw(context: Context, size: Size, c: WidgetContent, style: Style): RemoteViews {
-        if (size == Size.MODE) return renderModes(context, c, style)
+        if (size.modeOnly) return renderModes(context, size, c, style)
         // 4×2 能切模式时换一套布局：圆环缩小、去掉圆环下面的名字，底下加一排模式。
         // 换布局而不是在一个布局里改尺寸：HyperOS 4 的桌面只认白名单里的操作，换布局一定会照做
         val wideModes = size == Size.WIDE && c.modes
@@ -321,7 +331,7 @@ object BatteryWidget {
                 if (status != null) v.setTextViewText(R.id.widget_status, status)
                 if (wideModes) drawModeButtons(context, v, c, style, ListeningMode.entries)
             }
-            Size.MODE -> {} // 上面单独画
+            Size.MODE, Size.MODE_WIDE -> {} // 上面单独画
         }
 
         v.setColor(R.id.widget_status, "setTextColor", style.ink2)
@@ -438,11 +448,11 @@ object BatteryWidget {
     }
 
     /**
-     * 「降噪模式」2×1：上面一行当前模式的名字，下面通透、自适应、降噪三个按钮。
+     * 「降噪模式」小组件：上面一行当前模式的名字，下面一排模式按钮（2×1 通透、自适应、降噪，3×1 再加「关闭」）。
      * 切不了时整块换成「图标 + 一行状态」，和 2×1 电量小组件没连上时一个样子；点状态打开 App
      */
-    private fun renderModes(context: Context, c: WidgetContent, style: Style): RemoteViews {
-        val v = RemoteViews(context.packageName, R.layout.widget_mode)
+    private fun renderModes(context: Context, size: Size, c: WidgetContent, style: Style): RemoteViews {
+        val v = RemoteViews(context.packageName, size.layout)
         v.setInt(android.R.id.background, "setBackgroundResource", style.bg)
         val status = when (c.link) {
             WidgetContent.Link.CONNECTED -> if (c.modes) null else context.getString(R.string.widget_mode_unsupported)
@@ -459,10 +469,10 @@ object BatteryWidget {
             v.setTextViewText(R.id.widget_status, status)
             v.setColor(R.id.widget_status, "setTextColor", style.ink2)
         } else {
-            // 在 App 或耳机上切到了「关闭」：名字写「关闭」，三个按钮都不选中
+            // 切到了「关闭」：名字写「关闭」。3×1 上「关闭」那个选中；2×1 没有这个按钮，三个都不选中
             v.setTextViewText(R.id.widget_mode_name, context.getString(c.mode?.labelRes ?: R.string.widget_mode_label))
             v.setColor(R.id.widget_mode_name, "setTextColor", style.ink)
-            drawModeButtons(context, v, c, style, MODE_WIDGET_MODES)
+            drawModeButtons(context, v, c, style, size.modes)
         }
         v.setOnClickPendingIntent(android.R.id.background, openApp(context))
         return v
@@ -533,8 +543,11 @@ class BatteryWidgetSmall : BatteryWidgetProvider(BatteryWidget.Size.SMALL)
 
 class BatteryWidgetWide : BatteryWidgetProvider(BatteryWidget.Size.WIDE)
 
-/** 「降噪模式」小组件 */
+/** 「降噪模式」小组件 2×1 */
 class ModeWidget : BatteryWidgetProvider(BatteryWidget.Size.MODE)
+
+/** 「降噪模式」小组件 3×1 */
+class ModeWidgetWide : BatteryWidgetProvider(BatteryWidget.Size.MODE_WIDE)
 
 /**
  * 小组件上的模式按钮都发广播给它。单独一个不导出的接收器：小组件的接收器要导出给系统，
