@@ -75,7 +75,8 @@
     <string name="cant_connect_title">无法连接耳机</string>
     <string name="cant_connect_body">请确认耳机已连接这台手机并能播放声音，然后再试一次。如果耳机正连着其他设备，先在蓝牙设置里切换回来。</string>
     <string name="limited_title">仅提供部分功能</string>
-    <string name="limited_body">该机型安卓版本过低，由于蓝牙 bug 导致无法正常使用相关功能。将开启兼容模式。兼容模式下，部分功能无法使用。</string>
+    <string name="limited_body">当前系统安卓版本过低，存在底层 bug 导致无法正常操控耳机，只能显示耳机电量，无法支持切换降噪模式等功能。</string>
+    <string name="limited_never">不再提示</string>
     <string name="limited_no_battery">暂无电量</string>
     <string name="limited_location">手机的定位服务已关闭，系统因此不提供耳机电量。打开定位后即可显示。</string>
     <string name="open_location">打开定位</string>

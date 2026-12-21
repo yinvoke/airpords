@@ -129,7 +129,7 @@ class PodsActions(
     val hideRecents: (Boolean) -> Unit,
     /** 省电扫描（实验性） */
     val smartScan: (Boolean) -> Unit,
-    /** 关掉主页的兼容模式提示 */
+    /** 主页的兼容模式提示「不再提示」：以后都不显示 */
     val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
     /** 在系统蓝牙里取消配对这副耳机；返回 false 表示要用户自己去系统设置里删 */
@@ -152,6 +152,8 @@ fun PodsScreen(
         return
     }
     val mainScroll = rememberScrollState()
+    // 兼容模式提示点了「知道了」只收起这一次：放在这里，进出子页面不会又冒出来，下次打开 App 才再显示
+    var limitedHidden by rememberSaveable { mutableStateOf(false) }
     val connected = state.aap.connection is AapConnection.Connected
 
     BackHandler(page != Page.Main) { page = when (page) {
@@ -169,7 +171,7 @@ fun PodsScreen(
         AnimatedContent(page, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "page") { current ->
             val back = { page = Page.Main }
             when (current) {
-                Page.Main -> MainPage(state, mainScroll, actions) { if (it == Page.Feedback) openFeedback() else page = it }
+                Page.Main -> MainPage(state, mainScroll, limitedHidden, { limitedHidden = true }, actions) { if (it == Page.Feedback) openFeedback() else page = it }
                 Page.Feedback -> SubPage(stringResource(R.string.page_feedback), { page = feedbackFrom }) {
                     FeedbackContent(actions.feedbackSnapshot) { page = feedbackFrom }
                 }
@@ -195,6 +197,8 @@ fun PodsScreen(
 private fun MainPage(
     state: UiState,
     scroll: ScrollState,
+    limitedHidden: Boolean,
+    onHideLimited: () -> Unit,
     actions: PodsActions,
     onOpen: (Page) -> Unit,
 ) {
@@ -238,8 +242,8 @@ private fun MainPage(
             val needLocation = state.locationOff && state.ble == null
             if (state.limited) {
                 // 关掉以后这里什么都不放：兼容模式下控制通道本来就连不上，不显示「正在连接」
-                if (!state.settings.limitedHintDismissed || needLocation) {
-                    LimitedPanel(state, needLocation, actions.reconnect, actions.dismissLimited) { onOpen(Page.Feedback) }
+                if (!(state.settings.limitedHintDismissed || limitedHidden) || needLocation) {
+                    LimitedPanel(needLocation, onHide = onHideLimited, onNeverShow = actions.dismissLimited)
                 }
             } else if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
@@ -450,12 +454,12 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
 /** 兼容模式的说明：系统版本低，只能显示电量 */
 @Composable
 private fun LimitedPanel(
-    state: UiState,
     /** 定位关着时系统不把耳机广播交给 App：这时读不到左右耳和充电盒的电量，打开定位就好 */
     needLocation: Boolean,
-    onReconnect: (ConnectAction) -> Unit,
-    onDismiss: () -> Unit,
-    onFeedback: () -> Unit,
+    /** 「知道了」：这次先收起 */
+    onHide: () -> Unit,
+    /** 「不再提示」：以后都不显示 */
+    onNeverShow: () -> Unit,
 ) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -473,14 +477,8 @@ private fun LimitedPanel(
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
-                // 少数低版本系统已经修好了控制通道，留一个再试的入口；连接中时不重复触发
-                if (state.aap.connection is AapConnection.Failed) {
-                    TextButton(onClick = { onReconnect(ConnectAction.MANUAL_RETRY) }) {
-                        Text(stringResource(R.string.retry), style = Ds.Label, color = p.ink2)
-                    }
-                }
-                TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.got_it), style = Ds.Label, color = p.ink2) }
+                TextButton(onClick = onHide) { Text(stringResource(R.string.got_it), style = Ds.Label) }
+                TextButton(onClick = onNeverShow) { Text(stringResource(R.string.limited_never), style = Ds.Label, color = p.ink2) }
             }
         }
     }
