@@ -76,7 +76,7 @@
     <string name="cant_connect_title">Can\'t connect to AirPods</string>
     <string name="cant_connect_body">Make sure your AirPods are connected to this phone and can play audio, then try again. If they\'re connected to another device, switch them back in Bluetooth settings.</string>
     <string name="limited_title">Limited features</string>
-    <string name="limited_body">This phone\'s Android version is too old, and a Bluetooth bug keeps some features from working. Compatibility mode is turned on. Some features aren\'t available in compatibility mode.</string>
+    <string name="limited_body">This phone\'s Android version is too old, and a system bug keeps the app from controlling your AirPods. Only battery levels are shown. Switching noise control modes and other features aren\'t supported.</string>
     <string name="limited_no_battery">No battery data</string>
     <string name="limited_location">Location is turned off on this phone, so the system doesn\'t provide your AirPods battery. Turn it on to see battery levels.</string>
     <string name="open_location">Turn on location</string>
