@@ -115,6 +115,10 @@ object Aap {
 
     private fun parseUnsafe(p: ByteArray): AapMessage? {
         if (p.size < 6) return null
+        if (p.u(1) == 0x00 && p.u(2) == 0x04 && p.u(3) == 0x00) when (p.u(0)) {
+            0x01 -> return AapMessage.HandshakeReply(p.u(4))
+            0x02 -> return AapMessage.SessionTaken
+        }
         if (p.u(0) != 0x04 || p.u(1) != 0x00 || p.u(2) != 0x04 || p.u(3) != 0x00) return null
         val opcode = p.u(4) or (p.u(5) shl 8)
         return when (opcode) {
@@ -269,6 +273,15 @@ enum class PodPlacement {
 data class PodBattery(val level: Int, val charging: Boolean)
 
 sealed interface AapMessage {
+    /** 握手的应答。0 是新会话；0x85 是这条通道已经握过手，之后照常能用 */
+    data class HandshakeReply(val status: Int) : AapMessage
+    /**
+     * 耳机结束了和这条通道的会话（`02 00 04 00 00 00`）。一副耳机对一台手机只认一个会话：别的程序（系统自带的耳机功能、
+     * 另一个 AirPods 应用）一握手，先来的这条就会收到它。之后蓝牙通道不会断，但耳机不再上报，也不理会任何写入。
+     * 真机上让正式包和调试包先后连接时测到：后来的握手发出约 20 毫秒后，先来的收到握手应答和这个包，
+     * 而后来的什么也收不到，要关掉通道重新接一次才能用。
+     */
+    data object SessionTaken : AapMessage
     data class Battery(val left: PodBattery?, val right: PodBattery?, val case: PodBattery?) : AapMessage
     data class EarDetection(val primary: PodPlacement, val secondary: PodPlacement) : AapMessage
     data class Control(val id: Int, val value: Int, val value2: Int) : AapMessage

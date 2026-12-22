@@ -211,6 +211,8 @@ object ConnectPopup {
         /** 三项电量都没有时，用系统记录的总电量顶上 */
         val sys: Int?,
         val ready: Boolean,
+        /** 控制通道已经接通。电量可能还没到，但不能再写「正在连接」 */
+        val linked: Boolean,
         val pro: Boolean,
     )
 
@@ -229,6 +231,7 @@ object ConnectPopup {
             caseCharging = bat?.case?.charging ?: false,
             sys = sys,
             ready = left != null || right != null || case != null || (linked && sys != null),
+            linked = linked,
             pro = AirPodsModels.isPro(aap.info?.modelNumber),
         )
     }
@@ -317,7 +320,7 @@ object ConnectPopup {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StatusDot(ready)
                     Spacer(Modifier.width(Ds.s2))
-                    Text(if (ready) stringResource(R.string.connected) else stringResource(R.string.connecting), style = Ds.Label, color = p.ink2, maxLines = 1)
+                    Text(if (ready || c.linked) stringResource(R.string.connected) else stringResource(R.string.connecting), style = Ds.Label, color = p.ink2, maxLines = 1)
                 }
             }
             Spacer(Modifier.width(Ds.s3))

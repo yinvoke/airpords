@@ -9,18 +9,33 @@ import com.yin.podsdroid.aap.ListeningMode
 
 enum class ConnectAction { CONNECT_TAP, MANUAL_RETRY, PULL_REFRESH }
 
-/** 独立于原始调试日志。只接收固定事件和数字，避免名称、地址、序列号、异常文本或原始包进入反馈。 */
-class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
+/**
+ * 独立于原始调试日志。只接收固定事件和数字，避免名称、地址、序列号、异常文本或原始包进入反馈。
+ * @param sink 每条记录同时交给它，用来存到本机（见 [DiagnosticsHistory]）
+ */
+class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private companion object {
         const val MAX_EVENTS = 120
         const val FAILURE_HISTORY = 18
         const val FOLLOW_UP = 5
+        /** 每次连接的开头单独留一份：接通前几条、接通后到用户开始操作为止 */
+        const val HEAD_BEFORE = 10
+        const val HEAD_AFTER = 24
+        const val HEAD_MS = 10_000L
+        const val MAX_OPCODES = 24
+        /** 这些另外累计次数：偶发的故障往往自己恢复了，等用户来反馈时早被挤出记录 */
+        val COUNTED = setOf(
+            Event.SOCKET_CONNECTED, Event.CONNECT_FAILED, Event.READY_TIMEOUT, Event.NO_REPLY, Event.SUBSCRIBE_RETRY,
+            Event.HANDSHAKE_RETRY, Event.CHANNEL_RENEW, Event.NO_BATTERY, Event.NO_DEVICE_DATA, Event.MODE_CONFIRMED,
+            Event.MODE_UNCONFIRMED, Event.SESSION_TAKEN, Event.SESSION_YIELDED, Event.CHANNEL_SILENT, Event.EARLY_DROP,
+            Event.AUDIO_TIMEOUT,
+        )
     }
     enum class Event {
         UI_FOREGROUND, UI_BACKGROUND, BT_PERMISSION_REQUEST, BT_PERMISSION_RESULT, NOTIFICATION_PERMISSION_RESULT,
         SCAN_PERMISSION_MISSING, BLE_SCAN_STARTED, BLE_SCAN_STOPPED, BLE_SCAN_LOW_POWER, BLE_SCAN_GAVE_UP,
         BLE_BATCH_SCAN, BLE_SCAN_FAILED, BLE_UNAVAILABLE, BLE_AVAILABLE, BLE_LOST, TARGET_CHANGED,
-        CONNECT_FAILED, CONNECT_CANCELLED, NO_DEVICE_DATA, READ_EOF, STRENGTH_INTERRUPTED,
+        CONNECT_FAILED, CONNECT_CANCELLED, NO_DEVICE_DATA, NO_BATTERY, READ_EOF, STRENGTH_INTERRUPTED,
         SERVICE_STARTED, SERVICE_BLOCKED, SERVICE_STOPPED, SERVICE_START_FAILED,
         POPUP_FOREGROUND, POPUP_DISABLED, POPUP_DENIED, POPUP_INACTIVE, POPUP_FAILED, POPUP_SHOWN,
         NOTIFICATION_BLOCKED, CONNECT_NOTIFIED, LOW_BATTERY_NOTIFIED, LOW_BATTERY_BLOCKED,
@@ -34,7 +49,8 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
         ENCRYPTION_UNKNOWN, SOCKET_SECURE, SOCKET_INSECURE, SOCKET_CONSTRUCTOR,
         SOCKET_DENIED, SOCKET_IO_ERROR, SOCKET_OTHER_ERROR, READ_FAILED, FIRST_PACKET,
         ALREADY_CONNECTED, ENCRYPTED, READY_TIMEOUT, SOCKET_TIMEOUT, SOCKET_FAILED, NO_SOCKET,
-        SOCKET_CONNECTED, SOCKET_CLOSED, HANDSHAKE, HANDSHAKE_RETRY, SUBSCRIBE, SUBSCRIBE_RETRY,
+        SOCKET_CONNECTED, SOCKET_CLOSED, HANDSHAKE, HANDSHAKE_REPLY, NO_REPLY, HANDSHAKE_RETRY, SUBSCRIBE, SUBSCRIBE_RETRY, MODE_MISSING,
+        SESSION_TAKEN, SESSION_YIELDED, CHANNEL_PROBE, CHANNEL_ALIVE, CHANNEL_SILENT, CHANNEL_RENEW,
         DEVICE_INFO, MODE_REQUEST, MODE_WRITTEN, MODE_REPORTED, MODE_UNCONFIRMED,
         MODE_FIRST_MS, MODE_WAIT_MS, MODE_INVALID, MODE_CONFIRMED, MODE_MISMATCH, MODE_INTERRUPTED,
         MODE_TAP_BUSY, MODE_TAP_SELECTED, MODE_UNAVAILABLE, MODE_SHOWN,
@@ -50,17 +66,61 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
     private var awaitingModeSince: Long? = null
     private var unparsed = 0
     private var unsupported = 0
+    private var received = 0
+    private var lastReceivedAt = 0L
+    private var batteries = 0
+    private var ears = 0
+    private val opcodes = LinkedHashMap<Int, Int>()
+    private val counts = java.util.EnumMap<Event, Int>(Event::class.java)
 
-    @Synchronized fun unhandledPacket(knownHeader: Boolean) {
-        if (knownHeader) unsupported++ else unparsed++
+    /** App 这次启动以来，关键事件各发生了几次；一次都没有时是 null */
+    @Synchronized fun totals(): String? =
+        counts.entries.joinToString(" ") { (event, n) -> "$event=$n" }.ifEmpty { null }
+
+    /** 收到一个包。电量和入耳状态没变化时不逐条记，所以另外数个数，才分得清是没变还是耳机不上报了 */
+    @Synchronized fun packet(msg: AapMessage?) {
+        received++
+        lastReceivedAt = nowMs() - start
+        when (msg) {
+            is AapMessage.Battery -> batteries++
+            is AapMessage.EarDetection -> ears++
+            is AapMessage.Other -> {
+                unsupported++
+                if (msg.opcode in opcodes || opcodes.size < MAX_OPCODES) opcodes[msg.opcode] = (opcodes[msg.opcode] ?: 0) + 1
+            }
+            null -> unparsed++
+            else -> Unit
+        }
     }
 
-    private fun packetCounts(): String = "PACKET_COUNTS unparsed=$unparsed unsupported=$unsupported"
+    private fun packetCounts(): List<String> = buildList {
+        if (received == 0) return@buildList
+        // idle 是最后一个包到现在多久。只写编号和个数，不写内容
+        add("PACKETS total=$received idle=${nowMs() - start - lastReceivedAt}ms battery=$batteries ear=$ears")
+        if (unparsed > 0 || unsupported > 0) {
+            val types = opcodes.entries.joinToString(",") { (op, n) -> "%02X".format(op) + if (n > 1) "x$n" else "" }
+            add("PACKET_COUNTS unparsed=$unparsed unsupported=$unsupported" + if (types.isEmpty()) "" else " opcodes=$types")
+        }
+    }
+
+    private fun resetPackets() {
+        unparsed = 0
+        unsupported = 0
+        received = 0
+        batteries = 0
+        ears = 0
+        opcodes.clear()
+    }
+
     private data class Entry(val seq: Long, val text: String)
     private val lines = ArrayDeque<Entry>()
     private var sequence = 0L
     private var failure = emptyList<Entry>()
     private var captureUntil = 0L
+    // 反复点模式会很快把连接开头挤出去，而没电量、不回话这类问题正要看开头
+    private var head = emptyList<Entry>()
+    private var headUntil = 0L
+    private var headEndsAt = 0L
     private var previousHeadset: HeadsetSummary? = null
 
     // 只保留最近一次关键故障的上下文。序号区分同一毫秒中相同的事件。
@@ -133,16 +193,24 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
         if (stage == EqStage.FAILED) markFailure()
     }
 
+    /** 上次运行是怎么结束的，见 [exitSummary] */
+    @Synchronized fun previousExit(summary: String) = append(nowMs() - start, "PREVIOUS_EXIT $summary")
+
     private fun append(ms: Long, line: String) {
         if (lines.size == MAX_EVENTS) lines.removeFirst()
         val entry = Entry(++sequence, "+${ms}ms $line")
         lines.addLast(entry)
+        sink?.invoke(entry.text)
         if (sequence <= captureUntil) failure = failure + entry
+        if (sequence <= headUntil) {
+            if (ms <= headEndsAt) head = head + entry else headUntil = 0L
+        }
     }
 
     @Synchronized fun record(action: ConnectAction) = append(nowMs() - start, action.name)
 
     @Synchronized fun modeTap(shown: ListeningMode?, target: ListeningMode, pending: ListeningMode?) {
+        headUntil = 0L
         val replacing = pending?.let { " pending=${it.code}" }.orEmpty()
         append(nowMs() - start, "MODE_TAP ${shown?.code ?: "?"}->${target.code}$replacing")
     }
@@ -155,22 +223,26 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
             awaitingModeSince = if (event == Event.SOCKET_CONNECTED) nowMs() - start else null
             pending.values.forEach { control("INTERRUPTED", it.request) }
             pending.clear()
-            if (event == Event.SOCKET_CLOSED && (unparsed > 0 || unsupported > 0)) {
-                append(nowMs() - start, packetCounts())
-            }
-            unparsed = 0
-            unsupported = 0
+            if (event == Event.SOCKET_CLOSED) packetCounts().forEach { append(nowMs() - start, it) }
+            resetPackets()
         }
         if (event == Event.TARGET_CHANGED || event == Event.FORGOTTEN) forgetHeadset()
+        if (event in COUNTED) counts.merge(event, 1, Int::plus)
         append(nowMs() - start, event.name + (value?.let { " $it" } ?: ""))
+        if (event == Event.SOCKET_CONNECTED) {
+            head = lines.takeLast(HEAD_BEFORE + 1)
+            headUntil = sequence + HEAD_AFTER
+            headEndsAt = nowMs() - start + HEAD_MS
+        }
         when (event) {
-            Event.NO_SOCKET, Event.CONNECT_FAILED, Event.NO_DEVICE_DATA, Event.MODE_UNCONFIRMED,
+            Event.NO_SOCKET, Event.CONNECT_FAILED, Event.NO_DEVICE_DATA, Event.NO_BATTERY, Event.MODE_UNCONFIRMED,
             Event.MODE_MISMATCH, Event.MODE_UNAVAILABLE, Event.POPUP_FAILED, Event.NOTIFICATION_BLOCKED,
             Event.STRENGTH_UNCONFIRMED, Event.STRENGTH_WRITE_FAILED, Event.WRITE_FAILED,
             Event.MODE_INTERRUPTED, Event.STRENGTH_INTERRUPTED, Event.BLE_SCAN_FAILED,
             Event.SERVICE_BLOCKED, Event.SERVICE_START_FAILED, Event.FIND_FAILED, Event.RENAME_FAILED,
             Event.FORGET_FAILED, Event.LOW_BATTERY_BLOCKED, Event.ALIAS_FAILED, Event.FIND_NO_OUTPUT,
-            Event.PACKET_ERROR, Event.RETRY_STOPPED -> markFailure()
+            Event.PACKET_ERROR, Event.RETRY_STOPPED,
+            Event.NO_REPLY, Event.SESSION_TAKEN, Event.SESSION_YIELDED, Event.CHANNEL_SILENT -> markFailure()
             else -> Unit
         }
     }
@@ -191,26 +263,37 @@ class Diagnostics(private val nowMs: () -> Long = { System.nanoTime() / 1_000_00
             val elapsed = nowMs() - start
             "+${elapsed}ms ${Event.MODE_WAIT_MS} ${elapsed - since}"
         } else null
-        val counts = if (unparsed > 0 || unsupported > 0) "+${nowMs() - start}ms ${packetCounts()}" else null
-        val extra = listOfNotNull(wait, counts)
-        val limit = MAX_EVENTS - extra.size
-        val result = mutableListOf<String>()
-        if (failure.isNotEmpty() && sequence - failure.first().seq >= limit) {
-            failure.mapTo(result) { it.text }
-            val recent = lines.takeLast(limit - failure.size - 1)
-            val gap = recent.first().seq - failure.last().seq - 1
-            result += recent.first().text.substringBefore(' ') + " EVENTS_OMITTED $gap"
-            recent.mapTo(result) { it.text }
-        } else lines.takeLast(limit).mapTo(result) { it.text }
-        result += extra
-        return result.joinToString("\n")
+        val extra = listOfNotNull(wait) + packetCounts().map { "+${nowMs() - start}ms $it" }
+        return (window(MAX_EVENTS - extra.size) + extra).joinToString("\n")
     }
+
+    /** 最近的事件，加上已经滚出去的连接开头和最近一次故障；中间断开的地方写明省略了几条。总数不超过 [limit] */
+    private fun window(limit: Int): List<String> {
+        val pinned = (head + failure).distinctBy { it.seq }.sortedBy { it.seq }
+        var size = minOf(limit, lines.size)
+        while (true) {
+            val recent = lines.takeLast(size)
+            val from = recent.firstOrNull()?.seq ?: return emptyList()
+            val shown = pinned.filter { it.seq < from } + recent
+            val result = mutableListOf<String>()
+            shown.forEachIndexed { i, entry ->
+                val gap = if (i == 0) 0 else entry.seq - shown[i - 1].seq - 1
+                if (gap > 0) result += entry.text.substringBefore(' ') + " EVENTS_OMITTED $gap"
+                result += entry.text
+            }
+            if (result.size <= limit) return result
+            size--
+        }
+    }
+
     @Synchronized fun clear() {
         lines.clear()
         failure = emptyList()
         captureUntil = 0L
-        unparsed = 0
-        unsupported = 0
+        head = emptyList()
+        headUntil = 0L
+        counts.clear()
+        resetPackets()
         previousHeadset = null
         pending.clear()
         awaitingModeSince = null
@@ -261,6 +344,7 @@ fun deviceSummary(
         is AapConnection.Connecting -> "connecting"
         is AapConnection.Connected -> "connected"
         is AapConnection.Failed -> when {
+            connection.taken -> "taken by another app"
             connection.dropped -> "dropped after connect"
             connection.noSocket -> "socket unavailable"
             else -> "connect failed"

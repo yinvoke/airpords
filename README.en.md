@@ -86,8 +86,10 @@ When you tap **Send feedback**, the forwarding service emails your report to the
 
 For more answers, go to **More → FAQ**.
 
-- **The app keeps showing “Not connected”.** Connect the earbuds in the system Bluetooth settings, then pull down to refresh on the home screen. If an iPhone or Mac is using the earbuds, they may be connected there. Tap them in your phone's Bluetooth list to switch back.
-- **The earbuds don't connect to the phone when I put them on.** If they have also been used with a Mac, iPhone or iPad, a nearby Apple device usually takes them first. Tap **Connect** on the home screen, or tap the earbuds in the phone's Bluetooth list.
+- **The app keeps showing “Not connected”.** Pair and connect the earbuds in the system Bluetooth settings. Then open the case lid or put them in, and pull down to refresh on the home screen.
+- **The earbuds don't connect to the phone automatically.** If they have also been used with a Mac, iPhone or iPad, a nearby Apple device usually takes them first. Tap **Connect** on the home screen, or tap the earbuds in the phone's Bluetooth list.
+- **The earbuds won't connect automatically on a Xiaomi phone.** Try turning off Xiaomi's quick connect feature. On your phone, go to **Settings → Bluetooth → Additional settings** and turn off **Pair compatible devices**.
+- **Nothing happens when I switch noise control modes.** Only one app can control the earbuds at a time. After you use your phone's own earbud controls or another AirPods app, that app takes over. Tap **Retry** on the home screen, or pull down to refresh, to control them in AirPords again.
 - **There is no popup when I put my AirPods in, or the battery notification disappeared.** Most likely the system didn’t let AirPords start in the background, or it killed the app. Follow step 3 under First launch. To keep them working after you swipe AirPords away from Recents, turn on **Linked Start**.
 - **The case battery shows "—".** The case reports its battery through the earbuds, so it is only available while the lid is open and at least one earbud is inside.
 - **The phone warns that unknown AirPods are travelling with me.** Earbuds linked to an Apple account join the Find My network, and Android treats them as an unknown tracker. Check that the alert refers to your own AirPods before dismissing it.
@@ -98,7 +100,7 @@ AirPods talk to Apple devices over a private protocol (AAP) on a classic Bluetoo
 
 - The packet layout follows the community's reverse-engineering notes ([LibrePods](https://github.com/kavishdevar/librepods)). The code is an independent implementation
 - The equalizer (opcode `0x63`) and the firmware build number decoding (for example `9503472` → `9B47`) were worked out in this project. See `aap/AapProtocol.kt`
-- Automatic network requests check Apple’s firmware catalog and this repository’s releases. The feedback form only sends a report when you submit it. Diagnostic events exclude Bluetooth addresses, device names, serial numbers and raw packets. Opening GitHub does not share the form.
+- Automatic network requests check Apple’s firmware catalog and this repository’s releases. The feedback form only sends a report when you submit it. Diagnostic events exclude Bluetooth addresses, device names, serial numbers and raw packets. They stay on your phone until you send a report, and recent ones are kept after the app restarts. Opening GitHub does not share the form.
 
 ## Star history
 

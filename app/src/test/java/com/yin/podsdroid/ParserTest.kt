@@ -241,4 +241,13 @@ class ParserTest {
         assertEquals(AppUpdate.Result.NoRelease, AppUpdate.fromRedirect("https://github.com/yinvoke/airpords/releases", "0.5.1"))
         assertEquals(null, AppUpdate.fromRedirect("https://example.com/login", "0.5.1"))
     }
+
+    @Test fun sessionPacketsAreRecognised() {
+        // 都是 AirPods 5 真机上收到的原包
+        assertEquals(AapMessage.HandshakeReply(0), Aap.parse(hex("01 00 04 00 00 00 01 00 03 00 00 00 00 00 00 00 00 00")))
+        assertEquals(AapMessage.HandshakeReply(0x85), Aap.parse(hex("01 00 04 00 85 00 01 00 03 00 00 00 00 00 00 00 00 00")))
+        assertEquals(AapMessage.SessionTaken, Aap.parse(hex("02 00 04 00 00 00")))
+        assertEquals(null, Aap.parse(hex("02 00 04 00")))
+        assertEquals(null, Aap.parse(hex("03 00 04 00 00 00")))
+    }
 }

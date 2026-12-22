@@ -7,6 +7,7 @@ import com.yin.podsdroid.feedback.Diagnostics.EqStage
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothSocket
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -38,8 +40,11 @@ sealed interface AapConnection {
      * @param noSocket true：连 L2CAP socket 都建不出来；false：建出来了但耳机没接受
      * @param detail 系统给的原始错误，没有时为 null。给人看的文字由界面按当前语言拼
      * @param dropped 通道接通了，但耳机每次都马上把它断开，已经不再自动重连
+     * @param taken 耳机的控制会话又被手机上别的程序接管了，不再自动抢回来
      */
-    data class Failed(val noSocket: Boolean, val detail: String?, val dropped: Boolean = false) : AapConnection
+    data class Failed(
+        val noSocket: Boolean, val detail: String?, val dropped: Boolean = false, val taken: Boolean = false,
+    ) : AapConnection
 }
 
 /**
@@ -64,6 +69,29 @@ internal class PendingControls {
         pending.computeIfPresent(request.id) { _, current -> current.takeUnless { it === request } }
     }
     fun clear() = pending.clear()
+}
+
+/** 为什么要换一条控制通道。@param limit 耳机每次连上手机最多自动换几次：再多就是在和别的程序来回抢 */
+internal enum class Renew(val limit: Int) {
+    /** 用户点出来的，不限次数 */
+    USER(Int.MAX_VALUE),
+    /** 会话被别的程序接管 */
+    TAKEN(1),
+    /**
+     * 耳机完全不理这条通道：别的程序同时在连，两边都落空了。要留两次：第一次换的时候对方多半也在重试，又会撞上；
+     * 对方试完停下来以后再换就通了
+     */
+    SILENT(2),
+    /** 别的都正常，只缺电量 */
+    NO_BATTERY(1),
+}
+
+/** 每种原因各自计数，用户自己刷新、重试或耳机重新连上手机时重新计 */
+internal class RenewBudget {
+    private val used = ConcurrentHashMap<Renew, Int>()
+    /** @return 还能不能再换一次；能换就算用掉一次 */
+    fun take(why: Renew) = used.merge(why, 1, Int::plus)!! <= why.limit
+    fun reset() = used.clear()
 }
 
 class ModeRequest(val mode: ListeningMode, val previous: ListeningMode? = null)
@@ -119,6 +147,9 @@ data class AapState(
 
     fun needsModeRetry() = AirPodsModels.supportsAnc(info?.modelNumber) && reportedMode == null
 
+    /** 显示已连接，但耳机没给电量，或者没理会上一次切换：用户下拉刷新时要重新接一条通道，不能什么都不做 */
+    val stuck get() = connection is AapConnection.Connected && (battery == null || modeUnconfirmed)
+
     fun expire(request: ModeRequest) =
         if (pendingMode === request) copy(pendingMode = null, modeQueued = false, modeUnconfirmed = true) else this
 
@@ -157,14 +188,35 @@ class AapClient(
     private val connectLock = Mutex()
     private val watchdog = Executors.newSingleThreadScheduledExecutor()
 
+    /** 上一次连的是哪一副，重新接通道时用 */
+    @Volatile private var target: Pair<BluetoothAdapter, BluetoothDevice>? = null
+    /** 会话已经被别的程序接管的那条通道 */
+    @Volatile private var takenSocket: BluetoothSocket? = null
+    /** 握手被耳机拒绝的那条通道：真机上只在几个程序抢着连、这条通道已经落空时见过 */
+    @Volatile private var refusedSocket: BluetoothSocket? = null
+    private val renewals = RenewBudget()
+    /** 正在换通道：旧的已经关了，新的还没接通 */
+    @Volatile var renewing = false
+        private set
+    /** 收到过多少个包，只用来判断耳机还回不回话。只有读线程写 */
+    @Volatile private var received = 0
+    /** 正在等的那次握手应答，读线程收到后放行 */
+    @Volatile private var handshakeReply: CompletableDeferred<Unit>? = null
+
     val isConnected get() = _state.value.connection is AapConnection.Connected
 
     /**
      * @param delayMs 先等多久再连
-     * @param ready 给了的话，等待期间每隔一小会儿问一次；它一返回 true 就提前开始连，最晚仍是 [delayMs] 之后
+     * @param ready 给了的话，等待期间每隔一小会儿问一次；它一返回 true 就提前开始连，最晚仍是 [delayMs] 之后。
+     * 只有耳机刚连上手机时才给
+     * @param byUser 用户自己点的重试或下拉刷新：已经连着但数据不全时，换一条通道重新来
      */
-    fun connect(adapter: BluetoothAdapter, device: BluetoothDevice, delayMs: Long = 0, ready: (() -> Boolean?)? = null) {
+    fun connect(
+        adapter: BluetoothAdapter, device: BluetoothDevice, delayMs: Long = 0, byUser: Boolean = false,
+        ready: (() -> Boolean?)? = null,
+    ) {
         var gen = generation
+        if (byUser || ready != null) renewals.reset()
         // 等待加密时也标记为连接中，避免回前台时重复发起连接。
         if (ready != null) {
             _state.update {
@@ -204,6 +256,10 @@ class AapClient(
                 if (cur is AapConnection.Connected) {
                     if (cur.address == device.address) {
                         diagnostics.record(Event.ALREADY_CONNECTED)
+                        if (byUser && _state.value.stuck) {
+                            log("已连接但数据不全，换一条控制通道")
+                            reopen(adapter, device)
+                        }
                         return@withLock
                     }
                     // 要连的是另一副耳机：先断开现在这副
@@ -215,7 +271,40 @@ class AapClient(
         }
     }
 
+    /** 关掉现在这条通道，等 [delayMs] 再接一条新的。要在 [connectLock] 里调用 */
+    private suspend fun reopen(adapter: BluetoothAdapter, device: BluetoothDevice, delayMs: Long = 0) {
+        diagnostics.record(Event.CHANNEL_RENEW)
+        renewing = true
+        try {
+            // 直接换成「连接中」，中间不经过「未连接」：弹窗和常驻通知就不会闪一下
+            disconnect(AapConnection.Connecting(displayName(device.name) ?: device.address))
+            val gen = generation
+            delay(delayMs)
+            if (gen == generation) doConnect(adapter, device, gen)
+        } finally {
+            renewing = false
+        }
+    }
+
+    /** 这条通道已经没用了：换一条；次数用完就让出控制权，告诉用户，不停在「已连接」却什么都没有的状态 */
+    private fun renew(s: BluetoothSocket, why: Renew, delayMs: Long = 0) = scope.launch(Dispatchers.IO) {
+        connectLock.withLock {
+            val (adapter, device) = target ?: return@withLock
+            if (socket !== s) return@withLock
+            if (!renewals.take(why)) {
+                // 换过还是没有电量：通道别的功能还能用，留着，等用户自己刷新
+                if (why == Renew.NO_BATTERY) return@withLock
+                diagnostics.record(Event.SESSION_YIELDED)
+                log(if (why == Renew.TAKEN) "控制会话又被别的程序接管，不再自动抢回" else "换了几条通道耳机都不理会，不再自动重试")
+                disconnect(AapConnection.Failed(noSocket = false, detail = null, taken = true))
+                return@withLock
+            }
+            reopen(adapter, device, delayMs)
+        }
+    }
+
     private suspend fun doConnect(adapter: BluetoothAdapter, device: BluetoothDevice, gen: Int) {
+        target = adapter to device
         val name = displayName(device.name) ?: device.address
         _state.update {
             if (gen != generation) return
@@ -297,28 +386,30 @@ class AapClient(
                 controls2 = saved.mapValues { (_, v) -> v.second } + it.controls2,
             )
         }
+        val before = received
         readerJob = scope.launch(Dispatchers.IO) { readLoop(s) }
         diagnostics.record(Event.HANDSHAKE)
         handshake(s)
-        delay(1500)
-        if (socket !== s) return
-        val state = _state.value
-        if (state.info == null && state.battery == null) {
-            diagnostics.record(Event.HANDSHAKE_RETRY)
-            log("未收到设备信息和电量，重新握手")
-            handshake(s)
-            scope.launch {
-                delay(CONFIRM_TIMEOUT_MS)
-                val latest = _state.value
-                if (socket === s && latest.info == null && latest.battery == null) {
-                    diagnostics.record(Event.NO_DEVICE_DATA)
-                }
-            }
-        } else if (state.needsModeRetry()) {
-            // 收到电量不代表已经收到模式。只补订阅一次，不向耳机写入猜测的模式。
+        // 正常时订阅发出几十毫秒就有电量。先补一次订阅，对正常的耳机也没有副作用
+        delay(FIRST_BATTERY_MS)
+        if (!usable(s)) return
+        if (_state.value.battery == null) {
             diagnostics.record(Event.SUBSCRIBE_RETRY)
+            log("电量没收到，重新订阅")
             send(Aap.REQUEST_NOTIFICATIONS, s)
         }
+        delay(SECOND_CHECK_MS)
+        if (!usable(s)) return
+        if (received == before) {
+            // 一个包都没有：别的程序正占着会话，握手的应答发给了它（它同时被挤掉），这条通道再怎么握手也没用。
+            // 真机上换一条通道就好。耳机只是反应慢的话，这时至少已经有握手应答了
+            diagnostics.record(Event.NO_REPLY)
+            log("耳机没有应答握手，换一条控制通道")
+            renew(s, Renew.SILENT)
+            return
+        }
+        if (_state.value.battery == null) scope.launch(Dispatchers.IO) { chaseBattery(s) }
+        if (_state.value.needsModeRetry()) scope.launch(Dispatchers.IO) { chaseMode(s) }
         val mic = micModeToReapply(
             saved[Aap.Ctl.MIC_MODE]?.first, reported[Aap.Ctl.MIC_MODE], Aap.Ctl.MIC_MODE in manuallySet,
         ) ?: return
@@ -330,14 +421,68 @@ class AapClient(
         }
     }
 
+    /** 还在用这条通道，而且会话没被别的程序接管 */
+    private fun usable(s: BluetoothSocket) = socket === s && takenSocket !== s
+
+    /**
+     * 耳机刚出盒时会漏掉订阅：设备信息和模式都到了，电量和入耳状态一直不来。真机上有过，也收到过反馈。
+     * 补订阅（调用前已做）→ 重新握手 → 换一条通道。重新握手放在接通约 2 秒后：真机上漏掉订阅时，这时候再握手就有电量了。
+     */
+    private suspend fun chaseBattery(s: BluetoothSocket) {
+        rehandshake(s)
+        delay(BATTERY_WAIT_MS)
+        if (!usable(s) || _state.value.battery != null) return
+        diagnostics.record(if (_state.value.info == null) Event.NO_DEVICE_DATA else Event.NO_BATTERY)
+        log("一直没有电量，换一条控制通道")
+        renew(s, if (refusedSocket === s) Renew.SILENT else Renew.NO_BATTERY)
+    }
+
+    /**
+     * 手机主动连耳机时，设备信息和模式要等 4 到 6 秒才来，电量早就到了；耳机自己连过来时马上就来。这是耳机自己的节奏，催不动。
+     * 所以等过了这段时间还没有模式才补一次订阅。只补订阅，不向耳机写入猜测的模式。
+     */
+    private suspend fun chaseMode(s: BluetoothSocket) {
+        delay(MODE_WAIT_MS)
+        if (!usable(s) || !_state.value.needsModeRetry()) return
+        diagnostics.record(Event.MODE_MISSING)
+        log("模式没收到，重新订阅")
+        send(Aap.REQUEST_NOTIFICATIONS, s)
+    }
+
+    /**
+     * 切换模式没得到确认时，看看耳机还回不回话：重发一次订阅，正常时几十毫秒就会重新报一遍电量和入耳状态。
+     * 一个包都没有，说明通道看着连着、其实已经没用了，换一条。
+     */
+    private suspend fun probe(s: BluetoothSocket) {
+        if (!usable(s)) return
+        val before = received
+        diagnostics.record(Event.CHANNEL_PROBE)
+        send(Aap.REQUEST_NOTIFICATIONS, s)
+        delay(PROBE_WAIT_MS)
+        if (!usable(s)) return
+        if (received != before) return diagnostics.record(Event.CHANNEL_ALIVE, received - before)
+        diagnostics.record(Event.CHANNEL_SILENT)
+        log("耳机不回话了，换一条控制通道")
+        renew(s, Renew.USER)
+    }
+
+    private suspend fun rehandshake(s: BluetoothSocket) {
+        diagnostics.record(Event.HANDSHAKE_RETRY)
+        log("未收到设备信息或电量，重新握手")
+        handshake(s)
+    }
+
+    /** 收到握手应答就接着发，不等满时间；一直没有应答时，过 [STEP_MS] 照常往下发 */
     private suspend fun handshake(s: BluetoothSocket) {
+        val reply = CompletableDeferred<Unit>()
+        handshakeReply = reply
         send(Aap.HANDSHAKE, s)
-        delay(200)
+        withTimeoutOrNull(STEP_MS) { reply.await() }
         send(Aap.FEATURE_FLAGS, s)
-        delay(200)
+        delay(FLAGS_GAP_MS)
         diagnostics.record(Event.SUBSCRIBE)
         send(Aap.REQUEST_NOTIFICATIONS, s)
-        delay(200)
+        delay(STEP_MS)
         send(Aap.EQ_UNLOCK, s)
     }
 
@@ -359,9 +504,10 @@ class AapClient(
                     first = false
                 }
                 val packet = buf.copyOf(n)
+                received++
                 // 一个处理不了的包只丢掉它自己，连接照常
                 try {
-                    handle(packet)
+                    handle(packet, s)
                 } catch (e: Exception) {
                     diagnostics.record(Event.PACKET_ERROR)
                     log("处理数据包出错（已忽略）: $e ← ${packet.hex(48)}")
@@ -388,9 +534,23 @@ class AapClient(
         }
     }
 
-    private fun handle(packet: ByteArray) {
+    private fun handle(packet: ByteArray, s: BluetoothSocket) {
         val msg = Aap.parse(packet)
+        diagnostics.packet(msg)
         when (msg) {
+            is AapMessage.HandshakeReply -> {
+                handshakeReply?.complete(Unit)
+                diagnostics.record(Event.HANDSHAKE_REPLY, msg.status)
+                refusedSocket = s.takeIf { msg.status != 0 }
+                log("← 握手应答 0x%02X".format(msg.status))
+            }
+            AapMessage.SessionTaken -> {
+                takenSocket = s
+                diagnostics.record(Event.SESSION_TAKEN)
+                log("← 控制会话被别的程序接管: ${packet.hex(32)}")
+                // 等一会儿再接回来：系统刚连上耳机时多半只是读一下电量，别打断它
+                renew(s, Renew.TAKEN, delayMs = TAKEN_WAIT_MS)
+            }
             is AapMessage.Battery -> {
                 if (_state.value.battery != msg) diagnostics.battery(msg)
                 log("← 电量 L=${msg.left?.level} R=${msg.right?.level} 盒=${msg.case?.level}")
@@ -445,11 +605,9 @@ class AapClient(
                 _state.update { it.copy(eq = msg) }
             }
             is AapMessage.Other -> {
-                diagnostics.unhandledPacket(knownHeader = true)
                 log("← opcode 0x%02X: %s".format(msg.opcode, packet.hex()))
             }
             null -> {
-                diagnostics.unhandledPacket(knownHeader = false)
                 log("← ${packet.hex(48)}")
             }
         }
@@ -468,7 +626,7 @@ class AapClient(
         scope.launch(Dispatchers.IO) {
             val timeout = launch {
                 delay(CONFIRM_TIMEOUT_MS)
-                expireMode(request)
+                if (expireMode(request)) probe(s)
             }
             if (send(Aap.control(Aap.Ctl.LISTENING_MODE, mode.code), s, request)) {
                 diagnostics.record(Event.MODE_WRITTEN, mode.code)
@@ -479,12 +637,14 @@ class AapClient(
         }
     }
 
-    private fun expireMode(request: ModeRequest) {
+    /** @return 确实是等到超时的这一次；已经确认或被后面的点击顶替时为 false */
+    private fun expireMode(request: ModeRequest): Boolean {
         _state.update {
-            if (it.pendingMode !== request) return
+            if (it.pendingMode !== request) return false
             it.expire(request)
         }
         diagnostics.record(Event.MODE_UNCONFIRMED, request.mode.code)
+        return true
     }
 
     fun setControl(id: Int, value: Int, value2: Int = 0) {
@@ -615,7 +775,8 @@ class AapClient(
         _state.update { it.copy(connection = AapConnection.Failed(noSocket = false, detail = null, dropped = true)) }
     }
 
-    fun disconnect() {
+    /** @param next 断开后显示成什么状态 */
+    fun disconnect(next: AapConnection = AapConnection.Idle) {
         generation++
         val s = socket
         if (s != null) recordClosure()
@@ -627,12 +788,29 @@ class AapClient(
         unacked.clear()
         manuallySet.clear()
         reported.clear()
-        _state.update { AapState() }
+        takenSocket = null
+        refusedSocket = null
+        _state.update { AapState(connection = next) }
     }
 
     private companion object {
         const val CONFIRM_TIMEOUT_MS = 3000L
         const val CONTROL_RETRY_MS = 2000L
+        /** 握手时每一步最多等多久 */
+        const val STEP_MS = 200L
+        /** 能力声明和订阅之间隔多久：耳机处理能力声明要 15 到 30 毫秒 */
+        const val FLAGS_GAP_MS = 50L
+        /** 握手发完后多久还没有电量就补一次订阅（通道接通后约 1 秒） */
+        const val FIRST_BATTERY_MS = 600L
+        /** 再过多久还没有就重新握手或换通道（通道接通后约 2 秒） */
+        const val SECOND_CHECK_MS = 1000L
+        /** 重新握手后等多久 */
+        const val BATTERY_WAIT_MS = 2000L
+        /** 从通道接通后约 2 秒算起，再等多久还没有模式就补一次订阅 */
+        const val MODE_WAIT_MS = 6000L
+        const val PROBE_WAIT_MS = 1500L
+        /** 会话被接管后隔多久接回来 */
+        const val TAKEN_WAIT_MS = 2000L
         const val READY_POLL_MS = 50L
         const val READY_SETTLE_MS = 100L
     }

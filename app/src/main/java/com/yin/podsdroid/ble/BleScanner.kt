@@ -65,8 +65,8 @@ internal class ScanBudget(private val max: Int = 4, private val windowMs: Long =
 internal fun advertsHidden(appleSeen: Int, proximitySeen: Int) = appleSeen > 0 && proximitySeen == 0
 
 /**
- * 两种扫描方式，由设置里的「省电扫描」（实验性）决定用哪种：
- *  - 原来的方式：蓝牙开着就用最高频率一直扫，每 3 秒清一次过期的读数。
+ * 两种扫描方式，由设置里的「电量优化」（实验性，默认打开）决定用哪种；兼容模式固定用一直扫的那种：
+ *  - 一直扫：蓝牙开着就用最高频率一直扫，每 3 秒清一次过期的读数。
  *  - 省电扫描：只在界面开着时扫。开头几秒用最高频率尽快拿到读数，之后降到低功耗；
  *    停扫以后读数再留 [STALE_MS] 就清掉；耳机连着却一直收不到它的广播（有的系统不给）时，这次连接就不扫了。
  *
