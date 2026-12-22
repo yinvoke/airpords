@@ -3,6 +3,8 @@ package com.yin.podsdroid
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.PendingControls
+import com.yin.podsdroid.aap.Renew
+import com.yin.podsdroid.aap.RenewBudget
 import com.yin.podsdroid.aap.micModeToReapply
 import com.yin.podsdroid.ble.ScanBudget
 import com.yin.podsdroid.ble.advertsHidden
@@ -15,6 +17,28 @@ class RetryAndScanTest {
     private val minute = 60_000L
     private val hour = 60 * minute
     private val now = 1_800_000_000_000L
+
+    @Test fun silentChannelIsRenewedTwiceBeforeYielding() {
+        val budget = RenewBudget()
+        // 两个程序同时连上：第一次换会撞上对方的重试，第二次才接得通，之后必须停下来
+        assertTrue(budget.take(Renew.SILENT))
+        assertTrue(budget.take(Renew.SILENT))
+        assertFalse(budget.take(Renew.SILENT))
+        assertFalse(budget.take(Renew.SILENT))
+    }
+
+    @Test fun renewReasonsAreCountedSeparatelyAndResetTogether() {
+        val budget = RenewBudget()
+        assertTrue(budget.take(Renew.SILENT))
+        // 没有应答用掉的次数不影响被接管后接回来一次
+        assertTrue(budget.take(Renew.TAKEN))
+        assertFalse(budget.take(Renew.TAKEN))
+        assertTrue(budget.take(Renew.NO_BATTERY))
+        assertFalse(budget.take(Renew.NO_BATTERY))
+        repeat(20) { assertTrue(budget.take(Renew.USER)) }
+        budget.reset()
+        for (why in Renew.entries) assertTrue(budget.take(why))
+    }
 
     @Test fun earlyConfirmationAndQuickToggleLeaveNothingToRetry() {
         val pending = PendingControls()

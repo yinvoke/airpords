@@ -328,6 +328,12 @@ class PodsRepository(private val app: Application) {
                         if (waitingForAudio && cur is AapConnection.Connecting) aap.disconnect()
                         // 耳机已经离开手机：上一次的连接失败不再有意义，回到未连接
                         if (cur is AapConnection.Failed) aap.disconnect()
+                        // 换通道的中途耳机走了：不取消的话会一直试着连它，界面停在「连接中」二十秒
+                        if (cur is AapConnection.Connecting && aap.renewing) {
+                            diagnostics.record(Event.ACL_DISCONNECTED)
+                            log("${d.name} 在换通道时断开，不再继续")
+                            aap.disconnect()
+                        }
                     }
                     if (d != null && !le && cur is AapConnection.Connected && cur.address == d.address) {
                         diagnostics.record(Event.ACL_DISCONNECTED)
@@ -951,6 +957,7 @@ class PodsRepository(private val app: Application) {
         var notificationBlocked = false
         var connectedAt = 0L
         var gotData = false
+        var renewing = false
         state.collect { s ->
             val connected = s.aap.connection is AapConnection.Connected
             val limited = s.limited
@@ -1017,15 +1024,18 @@ class PodsRepository(private val app: Application) {
                     }
                 }
             }
-            if (!connected && wasConnected) {
-                // 正在换一条控制通道：耳机没走，弹窗留着，接好后把电量填进去
-                if (s.aap.connection !is AapConnection.Connecting) {
+            // 正在换一条控制通道：耳机没走，弹窗留着，接好后把电量填进去；没接成再收
+            if (!connected && (wasConnected || renewing)) {
+                renewing = s.aap.connection is AapConnection.Connecting
+                if (!renewing) {
                     Notifications.cancelConnected(app)
                     ConnectPopup.dismiss()
                     popupShown = false
                     lastPopupResult = null
                     stopFinding()
                 }
+            } else renewing = false
+            if (!connected && wasConnected) {
                 // 自己换通道（连接中）、控制权被别的程序接管（失败）都不算耳机断开的
                 val early = s.aap.connection is AapConnection.Idle && earlyDrop(gotData, SystemClock.elapsedRealtime() - connectedAt) && btOn.value && isHeadsetLinked()
                 if (early) diagnostics.record(Event.EARLY_DROP, ++drops)
