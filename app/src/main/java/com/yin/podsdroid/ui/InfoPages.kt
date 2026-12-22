@@ -118,7 +118,8 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback:
                     onClick = { Toast.makeText(ctx, R.string.compat_scan_locked, Toast.LENGTH_SHORT).show() },
                 ) { Switch(true) }
             }
-            add {
+            // 兼容模式的电量全靠一直扫广播，不提供省电的选项
+            if (!state.oldSystem) add {
                 ToggleRow(
                     stringResource(R.string.smart_scan), state.settings.smartScan,
                     note = stringResource(R.string.smart_scan_note),
@@ -185,32 +186,42 @@ private fun ResetSection(onReset: () -> Unit) {
 // ───────────────────────── 常见问题 ─────────────────────────
 
 private val faq = listOf(
-    R.string.faq_q1 to R.string.faq_a1,
-    R.string.faq_q2 to R.string.faq_a2,
-    R.string.faq_q3 to R.string.faq_a3,
-    R.string.faq_q4 to R.string.faq_a4,
-    R.string.faq_q5 to R.string.faq_a5,
-    R.string.faq_q6 to R.string.faq_a6,
-    R.string.faq_q7 to R.string.faq_a7,
-    R.string.faq_q8 to R.string.faq_a8,
-    R.string.faq_q9 to R.string.faq_a9,
-    R.string.faq_q10 to R.string.faq_a10,
+    R.string.faq_group_control to listOf(
+        R.string.faq_q1 to R.string.faq_a1,
+        R.string.faq_q2 to R.string.faq_a2,
+        R.string.faq_q3 to R.string.faq_a3,
+        R.string.faq_q4 to R.string.faq_a4,
+    ),
+    R.string.faq_group_battery to listOf(
+        R.string.faq_q5 to R.string.faq_a5,
+        R.string.faq_q6 to R.string.faq_a6,
+        R.string.faq_q7 to R.string.faq_a7,
+        R.string.faq_q8 to R.string.faq_a8,
+    ),
+    R.string.faq_group_support to listOf(
+        R.string.faq_q9 to R.string.faq_a9,
+        R.string.faq_q10 to R.string.faq_a10,
+        R.string.faq_q11 to R.string.faq_a11,
+        R.string.faq_q12 to R.string.faq_a12,
+    ),
 )
 
 @Composable
 fun ColumnScope.FaqContent() {
     val p = LocalPalette.current
-    Spacer(Modifier.height(Ds.s4))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(faq.map { (q, a) ->
-            {
-                Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4)) {
-                    Text(stringResource(q), style = Ds.Title, color = p.ink)
-                    Spacer(Modifier.height(Ds.s2))
-                    Text(stringResource(a), style = Ds.Body, color = p.ink2)
+    faq.forEach { (group, items) ->
+        Caption(stringResource(group))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            Rows(items.map { (q, a) ->
+                {
+                    Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4)) {
+                        Text(stringResource(q), style = Ds.Title, color = p.ink)
+                        Spacer(Modifier.height(Ds.s2))
+                        Text(stringResource(a), style = Ds.Body, color = p.ink2)
+                    }
                 }
-            }
-        })
+            })
+        }
     }
 }
 

@@ -16,8 +16,8 @@ data class Settings(
     val hideRecents: Boolean = false,
     /** 耳机或充电盒电量降到 10%、5% 时各提醒一次 */
     val lowBatteryAlert: Boolean = true,
-    /** 实验性功能：只在界面开着时扫描耳机广播，见 [com.yin.podsdroid.ble.BleScanner] */
-    val smartScan: Boolean = false,
+    /** 电量优化（实验性）：只在界面开着时扫描耳机广播，见 [com.yin.podsdroid.ble.BleScanner]。兼容模式下不起作用，见 [UiState.smartScan] */
+    val smartScan: Boolean = true,
     /** 主页的兼容模式提示被用户关掉了 */
     val limitedHintDismissed: Boolean = false,
 )
@@ -27,7 +27,7 @@ class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("pods", Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(
-        Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, false),
+        Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, true),
             sp.getBoolean(K_LIMITED_HINT_DISMISSED, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()

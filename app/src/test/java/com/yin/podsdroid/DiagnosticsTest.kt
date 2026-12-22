@@ -152,17 +152,60 @@ class DiagnosticsTest {
     @Test fun packetCountersAreBoundedAndSeparatedByConnection() {
         val trace = Diagnostics { 0L }
         trace.record(Event.SOCKET_CONNECTED)
-        repeat(500) { trace.unhandledPacket(knownHeader = true) }
-        trace.unhandledPacket(knownHeader = false)
-        val summary = "+0ms PACKET_COUNTS unparsed=1 unsupported=500"
-        assertEquals(listOf("+0ms SOCKET_CONNECTED", summary), trace.snapshot().lines())
+        repeat(500) { trace.packet(AapMessage.Other(0x17)) }
+        trace.packet(null)
+        val summary = "+0ms PACKET_COUNTS unparsed=1 unsupported=500 opcodes=17x500"
+        assertEquals(listOf("+0ms SOCKET_CONNECTED", "+0ms PACKETS total=501 idle=0ms battery=0 ear=0", summary),
+            trace.snapshot().lines())
         trace.record(Event.SOCKET_CLOSED)
         trace.record(Event.SOCKET_CONNECTED)
         assertEquals(1, trace.snapshot().lines().count { it == summary })
-        trace.unhandledPacket(knownHeader = false)
+        trace.packet(null)
         assertTrue(trace.snapshot().endsWith("unparsed=1 unsupported=0"))
         trace.clear()
         assertEquals("", trace.snapshot())
+        // 编号再多也不会把日志撑大
+        repeat(400) { trace.packet(AapMessage.Other(it)) }
+        assertTrue(trace.snapshot().length < 300)
+    }
+
+    @Test fun snapshotTellsAnUnchangedHeadsetFromASilentOne() {
+        var ms = 0L
+        val trace = Diagnostics { ms }
+        trace.record(Event.SOCKET_CONNECTED)
+        val battery = AapMessage.Battery(PodBattery(100, true), PodBattery(100, true), PodBattery(46, false))
+        repeat(3) { trace.packet(battery) }
+        trace.packet(AapMessage.EarDetection(PodPlacement.IN_CASE, PodPlacement.IN_CASE))
+        ms = 160_000
+        assertTrue(trace.snapshot().endsWith("PACKETS total=4 idle=160000ms battery=3 ear=1"))
+        trace.packet(battery)
+        assertTrue(trace.snapshot().endsWith("PACKETS total=5 idle=0ms battery=4 ear=1"))
+    }
+
+    @Test fun startOfTheConnectionSurvivesManyModeTaps() {
+        var ms = 0L
+        val trace = Diagnostics { ms }
+        repeat(50) { trace.record(Event.STARTUP) }
+        trace.record(Event.ACL_CONNECTED)
+        trace.record(Event.SOCKET_CONNECTED)
+        trace.record(Event.HANDSHAKE_REPLY, 0)
+        ms = 400
+        trace.record(Event.SESSION_TAKEN)
+        // 像 #08A0B1E0 那样连点几十次，每次都没有回应
+        repeat(60) {
+            ms += 4000
+            trace.modeTap(ListeningMode.ANC, ListeningMode.ADAPTIVE, null)
+            trace.record(Event.MODE_REQUEST, 4)
+            trace.record(Event.MODE_WRITTEN, 4)
+            trace.record(Event.MODE_UNCONFIRMED, 4)
+        }
+        val lines = trace.snapshot().lines()
+        assertEquals(120, lines.size)
+        for (line in listOf("+0ms ACL_CONNECTED", "+0ms SOCKET_CONNECTED", "+0ms HANDSHAKE_REPLY 0", "+400ms SESSION_TAKEN")) {
+            assertEquals(line, 1, lines.count { it == line })
+        }
+        assertEquals("+240400ms MODE_UNCONFIRMED 4", lines.last())
+        assertEquals(1, lines.count { "EVENTS_OMITTED" in it })
     }
 
     @Test fun onlyFailureSignalsProvideFallbackMailCategories() {
@@ -170,6 +213,9 @@ class DiagnosticsTest {
         assertEquals("弹窗通知", category("SERVICE_BLOCKED"))
         assertEquals("电量显示", category("BLE_SCAN_FAILED 2"))
         assertEquals("连接识别", category("NO_DEVICE_DATA"))
+        assertEquals("电量显示", category("NO_BATTERY"))
+        assertEquals("连接识别", category("SESSION_TAKEN"))
+        assertEquals("连接识别", category("CHANNEL_SILENT"))
         assertEquals("其他", category("SERVICE_STARTED"))
         assertEquals("其他", category("SERVICE_BLOCKED untrusted"))
     }

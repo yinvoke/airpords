@@ -51,6 +51,17 @@ class FeedbackTest {
         assertTrue(AapState(battery = AapMessage.Battery(null, null, null)).needsModeRetry())
     }
 
+    @Test fun refreshOpensANewChannelOnlyWhenTheHeadsetIsConnectedButNotAnswering() {
+        val battery = AapMessage.Battery(PodBattery(90, false), null, null)
+        val connected = AapState(connection = AapConnection.Connected("AirPods", "address"))
+        // 真机上遇到过：模式到了，电量一直没到
+        assertTrue(connected.reported(mode(ListeningMode.ANC)).stuck)
+        assertFalse(connected.copy(battery = battery).stuck)
+        assertTrue(connected.copy(battery = battery, modeUnconfirmed = true).stuck)
+        assertFalse(AapState().stuck)
+        assertFalse(AapState(connection = AapConnection.Connecting("AirPods")).stuck)
+    }
+
     @Test fun rawIdentityAndFailureMessagesNeverReachReport() {
         val info = AapMessage.DeviceInfo(
             "Private Name", "A3441", "Apple", "SERIAL", "9B47", "INTERNAL", null, null, null,

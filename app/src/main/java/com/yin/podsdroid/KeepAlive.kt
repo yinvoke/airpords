@@ -28,6 +28,19 @@ object KeepAlive {
      */
     fun isShortcutAllowed(context: Context): Boolean? = miuiOpAllowed(context, OP_INSTALL_SHORTCUT)
 
+    /**
+     * 「小米快连」开着没有。开着时短时间内反复开合充电盒，耳机不会主动连手机。
+     * 只用来写进反馈；其他系统、或系统不让读时返回 null
+     */
+    fun isFastConnectOn(context: Context): Boolean? {
+        if (!isXiaomi) return null
+        return when (Settings.Global.getInt(context.contentResolver, "is_fastconnect_scan_enable", -1)) {
+            0 -> false
+            1 -> true
+            else -> null
+        }
+    }
+
     private fun miuiOpAllowed(context: Context, op: Int): Boolean? {
         if (!isXiaomi) return null
         return runCatching {

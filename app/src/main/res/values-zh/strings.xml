@@ -80,6 +80,8 @@
     <string name="limited_no_battery">暂无电量</string>
     <string name="limited_location">手机的定位服务已关闭，系统因此不提供耳机电量。打开定位后即可显示。</string>
     <string name="open_location">打开定位</string>
+    <string name="taken_title">耳机正由其他应用控制</string>
+    <string name="taken_body">手机自带的耳机功能或另一个 AirPods 应用接管了控制，声音不受影响。点「重试」可以切回这里。</string>
     <string name="dropped_title">连接被打断</string>
     <string name="dropped_body">耳机接通后又立刻断开了。请关掉手机上其他管理 AirPods 的应用和系统自带的耳机弹窗功能，然后再试一次。</string>
     <string name="connecting">正在连接…</string>
@@ -220,26 +222,33 @@
     <string name="reset_row">恢复初始状态</string>
 
     <!-- FAQ -->
-    <string name="faq_q1">支持哪些手机？</string>
-    <string name="faq_a1">需要 Android 17 或更高版本。更早的系统不允许普通 App 连接 AirPods 的控制通道，App 能打开，但会一直连不上。</string>
-    <string name="faq_q2">为什么一直显示「未连接」？</string>
-    <string name="faq_a2">先在系统的蓝牙设置里配对并连上耳机，然后打开充电盒盖或戴上耳机，回到主页下拉刷新。\n如果耳机正在给 iPhone、iPad 或 Mac 用，它可能连在那边：在手机的蓝牙列表里点一下耳机，把它切回来。</string>
-    <string name="faq_q3">为什么戴上耳机不会自动连手机？</string>
-    <string name="faq_a3">如果耳机也在 Mac、iPhone 或 iPad 上用过，戴上时多半是被附近的 Apple 设备先接走了，手机这边就连不上。\n在主页点「立即连接」，或在手机的蓝牙列表里点一下耳机，可以把它拉回手机。\n想让它每次都回手机，只能在那台 Apple 设备的蓝牙设置里忽略这副耳机，或者用手机时关掉那台设备的蓝牙。</string>
-    <string name="faq_q4">为什么充电盒电量显示「—」？</string>
-    <string name="faq_a4">充电盒自己不连手机，电量是耳机代报的：盒盖打开，并且至少有一只耳机在盒里时才有。两只都戴着时显示「—」是正常的。</string>
-    <string name="faq_q5">为什么戴上耳机没有弹窗？</string>
-    <string name="faq_a5">弹窗要显示在别的 App 上面，需要在「弹窗与通知」里开启悬浮窗权限和自启动。仍然不弹时，再打开「关联启动」。\nAirPords 正开着时不弹；锁屏或息屏时改用通知提示。</string>
-    <string name="faq_q6">为什么通知栏的电量不见了？</string>
-    <string name="faq_a6">多半是系统把 AirPords 清理掉了。在「弹窗与通知」里允许自启动、不限制电池用量（小米上叫省电策略），并在最近任务里锁定 AirPords。仍然不见时，再打开「关联启动」。</string>
-    <string name="faq_q7">手机提示有未知的 AirPods 跟着我，怎么办？</string>
-    <string name="faq_a7">耳机绑定过 Apple 账户后会加入「查找」网络，离开你的 Apple 设备时会定期发信号，安卓会把它当成陌生追踪器。\n这是你自己的耳机，在那条提醒里选择忽略即可。蓝牙列表里名字后面的「- Find My」也是这个原因。</string>
-    <string name="faq_q8">为什么没有空间音频？</string>
-    <string name="faq_a8">空间音频和头部追踪是由播放设备计算的，耳机里没有对应的开关，安卓上用不了。</string>
-    <string name="faq_q9">能给耳机更新固件吗？</string>
-    <string name="faq_a9">不能，固件只能由 Apple 设备更新。把耳机放进充电盒并接上电源，放在联网的 iPhone、iPad 或 Mac 旁边，过一段时间会自动更新。</string>
+    <string name="faq_group_control">连接与控制</string>
+    <string name="faq_q1">为什么一直显示「未连接」？</string>
+    <string name="faq_a1">先在系统的蓝牙设置里配对并连上耳机，再打开充电盒盖或戴上耳机，回到主页下拉刷新。</string>
+    <string name="faq_q2">为什么耳机不会自动连手机？</string>
+    <string name="faq_a2">耳机也在 Mac、iPhone 或 iPad 上用过的话，多半是被附近的 Apple 设备先接走了。在主页点「立即连接」，或在手机的蓝牙列表里点一下耳机，就能拉回手机。\n想让它每次都连手机，用手机时关掉那台设备的蓝牙，或在它的蓝牙设置里忽略这副耳机。</string>
+    <string name="faq_q3">小米手机无法自动连接耳机？</string>
+    <string name="faq_a3">可以尝试关闭小米快连：打开手机的「设置」&gt;「蓝牙」&gt;「高级设置」，关掉「小米快连」。</string>
+    <string name="faq_q4">为什么切换降噪模式没反应？</string>
+    <string name="faq_a4">同一时间只能有一个 App 控制耳机。用过手机自带的耳机功能或其他 AirPods App 后，控制权会被它们拿走。\n在主页点「重试」或下拉刷新，就能切回 AirPords。</string>
+    <string name="faq_group_battery">电量与提醒</string>
+    <string name="faq_q5">为什么充电盒电量显示「—」？</string>
+    <string name="faq_a5">充电盒自己不连手机，电量由耳机代报：盒盖打开，并且至少有一只耳机在盒里时才有。两只都戴着时显示「—」是正常的。</string>
+    <string name="faq_q6">为什么戴上耳机没有弹窗？</string>
+    <string name="faq_a6">弹窗要显示在别的 App 上面，需要在「弹窗与通知」里开启悬浮窗权限和自启动。仍然不弹时，再打开「关联启动」。\nAirPords 正开着时不弹；锁屏或息屏时改用通知提示。</string>
+    <string name="faq_q7">为什么通知栏的电量不见了？</string>
+    <string name="faq_a7">多半是系统把 AirPords 清理掉了。在「弹窗与通知」里允许自启动、不限制电池用量（小米上叫省电策略），并在最近任务里锁定 AirPords。仍然不见时，再打开「关联启动」。</string>
+    <string name="faq_q8">手机提示有未知的 AirPods 跟着我，怎么办？</string>
+    <string name="faq_a8">耳机绑定过 Apple 账户后会加入「查找」网络，离开你的 Apple 设备时会定期发信号，安卓会把它当成陌生追踪器。\n先确认提醒里的是你自己的耳机，再选择忽略。蓝牙列表里名字后面的「- Find My」也是这个原因。</string>
+    <string name="faq_group_support">功能与支持</string>
+    <string name="faq_q9">支持哪些手机？</string>
+    <string name="faq_a9">Android 17 或更高版本可以使用全部功能。更早的系统大多只能显示电量，不能切换降噪模式或调整耳机设置。</string>
     <string name="faq_q10">为什么有的开关我这里没有？</string>
     <string name="faq_a10">只显示你这副耳机支持的设置。型号或固件版本不同，能调的项目也不同。</string>
+    <string name="faq_q11">为什么没有空间音频？</string>
+    <string name="faq_a11">空间音频和头部追踪是由播放设备计算的，耳机里没有对应的开关，安卓上用不了。</string>
+    <string name="faq_q12">能给耳机更新固件吗？</string>
+    <string name="faq_a12">不能，固件只能由 Apple 设备更新。把耳机放进充电盒并接上电源，放在联网的 iPhone、iPad 或 Mac 旁边，过一段时间会自动更新。</string>
 
     <!-- Support -->
     <string name="support_intro">AirPords 免费、开源，没有广告。\n觉得好用的话，去 GitHub 点个 Star，或者请作者喝杯咖啡。</string>

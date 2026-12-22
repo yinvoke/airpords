@@ -20,7 +20,7 @@ private val categories = listOf(
     "电量显示" to Regex("""电量|电池|充电盒|充电仓|充电舱|battery|batteries|charging case""", RegexOption.IGNORE_CASE),
     "连接识别" to Regex("""连接|未连|连不上|没连|断连|断开|配对|蓝牙|识别|找不到耳机|connect|pairing|bluetooth|not detected""", RegexOption.IGNORE_CASE),
 )
-private val failure = Regex("""\+\d+ms (MODE_UNCONFIRMED|MODE_UNAVAILABLE|STRENGTH_UNCONFIRMED|STRENGTH_WRITE_FAILED|SOCKET_FAILED|SOCKET_TIMEOUT|NO_SOCKET|CONNECT_FAILED|NO_DEVICE_DATA|BLE_SCAN_FAILED|SERVICE_BLOCKED|SERVICE_START_FAILED|POPUP_FAILED|NOTIFICATION_BLOCKED|LOW_BATTERY_BLOCKED)(?: \d+)?""")
+private val failure = Regex("""\+\d+ms (MODE_UNCONFIRMED|MODE_UNAVAILABLE|STRENGTH_UNCONFIRMED|STRENGTH_WRITE_FAILED|SOCKET_FAILED|SOCKET_TIMEOUT|NO_SOCKET|CONNECT_FAILED|NO_DEVICE_DATA|NO_BATTERY|SESSION_TAKEN|SESSION_YIELDED|CHANNEL_SILENT|BLE_SCAN_FAILED|SERVICE_BLOCKED|SERVICE_START_FAILED|POPUP_FAILED|NOTIFICATION_BLOCKED|LOW_BATTERY_BLOCKED)(?: \d+)?""")
 
 private val limitedMode = Regex("""\+\d+ms LIMITED_MODE""")
 
@@ -31,6 +31,7 @@ internal fun Feedback.category(): String {
     categories.firstOrNull { it.second.containsMatchIn(description) }?.let { return it.first }
     val event = logs.lineSequence().mapNotNull { failure.matchEntire(it)?.groupValues?.get(1) }.lastOrNull()
         ?: return "其他"
+    if (event == "NO_BATTERY") return "电量显示"
     return when (event.substringBefore('_')) {
         "MODE", "STRENGTH" -> "降噪模式"
         "SERVICE", "POPUP", "NOTIFICATION", "LOW" -> "弹窗通知"

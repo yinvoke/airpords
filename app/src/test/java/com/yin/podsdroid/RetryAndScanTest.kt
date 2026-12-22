@@ -55,6 +55,13 @@ class RetryAndScanTest {
         assertEquals(2, micModeToReapply(2, 0, manuallyChanged = false))
     }
 
+    @Test fun batterySavingScanIsOnByDefaultButNeverInCompatibilityMode() {
+        assertTrue(UiState(oldSystem = false).smartScan)
+        assertFalse(UiState(oldSystem = false, settings = Settings(smartScan = false)).smartScan)
+        // 兼容模式的电量全靠广播：之前打开过也不算
+        assertFalse(UiState(oldSystem = true, settings = Settings(smartScan = true)).smartScan)
+    }
+
     @Test fun firmwareQueriedOnceADayAfterSuccess() {
         assertTrue(Firmware.shouldQuery(now, successAt = 0, failedAt = 0, failures = 0))
         assertFalse(Firmware.shouldQuery(now, successAt = now - 23 * hour, failedAt = 0, failures = 0))

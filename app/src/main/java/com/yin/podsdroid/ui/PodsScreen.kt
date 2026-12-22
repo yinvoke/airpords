@@ -328,7 +328,7 @@ fun Stage(state: UiState, inCard: Boolean = false) {
 
     // 入耳状态：优先 AAP（主耳在哪边先看广播，没有广播时看耳机自己报的），否则用 BLE
     // 省电扫描（实验性）下广播经常不在：两样都没有时不知道哪边是主耳，不去猜
-    val primaryLeft = ble?.primaryIsLeft ?: state.aap.primaryLeft ?: if (state.settings.smartScan) null else true
+    val primaryLeft = ble?.primaryIsLeft ?: state.aap.primaryLeft ?: if (state.smartScan) null else true
     /** 这只耳机确定没戴在耳朵上；只有 BLE 广播、或者耳机没报时不算 */
     fun notWorn(isLeft: Boolean): Boolean {
         if (ear == null) return false
@@ -414,8 +414,11 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
     val p = LocalPalette.current
     var details by rememberSaveable { mutableStateOf(false) }
     val c = state.aap.connection
+    // 这两种情况的说明已经写清楚了，没有更多系统报错可看
+    val explained = c is AapConnection.Failed && (c.dropped || c.taken)
     val (title, body) = when {
         !state.bluetoothOn -> stringResource(R.string.bt_off) to stringResource(R.string.bt_off_body)
+        c is AapConnection.Failed && c.taken -> stringResource(R.string.taken_title) to stringResource(R.string.taken_body)
         c is AapConnection.Failed && c.dropped -> stringResource(R.string.dropped_title) to stringResource(R.string.dropped_body)
         c is AapConnection.Failed -> stringResource(R.string.cant_connect_title) to stringResource(R.string.cant_connect_body)
         c is AapConnection.Connecting -> stringResource(R.string.connecting) to stringResource(R.string.please_wait)
@@ -427,7 +430,7 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
             Text(title, style = Ds.Title, color = p.ink)
             Spacer(Modifier.height(Ds.s1))
             Text(body, style = Ds.Body, color = p.ink2)
-            if (details && c is AapConnection.Failed && !c.dropped) {
+            if (details && c is AapConnection.Failed && !explained) {
                 Spacer(Modifier.height(Ds.s2))
                 val detail = c.detail ?: stringResource(if (c.noSocket) R.string.fail_hidden_api else R.string.unknown_error)
                 Text(stringResource(if (c.noSocket) R.string.fail_no_socket else R.string.fail_refused, detail), style = Ds.Foot, fontFamily = FontFamily.Monospace, color = p.ink2)
@@ -440,7 +443,7 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
-                if (c is AapConnection.Failed && !c.dropped) {
+                if (c is AapConnection.Failed && !explained) {
                     TextButton(onClick = { details = !details }) {
                         Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
                     }
