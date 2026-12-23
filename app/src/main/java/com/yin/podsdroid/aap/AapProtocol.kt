@@ -351,6 +351,18 @@ object AirPodsModels {
         "A2096" to "AirPods Max", "A3184" to "AirPods Max (USB-C)", "A3454" to "AirPods Max 2",
     )
 
+    /**
+     * 充电盒没有扬声器的型号，不能让它响。带扬声器的只有 AirPods 4（主动降噪）、AirPods 5（无线充电盒）、
+     * AirPods Pro 2 和 Pro 3，见苹果 https://support.apple.com/guide/airpods/dev8e8b93d71/web
+     */
+    private val silentCase = setOf(
+        "A1523", "A1722", "A2032", "A2031", "A2565", "A2564", "A3053", "A3050", "A3054", "A3058",
+        "A3531", "A3532", "A3533", "A3530", "A2084", "A2083", "A2096", "A3184", "A3454",
+    )
+
+    /** 不认识的型号（包括以后的新款）当作能响 */
+    fun caseHasSpeaker(modelNumber: String?): Boolean = modelNumber == null || modelNumber !in silentCase
+
     private val gen1and2 = setOf("A1523", "A1722", "A2032", "A2031")
     private val gen3 = setOf("A2565", "A2564")
     private val gen4 = setOf("A3053", "A3050", "A3054", "A3058")

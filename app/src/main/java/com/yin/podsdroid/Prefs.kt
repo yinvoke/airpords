@@ -1,6 +1,8 @@
 package com.yin.podsdroid
 
 import android.content.Context
+import androidx.core.content.edit
+import com.yin.podsdroid.ble.CaseIdentity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +22,10 @@ data class Settings(
     val smartScan: Boolean = true,
     /** 主页的兼容模式提示被用户关掉了 */
     val limitedHintDismissed: Boolean = false,
+    /** 耳机断开时记下手机的位置，见 [LastPlace] */
+    val recordPlace: Boolean = false,
+    /** 主页的布局：true 是一行一行的列表，false 是大小卡片 */
+    val homeList: Boolean = false,
 )
 
 /** 保存在本机的少量设置和缓存 */
@@ -28,7 +34,7 @@ class Prefs(context: Context) {
 
     private val _settings = MutableStateFlow(
         Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, true),
-            sp.getBoolean(K_LIMITED_HINT_DISMISSED, false)),
+            sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false), sp.getBoolean(K_HOME_LIST, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
@@ -80,6 +86,49 @@ class Prefs(context: Context) {
         sp.edit().putBoolean(K_LIMITED_HINT_DISMISSED, true).apply()
         _settings.value = _settings.value.copy(limitedHintDismissed = true)
     }
+
+    fun setRecordPlace(on: Boolean) {
+        sp.edit().putBoolean(K_RECORD_PLACE, on).apply()
+        _settings.value = _settings.value.copy(recordPlace = on)
+    }
+
+    fun setHomeList(on: Boolean) {
+        sp.edit().putBoolean(K_HOME_LIST, on).apply()
+        _settings.value = _settings.value.copy(homeList = on)
+    }
+
+    /** 上次记下的位置，只存一个 */
+    fun place(): Place? = Place.decode(sp.getString(K_PLACE, null), sp.getString(K_PLACE_NAME, null))
+
+    fun savePlace(p: Place?) {
+        sp.edit().putString(K_PLACE, p?.encode()).putString(K_PLACE_NAME, p?.name).apply()
+    }
+
+    /** 某副耳机（按蓝牙地址）的充电盒，响铃前用来核对 */
+    fun caseIdentity(address: String): CaseIdentity? = CaseIdentity.decode(sp.getString(K_CASE + address, null))
+
+    fun saveCaseIdentity(address: String, case: CaseIdentity?) {
+        sp.edit().putString(K_CASE + address, case?.encode()).apply()
+    }
+
+    /**
+     * 上次认出来的充电盒的蓝牙地址，下次直接找它。协议规定充电盒离开主人后一天换一次地址，过期的不算；
+     * 换了一副耳机、固件升级过的也不算。
+     */
+    fun lastCaseAddress(case: CaseIdentity?): String? {
+        val (address, at, of) = sp.getString(K_CASE_ADDRESS, null)?.split('|')?.takeIf { it.size == 3 } ?: return null
+        val age = System.currentTimeMillis() - (at.toLongOrNull() ?: return null)
+        return address.takeIf { of == case?.encode().orEmpty() && age in 0 until CASE_ADDRESS_MS }
+    }
+
+    fun saveLastCaseAddress(address: String, case: CaseIdentity?) {
+        sp.edit().putString(K_CASE_ADDRESS, "$address|${System.currentTimeMillis()}|${case?.encode().orEmpty()}").apply()
+    }
+
+    /** 找耳机把音量拉满之前的音量，恢复后清掉。立刻写进存储：响的时候 App 可能被杀掉 */
+    internal var volumeBeforeFind: LoudVolume.Saved?
+        get() = LoudVolume.Saved.decode(sp.getString(K_FIND_VOLUME, null))
+        set(value) { sp.edit(commit = true) { putString(K_FIND_VOLUME, value?.encode()) } }
 
     /**
      * 给某副耳机（按蓝牙地址）写过的、耳机自己不上报的设置：identifier -> 两个字节。
@@ -163,6 +212,14 @@ class Prefs(context: Context) {
             }.toMap()
 
         private const val K_CONTROLS = "ctl_"
+        private const val K_CASE = "case_"
+        private const val K_RECORD_PLACE = "record_place"
+        private const val K_HOME_LIST = "home_list"
+        private const val K_CASE_ADDRESS = "last_case_address"
+        private const val CASE_ADDRESS_MS = 24 * 60 * 60_000L
+        private const val K_FIND_VOLUME = "volume_before_find"
+        private const val K_PLACE = "last_place"
+        private const val K_PLACE_NAME = "last_place_name"
         private const val K_WIDGET_GLASS = "widget_glass"
         private const val K_LAST_NAME = "last_device_name"
         private const val K_LAST_PRO = "last_device_pro"

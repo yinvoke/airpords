@@ -45,9 +45,14 @@ fun appVersion(): String {
 
 // ───────────────────────── 其他 ─────────────────────────
 
-/** 「其他」：桌面小组件、常见问题、当前版本（连点五次开关调试模式）、检查更新、更新日志、项目主页 */
+/** 「其他」：关于耳机、常见问题、问题反馈、主页布局、语言、当前版本（连点五次开关调试模式）、检查更新、更新日志、项目主页 */
 @Composable
-fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback: () -> Unit, onWidgets: () -> Unit, onFaq: () -> Unit) {
+fun ColumnScope.VersionContent(
+    state: UiState, actions: PodsActions, onFeedback: () -> Unit,
+    /** 没连着耳机时没有内容可看，传 null */
+    onAbout: (() -> Unit)?,
+    onFaq: () -> Unit,
+) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val version = appVersion()
@@ -64,9 +69,24 @@ fun ColumnScope.VersionContent(state: UiState, actions: PodsActions, onFeedback:
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
-            add { LinkRow(stringResource(R.string.page_widgets), onClick = onWidgets) }
+            if (onAbout != null) add {
+                val info = state.aap.info
+                LinkRow(
+                    stringResource(R.string.page_about),
+                    value = info?.firmware ?: info?.firmwareInternal,
+                    badge = if (state.updateAvailable) ({ UpdateBadge() }) else null,
+                    onClick = onAbout,
+                )
+            }
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
             add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
+            add {
+                ChoiceRow(
+                    stringResource(R.string.home_layout),
+                    options = listOf(0 to stringResource(R.string.home_layout_cards), 1 to stringResource(R.string.home_layout_list)),
+                    selected = if (state.settings.homeList) 1 else 0,
+                ) { actions.homeList(it == 1) }
+            }
             // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有
             if (Build.VERSION.SDK_INT >= 33) add { LanguageRow() }
         })

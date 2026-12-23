@@ -135,14 +135,41 @@
     <string name="eq_restore">Reset</string>
 
     <!-- Find -->
-    <string name="find_title">Find AirPods</string>
+    <string name="find_title">Find</string>
     <string name="stop">Stop</string>
-    <string name="play_sound">Play Sound</string>
-    <string name="find_note">Android can\'t use Apple\'s Find My network, so there\'s no location on a map. Your AirPods can only play a sound while they\'re connected to this phone.</string>
-    <string name="play_sound_q">Play sound?</string>
-    <string name="play">Play</string>
+    <string name="find_ring">Ring</string>
+    <string name="find_buds">AirPods</string>
+    <string name="find_buds_off">Connect them to this phone first</string>
+    <string name="find_buds_q">Ring your AirPods?</string>
+    <string name="find_case">Charging Case</string>
+    <string name="find_case_note">Works with the lid closed</string>
+    <string name="find_ringing">Ringing</string>
+    <string name="find_ringing_note">Full volume in a few seconds</string>
+    <string name="find_searching">Searching</string>
+    <string name="find_searching_note">Walk around. The case rings once you\'re close</string>
+    <string name="find_near">Very close</string>
+    <string name="find_near_note">It\'s right here. Follow the sound</string>
+    <string name="find_around">Nearby</string>
+    <string name="find_around_note">Keep going, slowly</string>
+    <string name="find_far">A bit far</string>
+    <string name="find_far_note">Try another direction</string>
+    <string name="find_case_not_found">Not found nearby. Try another room</string>
+    <string name="find_case_near_owner">The case is next to your Apple device. Use Find My on that device to ring it</string>
+    <string name="find_bt_off">Turn on Bluetooth first</string>
+    <string name="find_no_permission">Nearby devices and Location permissions are needed</string>
+    <string name="find_location_off">Turn on Location on this phone first</string>
+    <string name="find_case_failed">Couldn\'t start searching. Try again later</string>
+    <string name="place_caption">Last Location</string>
+    <string name="place_time">Disconnected · %1$s</string>
+    <string name="place_record">Save Last Location</string>
+    <string name="place_empty">Nothing saved yet</string>
+    <string name="place_empty_note">Appears here after your AirPods next disconnect</string>
+    <string name="place_marker">AirPods last seen here</string>
+    <string name="place_no_map">No maps app found</string>
+    <string name="place_always_q">Always allow location?</string>
+    <string name="place_always_body">AirPords is usually in the background when your AirPods disconnect. On the next screen, choose “%1$s”.</string>
     <string name="find_no_audio">AirPods audio isn\'t connected, can\'t play</string>
-    <string name="find_warning">The sound gets louder gradually. If you\'re wearing your AirPods, take them out first.</string>
+    <string name="find_warning">They ring at full volume. If you\'re wearing your AirPods, take them out first.</string>
     <string name="update_badge">Update available</string>
 
     <!-- Controls & gestures -->
@@ -190,6 +217,9 @@
     <string name="logs_hint">Packets exchanged with your AirPods. Only the latest 150 entries are shown. To turn off debug mode, tap Current Version in More five times.</string>
 
     <!-- More -->
+    <string name="home_layout">Home Layout</string>
+    <string name="home_layout_cards">Cards</string>
+    <string name="home_layout_list">List</string>
     <string name="language">Language / 语言</string>
     <string name="language_system">System Default</string>
     <string name="no_browser">No browser found to open the link</string>
@@ -260,7 +290,7 @@
 
     <!-- Permission screen -->
     <string name="perm_title">Connect Your AirPods</string>
-    <string name="perm_body">The Nearby devices permission is needed to connect to your AirPods. Location is only used to receive battery broadcasts from the charging case. The app never reads or uploads your location.</string>
+    <string name="perm_body">The Nearby devices permission is needed to connect to your AirPods. Location is used to receive broadcasts from the charging case and, if you turn on “Save Last Location”, to save where your AirPods disconnected. Your location stays on this phone and is never collected.</string>
     <string name="perm_continue">Continue</string>
 
     <!-- Popup & notifications -->
@@ -326,7 +356,7 @@
     <string name="widget_mode_wide_desc">Switch between Off, Transparency, Adaptive and ANC</string>
     <string name="widget_mode_unsupported">No noise control</string>
     <string name="widget_tap_to_connect">Tap to connect</string>
-    <string name="page_widgets">Home screen widgets</string>
+    <string name="page_widgets">Widgets</string>
     <string name="widget_mini">2 × 1</string>
     <string name="widget_small">2 × 2</string>
     <string name="widget_bar">3 × 1</string>
