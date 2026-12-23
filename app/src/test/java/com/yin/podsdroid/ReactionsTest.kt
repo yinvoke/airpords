@@ -15,19 +15,21 @@ import org.junit.Test
 class ReactionsTest {
     private class FakeMedia(var playing: Boolean = true, var volume: Int = 12) : MediaPort {
         val calls = mutableListOf<String>()
+        var restoredAtOnce = false
         private var saved: Pair<Int, Int>? = null
         override fun isPlaying() = playing
         override fun pause() { calls += "pause"; playing = false }
         override fun play() { calls += "play"; playing = true }
         override fun duck(): Boolean {
-            val low = Reactions.duckedVolume(volume)
+            val low = Reactions.duckedVolume(volume, 30)
             if (saved != null || low >= volume) return false
             saved = volume to low
             volume = low
             calls += "duck"
             return true
         }
-        override fun restore(): Boolean {
+        override fun restore(now: Boolean): Boolean {
+            restoredAtOnce = now
             val (original, low) = saved ?: return false
             saved = null
             if (volume != low) return false
@@ -115,6 +117,7 @@ class ReactionsTest {
         reactions.onConversation(8, true)
         reactions.onConversation(9, true)
         assertEquals(12, media.volume)
+        assertFalse(media.restoredAtOnce)
         assertEquals(listOf("duck", "restore"), media.calls)
     }
 
@@ -152,18 +155,21 @@ class ReactionsTest {
         reactions.onConversation(2, true)
         reactions.reset()
         assertEquals(12, media.volume)
+        assertTrue(media.restoredAtOnce) // 断开后音量归扬声器管，不能再渐变
         assertTrue(timers.isEmpty())
         // 断开后迟到的结束包不再有任何动作
         reactions.onConversation(9, true)
         assertEquals(listOf("duck", "restore"), media.calls)
     }
 
-    @Test fun duckedVolumeNeverMutes() {
-        assertEquals(0, Reactions.duckedVolume(0))
-        assertEquals(1, Reactions.duckedVolume(1))
-        assertEquals(1, Reactions.duckedVolume(2))
-        assertEquals(1, Reactions.duckedVolume(5))
-        assertEquals(5, Reactions.duckedVolume(15))
+    @Test fun duckedVolumeIsAThirdWithinARange() {
+        fun ducked(max: Int, vararg current: Int) = current.map { Reactions.duckedVolume(it, max) }
+        assertEquals(listOf(10, 13, 20, 25, 30), ducked(150, 30, 40, 60, 74, 90))
+        assertEquals(listOf(30, 30), ducked(150, 120, 150)) // 上限
+        assertEquals(listOf(10, 10), ducked(150, 20, 11)) // 下限
+        assertEquals(listOf(10, 5, 1, 0), ducked(150, 10, 5, 1, 0)) // 本来就够小，不动
+        assertEquals(listOf(0, 1, 1, 1, 2, 3, 3, 3), ducked(15, 0, 1, 2, 3, 7, 8, 12, 15))
+        assertEquals(listOf(1, 1), ducked(2, 1, 2))
     }
 
     @Test fun sleepNeedsARepeatedReportWhileWorn() {
