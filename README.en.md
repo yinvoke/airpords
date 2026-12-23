@@ -38,6 +38,7 @@ Free, open source, no ads, no root<br>
 - Find your AirPods by playing a sound
 - Connection popup
 - Home screen widgets: battery in three sizes plus Noise Control in 2×1 and 3×1, so you can switch modes from the home screen. Solid and glass styles
+- Battery Optimization (experimental): reduces background battery use. On by default. If anything looks wrong, turn it off in **More**
 - Device information
 - English and Chinese. Choose **English**, **中文** or **System Default** in **More → Language**.
 - Feedback through GitHub Issues or the in-app form
