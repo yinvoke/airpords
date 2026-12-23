@@ -43,6 +43,7 @@ import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.notify.PodsService
 import com.yin.podsdroid.react.MediaControl
 import com.yin.podsdroid.react.Reactions
+import com.yin.podsdroid.react.Scheduler
 import com.yin.podsdroid.widget.BatteryWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
@@ -251,14 +252,14 @@ class PodsRepository(private val app: Application) {
     private val aap = AapClient(scope, ::log, diagnostics, prefs::savedControls) { address, c ->
         prefs.saveControl(address, c.id, c.value, c.value2)
     }
+    private val reactionTimer: Scheduler = { ms, block ->
+        val job = scope.launch { delay(ms); block() }
+        val cancel: () -> Unit = { job.cancel() }
+        cancel
+    }
     private val reactions = Reactions(
-        MediaControl(app, ::log), SystemClock::elapsedRealtime,
-        schedule = { ms, block ->
-            val job = scope.launch { delay(ms); block() }
-            val cancel: () -> Unit = { job.cancel() }
-            cancel
-        },
-        record = { event, value -> diagnostics.record(event, value) }, log = ::log,
+        MediaControl(app, reactionTimer, diagnostics::record, ::log), SystemClock::elapsedRealtime,
+        schedule = reactionTimer, record = diagnostics::record, log = ::log,
     )
     private val ble = adapter?.let { BleScanner(it, scope, ::log, diagnostics) }
     private val findSound = FindSound(app, scope)
