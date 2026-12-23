@@ -35,7 +35,7 @@ Free, open source, no ads, no root<br>
 - Low battery alerts
 - Noise control modes
 - Equalizer and call gesture settings
-- Find your AirPods by playing a sound
+- Find: play a sound on the earbuds or the charging case (even with the lid closed), and see where they were last connected
 - Connection popup
 - Home screen widgets: battery in three sizes plus Noise Control in 2×1 and 3×1, so you can switch modes from the home screen. Solid and glass styles
 - Device information
@@ -63,7 +63,7 @@ AirPords checks for updates automatically when you open it. If an update is avai
 1. Pair and connect your AirPods in your phone’s Bluetooth settings.
 2. Open AirPords and grant the **Nearby devices** permission.
 3. For the connection popup and persistent battery notification, open **Popup & Notifications**. Allow **Display Over Other Apps** and **Autostart**, then remove battery restrictions for AirPords. On Xiaomi phones, look for **Battery Saver**. If the popup or battery still doesn’t appear, turn on **Linked Start** on the same page.
-4. To see the battery or switch noise control modes from your home screen, open **More → Home screen widgets** and tap the widget you want.
+4. To see the battery or switch noise control modes from your home screen, open **Widgets** on the main page and tap the widget you want.
 
 ## Tested devices
 
@@ -75,7 +75,7 @@ Phones on Android 12 to 16 can install the app, but most of them only show batte
 
 ## Feedback
 
-Open **More → Send Feedback**. You can also report a problem from the permission screen, the disconnected card or an unconfirmed mode change.
+Open **More → Send Feedback**. You can also report a problem from the permission screen or an unconfirmed mode change.
 
 - **[Open a GitHub issue](https://github.com/yinvoke/airpords/issues/new)** for faster handling and progress updates. Include phone, OS, AirPods model, app version and steps to reproduce. Issues are public. Keep raw logs, serial numbers and personal information private.
 - **In-app feedback** works without signing in. You can attach up to three images, choose whether to include device information and diagnostic logs, and preview the report. An optional email address lets us follow up or notify you of a fix. It’s left out when you copy the report text. Hide personal details in images before sending.

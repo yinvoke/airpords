@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import android.os.SystemClock
+import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.R
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -105,7 +107,7 @@ import com.yin.podsdroid.aap.PodPlacement
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
 
-private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
+private enum class Page { Main, Find, Audio, Gestures, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -119,6 +121,14 @@ class PodsActions(
     val rename: (String) -> Unit,
     /** 开始 / 停止播放查找提示音；返回 false 表示没法播放 */
     val find: (Boolean) -> Boolean,
+    /** 开始 / 停止让充电盒响铃，进展看 [UiState.caseRing] */
+    val ringCase: (Boolean) -> Unit,
+    /** 「查找」页打开 / 离开：提前连好充电盒 */
+    val prepareCase: (Boolean) -> Unit,
+    /** 耳机断开时要不要记下位置 */
+    val recordPlace: (Boolean) -> Unit,
+    /** 给记下的位置查地名 */
+    val resolvePlaceName: () -> Unit,
     val clearLogs: () -> Unit,
     val feedbackSnapshot: () -> DiagnosticSnapshot,
     val batteryNotification: (Boolean) -> Unit,
@@ -129,6 +139,8 @@ class PodsActions(
     val hideRecents: (Boolean) -> Unit,
     /** 省电扫描（实验性） */
     val smartScan: (Boolean) -> Unit,
+    /** 主页用列表（true）还是卡片（false） */
+    val homeList: (Boolean) -> Unit,
     /** 主页的兼容模式提示「不再提示」：以后都不显示 */
     val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
@@ -158,12 +170,14 @@ fun PodsScreen(
 
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
-        Page.Faq, Page.Widgets -> Page.Version
+        Page.Faq, Page.About -> Page.Version
         Page.Equalizer -> Page.Audio
         else -> Page.Main
     } }
-    // 这几页只有连着耳机才有意义，断开了就回主页
-    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Equalizer, Page.About)) page = Page.Main }
+    // 这几页只有连着耳机才有意义，断开了就回上一级
+    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Equalizer)) page = Page.Main else if (!connected && page == Page.About) page = Page.Version }
+    // 停止按钮只在「查找」页上：离开这一页就不再响
+    LaunchedEffect(page) { if (page != Page.Find) { actions.find(false); actions.ringCase(false) } }
     val debug = state.settings.debug
     LaunchedEffect(debug) { if (!debug && page == Page.Logs) page = Page.Main }
 
@@ -175,15 +189,16 @@ fun PodsScreen(
                 Page.Feedback -> SubPage(stringResource(R.string.page_feedback), { page = feedbackFrom }) {
                     FeedbackContent(actions.feedbackSnapshot) { page = feedbackFrom }
                 }
+                Page.Find -> FindPage(state, actions, back)
                 Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
                 Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) }
-                Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
+                Page.About -> SubPage(stringResource(R.string.page_about), { page = Page.Version }) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
-                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Version }) { WidgetsContent(state) }
+                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), back) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
-                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback, onWidgets = { page = Page.Widgets }) { page = Page.Faq } }
+                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback, onAbout = { page = Page.About }.takeIf { connected }) { page = Page.Faq } }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
         }
@@ -235,6 +250,7 @@ private fun MainPage(
         var tick by remember { mutableIntStateOf(0) }
         LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
         val overlay = remember(tick) { ConnectPopup.canShow(ctx) }
+        val canRecordPlace = remember(tick) { LastPlace.canRecord(ctx) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
             Header(state)
             Stage(state)
@@ -245,25 +261,27 @@ private fun MainPage(
                 if (!(state.settings.limitedHintDismissed || limitedHidden) || needLocation) {
                     LimitedPanel(needLocation, onHide = onHideLimited, onNeverShow = actions.dismissLimited)
                 }
-            } else if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
+            } else if (!connected) StatusPanel(state, actions.reconnect)
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
                 ModeDock(state, actions) { onOpen(Page.Feedback) }
             }
-            if (connected) {
-                DevicePanel(state, actions.find, onOpen)
+            // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
+            val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
+            val list = state.settings.homeList
+            if (list) {
+                if (connected) DeviceRows(state, onOpen)
+            } else {
+                val stacked = tilesStacked(listOf(R.string.page_audio, R.string.page_gestures, R.string.page_background, R.string.page_widgets).map { stringResource(it) })
+                if (connected) DeviceTiles(state, stacked, onOpen)
+                HomeTiles(state, actions, stacked, popupNote, canRecordPlace, onOpen)
             }
             Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
                 Rows(buildList {
-                    if (connected) add {
-                        LinkRow(
-                            stringResource(R.string.page_about),
-                            value = info?.firmware ?: info?.firmwareInternal,
-                            badge = if (state.updateAvailable) ({ UpdateBadge() }) else null,
-                        ) { onOpen(Page.About) }
-                    }
-                    add {
-                        // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
-                        LinkRow(stringResource(R.string.page_background), stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }) { onOpen(Page.Background) }
+                    // 列表布局：一直都在的入口全放这一张，不再切开
+                    if (list) {
+                        add { LinkRow(stringResource(R.string.page_background), popupNote) { onOpen(Page.Background) } }
+                        add { LinkRow(stringResource(R.string.page_widgets)) { onOpen(Page.Widgets) } }
+                        if (showFind(state)) add { LinkRow(stringResource(R.string.find_title)) { onOpen(Page.Find) } }
                     }
                     add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
                     add {
@@ -410,7 +428,7 @@ private fun Readout(label: String, pod: PodView, icon: Int, modifier: Modifier =
 // ───────────────────────── 未连接时的状态卡片 ─────────────────────────
 
 @Composable
-private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, onFeedback: () -> Unit) {
+private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit) {
     val p = LocalPalette.current
     var details by rememberSaveable { mutableStateOf(false) }
     val c = state.aap.connection
@@ -439,13 +457,10 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
                     onReconnect(if (retry) ConnectAction.MANUAL_RETRY else ConnectAction.CONNECT_TAP)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
-                if (c is AapConnection.Failed && !c.dropped) {
-                    TextButton(onClick = { details = !details }) {
-                        Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
-                    }
+            if (c is AapConnection.Failed && !c.dropped) {
+                TextButton(onClick = { details = !details }, Modifier.align(Alignment.CenterHorizontally).padding(top = Ds.s1)) {
+                    Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
                 }
-                TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }
             }
         }
     }
@@ -646,59 +661,96 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
     }
 }
 
-// ───────────────────────── 音频与路径 / 控制与手势 / 查找 ─────────────────────────
+// ───────────────────────── 主页的入口：卡片或列表 ─────────────────────────
 
+/**
+ * 要找的时候耳机多半没连着，所以「查找」一直都在，不和只有连着才能用的入口放在一起。
+ * 蓝牙关着时读不到配对记录，但「上次位置」照样能看；确实没配对过才不放，免得响到别人的充电盒
+ */
+private fun showFind(state: UiState) = state.pairedDevice != null || !state.bluetoothOn
+
+/** 列表布局里连着耳机才能用的两页，断开后不显示 */
 @Composable
-private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (Page) -> Unit) {
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    var confirm by remember { mutableStateOf(false) }
+private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
-        Rows(buildList<@Composable () -> Unit> {
+        Rows(buildList {
             add { LinkRow(stringResource(R.string.page_audio)) { onOpen(Page.Audio) } }
             // 这一页的两组设置这个型号都没有时，入口也不放
             if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures)) { onOpen(Page.Gestures) } }
-            add {
-                // 标题和按钮在同一行，说明放在下面占满整行
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { if (state.finding) onFind(false) else confirm = true }
-                        .padding(horizontal = Ds.s5, vertical = Ds.s3),
-                ) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = Ds.s8), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.find_title), style = Ds.Body, color = p.ink, modifier = Modifier.weight(1f))
-                        // 黑色胶囊：这一行是个动作，不是进下一级
-                        Box(
-                            Modifier.height(Ds.s8).background(if (state.finding) p.danger else p.ink, Ds.FullShape).padding(horizontal = Ds.s4),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(if (state.finding) stringResource(R.string.stop) else stringResource(R.string.play_sound), style = Ds.Label, color = if (state.finding) Color.White else p.onInk) }
-                    }
-                    Spacer(Modifier.height(Ds.s2))
-                    Text(
-                        stringResource(R.string.find_note),
-                        style = Ds.Label.copy(fontWeight = FontWeight.Normal), color = p.ink2,
-                    )
-                }
-            }
         })
     }
-    if (confirm) {
-        PodsDialog(
-            title = stringResource(R.string.play_sound_q),
-            confirm = stringResource(R.string.play),
-            onDismiss = { confirm = false },
-            onConfirm = {
-                confirm = false
-                if (!onFind(true)) Toast.makeText(ctx, R.string.find_no_audio, Toast.LENGTH_SHORT).show()
-            },
-        ) { Text(stringResource(R.string.find_warning), style = Ds.Body) }
+}
+
+/** 卡片布局里的同样两页 */
+@Composable
+private fun DeviceTiles(state: UiState, stacked: Boolean, onOpen: (Page) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6).height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(Ds.s3),
+    ) {
+        val tile = Modifier.weight(1f).fillMaxHeight()
+        IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), stacked, tile) { onOpen(Page.Audio) }
+        if (hasGestures(state)) IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), stacked, tile) { onOpen(Page.Gestures) }
+    }
+}
+
+/** 左边「查找」一张大的，右边两张小的。连没连着都在 */
+@Composable
+private fun HomeTiles(
+    state: UiState, actions: PodsActions, stacked: Boolean, popupNote: String?, canRecordPlace: Boolean, onOpen: (Page) -> Unit,
+) {
+    Row(
+        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3).height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(Ds.s3),
+    ) {
+        val tile = Modifier.weight(1f).fillMaxHeight()
+        val popup: @Composable (Modifier) -> Unit = {
+            IconTile(R.drawable.ic_tile_popup, stringResource(R.string.page_background), stacked, it, popupNote) { onOpen(Page.Background) }
+        }
+        val widgets: @Composable (Modifier) -> Unit = {
+            IconTile(R.drawable.ic_tile_widgets, stringResource(R.string.page_widgets), stacked, it) { onOpen(Page.Widgets) }
+        }
+        if (showFind(state)) {
+            FindTile(state, actions, canRecordPlace, tile) { onOpen(Page.Find) }
+            Column(tile, verticalArrangement = Arrangement.spacedBy(Ds.s3)) {
+                val half = Modifier.weight(1f).fillMaxWidth()
+                popup(half)
+                widgets(half)
+            }
+        } else {
+            popup(tile)
+            widgets(tile)
+        }
+    }
+}
+
+/** 「查找」的大卡片：不点进去也能看到上次断开的地点和时间 */
+@Composable
+private fun FindTile(state: UiState, actions: PodsActions, canRecordPlace: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val ctx = LocalContext.current
+    val p = LocalPalette.current
+    val place = state.place.takeIf { state.settings.recordPlace && canRecordPlace }
+    LaunchedEffect(place) { if (place != null && place.name == null) actions.resolvePlaceName() }
+    Tile(onClick, modifier) {
+        Column(Modifier.fillMaxSize().padding(Ds.s4), verticalArrangement = Arrangement.SpaceBetween) {
+            // 图案两边有留白，往左挪一点，和下面的字对齐
+            Icon(painterResource(R.drawable.ic_tile_find), null, Modifier.offset(x = (-4).dp).size(36.dp), tint = p.ink)
+            Column(Modifier.padding(top = Ds.s4)) {
+                Text(stringResource(R.string.find_title), style = Ds.Title, color = p.ink)
+                if (place != null) {
+                    val time = placeTime(ctx, place.at)
+                    // 还没查到地名时只写时间，说明是断开的时间
+                    if (place.name != null) Text(place.name, style = Ds.Foot, color = p.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (place.name != null) time else stringResource(R.string.place_time, time), style = Ds.Foot, color = p.ink2)
+                }
+            }
+        }
     }
 }
 
 /** 有新固件的标记：黑色小圆 + 向上的箭头 */
 @Composable
-private fun UpdateBadge() {
+internal fun UpdateBadge() {
     val p = LocalPalette.current
     Box(Modifier.size(16.dp).background(p.ink, Ds.FullShape), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.update_badge), Modifier.size(12.dp), tint = p.onInk)
@@ -709,16 +761,21 @@ private fun UpdateBadge() {
 
 @Composable
 private fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val p = LocalPalette.current
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.fillMaxSize().padding(top = statusBar)) {
-        // 返回按钮的可点区域是 48、圆是 40，所以左边距用 16，看起来仍然对齐 20 的页边距
-        Box(Modifier.fillMaxWidth().padding(top = Ds.s2).height(Ds.Row).padding(horizontal = Ds.s4)) {
-            RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), solid = false, modifier = Modifier.align(Alignment.CenterStart), onClick = onBack)
-            Text(title, style = Ds.Title, color = p.ink, modifier = Modifier.align(Alignment.Center))
-        }
+        SubPageBar(title, onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = navBar + Ds.s8), content = content)
+    }
+}
+
+/** 子页面顶上的返回按钮和标题 */
+@Composable
+internal fun SubPageBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    // 返回按钮的可点区域是 48、圆是 40，所以左边距用 16，看起来仍然对齐 20 的页边距
+    Box(modifier.fillMaxWidth().padding(top = Ds.s2).height(Ds.Row).padding(horizontal = Ds.s4)) {
+        RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), solid = false, modifier = Modifier.align(Alignment.CenterStart), onClick = onBack)
+        Text(title, style = Ds.Title, color = LocalPalette.current.ink, modifier = Modifier.align(Alignment.Center))
     }
 }
 
@@ -807,7 +864,7 @@ private fun HoldCycle(controls: Map<Int, Int>, onControl: (Int, Int, Int) -> Uni
     Hint(stringResource(R.string.hold_hint))
 }
 
-// ───────────────────────── 关于设备 ─────────────────────────
+// ───────────────────────── 关于耳机 ─────────────────────────
 
 @Composable
 private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget: () -> Boolean, onDone: () -> Unit) {

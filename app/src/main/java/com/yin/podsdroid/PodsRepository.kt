@@ -32,9 +32,14 @@ import com.yin.podsdroid.aap.AapClient
 import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.AapState
+import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
+import com.yin.podsdroid.aap.PodPlacement
 import com.yin.podsdroid.ble.BleScanner
 import com.yin.podsdroid.ble.BleStatus
+import com.yin.podsdroid.ble.CaseIdentity
+import com.yin.podsdroid.ble.CaseRing
+import com.yin.podsdroid.ble.CaseRinger
 import com.yin.podsdroid.firmware.Firmware
 import com.yin.podsdroid.notify.AutoWake
 import com.yin.podsdroid.notify.ConnectPopup
@@ -126,6 +131,12 @@ data class UiState(
     val aap: AapState = AapState(),
     /** 正在往耳机里播放"找耳机"的提示音 */
     val finding: Boolean = false,
+    /** 让充电盒响铃的进展 */
+    val caseRing: CaseRing = CaseRing.Idle,
+    /** 以前连上时记下的充电盒；耳机没连着时靠它知道是什么型号 */
+    val knownCase: CaseIdentity? = null,
+    /** 耳机上次断开时手机的位置 */
+    val place: Place? = null,
     /** 苹果固件清单里的最新版本（没查到为 null） */
     val latestFirmware: String? = null,
     val settings: Settings = Settings(),
@@ -142,6 +153,8 @@ data class UiState(
         is AapConnection.Connecting -> knownLimited
         else -> false
     }
+
+    val caseHasSpeaker: Boolean get() = AirPodsModels.caseHasSpeaker(aap.info?.modelNumber ?: knownCase?.model)
 
     /** 有比耳机当前版本更新的固件 */
     val updateAvailable: Boolean get() = Firmware.isNewer(latestFirmware, aap.info?.firmware)
@@ -243,7 +256,10 @@ class PodsRepository(private val app: Application) {
         record = { event, value -> diagnostics.record(event, value) }, log = ::log,
     )
     private val ble = adapter?.let { BleScanner(it, scope, ::log, diagnostics) }
-    private val findSound = FindSound(app, scope)
+    private val findSound = FindSound(app, prefs, scope, diagnostics, ::log)
+    private val caseRinger = adapter?.let { CaseRinger(app, it, scope, ::log, diagnostics, prefs::lastCaseAddress, prefs::saveLastCaseAddress) }
+    private val knownCase = MutableStateFlow<CaseIdentity?>(null)
+    private val lastPlace = LastPlace(app, prefs, scope, ::log, diagnostics)
 
     private val base = combine(btOn, pairedName, systemBattery, linked, support) { on, paired, sys, link, (old, known, noLocation) ->
         UiState(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, linked = link, oldSystem = old, knownLimited = known,
@@ -256,14 +272,18 @@ class PodsRepository(private val app: Application) {
     private var audioRequest: Job? = null
     private var audioCheck: Job? = null
     private var checkAudioFor: String? = null
-    private val extra = combine(finding, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
-        UiState(finding = f, latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
+    private val find = combine(finding, caseRinger?.state ?: MutableStateFlow(CaseRing.Idle), knownCase, lastPlace.place) { f, ring, case, place ->
+        UiState(finding = f, caseRing = ring, knownCase = case, place = place)
+    }
+    private val extra = combine(find, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
+        f.copy(latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
     }
 
     val state: StateFlow<UiState> = combine(
         base, ble?.status ?: MutableStateFlow(null), aap.state, extra,
     ) { base, b, a, e ->
-        base.copy(ble = visibleBroadcast(b, base.linked, a.connection), aap = a, finding = e.finding, latestFirmware = e.latestFirmware, settings = e.settings,
+        base.copy(ble = visibleBroadcast(b, base.linked, a.connection), aap = a, finding = e.finding, caseRing = e.caseRing,
+            knownCase = e.knownCase, place = e.place, latestFirmware = e.latestFirmware, settings = e.settings,
             appUpdate = e.appUpdate, checkingUpdate = e.checkingUpdate)
     }
         .stateIn(scope, SharingStarted.Eagerly, UiState())
@@ -282,6 +302,8 @@ class PodsRepository(private val app: Application) {
                         ble?.stop()
                         if (prefs.settings.value.smartScan) ble?.clear()
                         stopFinding()
+                        caseRinger?.stop()
+                        caseRinger?.release()
                         aap.disconnect()
                     }
                 }
@@ -303,6 +325,7 @@ class PodsRepository(private val app: Application) {
                         arrivalAddress = null
                     }
                     if (d != null && !le && d.address == currentDevice?.address) {
+                        lastPlace.record()
                         val waitingForAudio = audioRequest?.isActive == true
                         cancelAudioRequests()
                         linked.value = false
@@ -348,6 +371,7 @@ class PodsRepository(private val app: Application) {
         scope.launch { watchConnection() }
         scope.launch { watchAudio() }
         scope.launch { watchFirmware() }
+        scope.launch { rememberCase() }
         scope.launch { watchLowBattery() }
         scope.launch { watchEar() }
         scope.launch { watchEvents() }
@@ -587,6 +611,7 @@ class PodsRepository(private val app: Application) {
             cancelAudioRequests()
             diagnostics.forgetHeadset()
             currentDevice = null
+            knownCase.value = null
             systemBattery.value = null
             pairedName.value = null
             linked.value = null
@@ -606,6 +631,7 @@ class PodsRepository(private val app: Application) {
             if (prefs.settings.value.smartScan) ble?.clear()
         }
         currentDevice = device
+        knownCase.value = prefs.caseIdentity(device.address)
         systemBattery.value = readSystemBattery(device)
         val link = deviceLink(device)
         linked.value = link
@@ -799,7 +825,7 @@ class PodsRepository(private val app: Application) {
     /** @return false 表示没找到可以出声的蓝牙耳机 */
     fun startFinding(): Boolean {
         diagnostics.record(Event.FIND_REQUEST)
-        val result = runCatching { currentDevice?.address?.let(findSound::start) ?: false }.onFailure { log("播放查找提示音失败: $it") }
+        val result = runCatching { currentDevice?.address?.let { findSound.start(it, loud = !worn(aap.state.value.ear)) } ?: false }.onFailure { log("播放查找提示音失败: $it") }
         val ok = result.getOrDefault(false)
         diagnostics.record(when {
             ok -> Event.FIND_STARTED
@@ -811,12 +837,55 @@ class PodsRepository(private val app: Application) {
         return ok
     }
 
+    private fun worn(ear: AapMessage.EarDetection?) =
+        ear != null && (ear.primary == PodPlacement.IN_EAR || ear.secondary == PodPlacement.IN_EAR)
+
     fun stopFinding() {
         if (!finding.value) return
         findSound.stop()
         diagnostics.record(Event.FIND_STOPPED)
+        log("停止播放查找提示音")
         finding.value = false
     }
+
+    /** 现在就能看出来没法让充电盒响的原因 */
+    private fun caseRingBlocked(): CaseRing.Reason? {
+        fun granted(name: String) = ContextCompat.checkSelfPermission(app, name) == PackageManager.PERMISSION_GRANTED
+        return when {
+            !btOn.value -> CaseRing.Reason.BLUETOOTH_OFF
+            !hasBluetoothPermission() || !granted(Manifest.permission.BLUETOOTH_SCAN) || !LastPlace.hasForeground(app) -> CaseRing.Reason.NO_PERMISSION
+            // 定位服务关着时系统不给扫描结果
+            !readLocationOn() -> CaseRing.Reason.LOCATION_OFF
+            else -> null
+        }
+    }
+
+    /** 让充电盒响铃；耳机连没连着手机都可以 */
+    fun startCaseRing() {
+        caseRinger?.start(knownCase.value, caseRingBlocked())
+    }
+
+    /** 「查找」页开着时先把充电盒连好，点响铃马上就响 */
+    fun prepareCaseRing(on: Boolean) {
+        if (!on) caseRinger?.release() else if (caseRingBlocked() == null) caseRinger?.prepare(knownCase.value)
+    }
+
+    fun stopCaseRing() {
+        caseRinger?.stop()
+    }
+
+    fun setRecordPlace(on: Boolean) {
+        diagnostics.record(Event.SET_PLACE, if (on) 1 else 0)
+        prefs.setRecordPlace(on)
+        // 关掉就把记下的也删掉。打开时耳机正连着，先记一次，不用等到下次断开才看得到
+        if (!on) lastPlace.clear() else if (isHeadsetLinked()) lastPlace.record()
+    }
+
+    fun resolvePlaceName() = lastPlace.resolveName()
+
+    /** 系统广播：有蓝牙设备断开了。返回还没做完的定位任务，调用方等它做完再放系统回收进程 */
+    fun onDeviceDisconnected(d: BluetoothDevice): Job? =
+        if (hasBluetoothPermission() && isAirPods(d)) lastPlace.record() else null
 
     fun clearLogs() {
         logBuffer.clear()
@@ -887,6 +956,9 @@ class PodsRepository(private val app: Application) {
         diagnostics.record(if (ok) Event.FORGOTTEN else Event.FORGET_FAILED)
         if (ok) {
             prefs.forgetControls(d.address)
+            prefs.saveCaseIdentity(d.address, null)
+            lastPlace.clear()
+            knownCase.value = null
             currentDevice = null
             pairedName.value = null
             systemBattery.value = null
@@ -913,6 +985,8 @@ class PodsRepository(private val app: Application) {
     }
     fun setDebug(on: Boolean) = prefs.setDebug(on)
     fun setHideRecents(on: Boolean) = prefs.setHideRecents(on)
+
+    fun setHomeList(on: Boolean) = prefs.setHomeList(on)
 
     // 状态刷新时可能反复重试，仅记录结果变化。
     private var lastPopupResult: Event? = null
@@ -1021,6 +1095,8 @@ class PodsRepository(private val app: Application) {
         aap.state.distinctUntilChangedBy { it.ear to (it.connection is AapConnection.Connected) }.collect { s ->
             if (s.connection !is AapConnection.Connected) reactions.reset()
             else reactions.onEar(s.ear, s.controls[Aap.Ctl.EAR_DETECTION] != 2)
+            // 正在找耳机：取下后拉满音量，又戴上就降回来
+            if (finding.value) currentDevice?.address?.let { findSound.loud(it, !worn(s.ear)) }
         }
     }
 
@@ -1079,6 +1155,17 @@ class PodsRepository(private val app: Application) {
                 }
             }
         }
+    }
+
+    /** 记下充电盒的型号和固件：耳机断开后要靠它认出自己的充电盒 */
+    private suspend fun rememberCase() {
+        aap.state.map { it.connection to CaseIdentity.of(it.info?.modelNumber, it.info?.caseFirmwareInternal) }
+            .distinctUntilChanged().collect { (connection, case) ->
+                val address = (connection as? AapConnection.Connected)?.address ?: return@collect
+                if (case == null || case == prefs.caseIdentity(address)) return@collect
+                prefs.saveCaseIdentity(address, case)
+                if (address == currentDevice?.address) knownCase.value = case
+            }
     }
 
     /** 知道型号后查一次最新固件，一天最多联网查一次 */

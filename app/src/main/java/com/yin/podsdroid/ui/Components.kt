@@ -1,6 +1,7 @@
 package com.yin.podsdroid.ui
 
 import com.yin.podsdroid.R
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import android.view.HapticFeedbackConstants
@@ -11,7 +12,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +50,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +74,65 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
             .background(p.surface),
         content = content,
     )
+}
+
+/** 小卡片：整张都能点，圆角比 [Panel] 小一级。几张并排时外面的 Row 用 IntrinsicSize.Min，这里撑满，就一样高 */
+@Composable
+fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        modifier
+            .shadow(
+                if (p.dark) 0.dp else 20.dp, Ds.InnerShape, clip = false,
+                ambientColor = Color(0x66000000), spotColor = Color(0x66000000),
+            )
+            .clip(Ds.InnerShape)
+            .background(p.surface)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.CenterStart,
+        content = content,
+    )
+}
+
+private val TileIcon = 22.dp
+
+/**
+ * 图标加名称的小卡片。note 只在有事要提醒时才有。
+ * @param stacked 图标放在名称上面；一行放不下时用，见 [tilesStacked]
+ */
+@Composable
+fun IconTile(
+    @DrawableRes icon: Int, title: String, stacked: Boolean, modifier: Modifier = Modifier, note: String? = null, onClick: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val words: @Composable () -> Unit = {
+        Column {
+            // 竖着放还放不下的长单词，断开时带上连字符
+            Text(title, style = if (stacked) Ds.FieldTitle.copy(hyphens = Hyphens.Auto) else Ds.FieldTitle, color = p.ink)
+            if (note != null) Text(note, style = Ds.Foot, color = p.ink2)
+        }
+    }
+    Tile(onClick, modifier) {
+        val inside = Modifier.fillMaxWidth().heightIn(min = Ds.Tile).padding(start = Ds.s4, end = Ds.s3, top = Ds.s3, bottom = Ds.s3)
+        if (stacked) Column(inside, verticalArrangement = Arrangement.Center) {
+            Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
+            Spacer(Modifier.height(Ds.s2))
+            words()
+        } else Row(inside, verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
+            Spacer(Modifier.width(Ds.s2))
+            words()
+        }
+    }
+}
+
+/** 两张并排的小卡片里，只要有一个名称的单词会从中间断开（中文是整个名称放不进一行），就全部改成竖着放 */
+@Composable
+fun tilesStacked(titles: List<String>): Boolean {
+    val measurer = rememberTextMeasurer()
+    val width = (LocalConfiguration.current.screenWidthDp.dp - Ds.Margin * 2 - Ds.s3) / 2 - Ds.s4 - TileIcon - Ds.s2 - Ds.s3
+    val room = with(LocalDensity.current) { width.toPx() }
+    return titles.any { title -> title.split(' ').any { measurer.measure(it, Ds.FieldTitle).size.width > room } }
 }
 
 /** 卡片上方的小标题。note 是标题下面一行小字说明，比标题小一号、不加粗，和标题分得开 */

@@ -6,7 +6,7 @@
     <string name="page_audio">音频与路径</string>
     <string name="equalizer">均衡器</string>
     <string name="page_background">弹窗与通知</string>
-    <string name="page_about">关于设备</string>
+    <string name="page_about">关于耳机</string>
     <string name="page_faq">常见问题</string>
     <string name="page_support">支持作者</string>
     <string name="page_other">其他</string>
@@ -132,14 +132,41 @@
     <string name="eq_restore">还原</string>
 
     <!-- Find -->
-    <string name="find_title">查找耳机</string>
+    <string name="find_title">查找</string>
     <string name="stop">停止</string>
-    <string name="play_sound">播放声音</string>
-    <string name="find_note">安卓不支持 Apple 的「查找」网络，无法在地图上定位，只能在耳机连着手机时让耳机响铃。</string>
-    <string name="play_sound_q">播放声音？</string>
-    <string name="play">播放</string>
+    <string name="find_ring">响铃</string>
+    <string name="find_buds">耳机</string>
+    <string name="find_buds_off">连上手机后才能响</string>
+    <string name="find_buds_q">让耳机响铃？</string>
+    <string name="find_case">充电盒</string>
+    <string name="find_case_note">合着盖也能响</string>
+    <string name="find_ringing">正在响铃</string>
+    <string name="find_ringing_note">几秒内升到最响</string>
+    <string name="find_searching">正在寻找</string>
+    <string name="find_searching_note">拿着手机走一走，靠近后会响</string>
+    <string name="find_near">很近</string>
+    <string name="find_near_note">就在手边，听声音找</string>
+    <string name="find_around">就在附近</string>
+    <string name="find_around_note">慢慢走，继续靠近</string>
+    <string name="find_far">有点远</string>
+    <string name="find_far_note">换个方向走走看</string>
+    <string name="find_case_not_found">附近没找到，换个房间再试</string>
+    <string name="find_case_near_owner">充电盒在你的 Apple 设备旁边，请用那台设备的「查找」让它响</string>
+    <string name="find_bt_off">请先打开蓝牙</string>
+    <string name="find_no_permission">需要「附近的设备」和「位置」权限</string>
+    <string name="find_location_off">请先打开手机的定位服务</string>
+    <string name="find_case_failed">没能开始寻找，请稍后再试</string>
+    <string name="place_caption">上次位置</string>
+    <string name="place_time">%1$s 断开</string>
+    <string name="place_record">记住断开时的位置</string>
+    <string name="place_empty">还没有记录</string>
+    <string name="place_empty_note">耳机下次断开后显示在这里</string>
+    <string name="place_marker">耳机上次在这里</string>
+    <string name="place_no_map">没有找到地图应用</string>
+    <string name="place_always_q">允许始终使用位置？</string>
+    <string name="place_always_body">耳机断开时，AirPords 通常在后台。请在接下来的页面里选择「%1$s」。</string>
     <string name="find_no_audio">耳机未连接音频，无法播放</string>
-    <string name="find_warning">声音会逐渐变大。如果正戴着耳机，请先取下。</string>
+    <string name="find_warning">会用最大音量响。如果正戴着耳机，请先取下。</string>
     <string name="update_badge">有新版本</string>
 
     <!-- Controls & gestures -->
@@ -187,6 +214,9 @@
     <string name="logs_hint">和耳机之间收发的数据包，只显示最近 150 条。在「其他」里连点五次「当前版本」可以关闭调试模式。</string>
 
     <!-- More -->
+    <string name="home_layout">主页布局</string>
+    <string name="home_layout_cards">卡片</string>
+    <string name="home_layout_list">列表</string>
     <string name="language">语言 / Language</string>
     <string name="language_system">跟随系统</string>
     <string name="no_browser">没有找到可以打开链接的浏览器</string>
@@ -250,7 +280,7 @@
 
     <!-- Permission screen -->
     <string name="perm_title">连接你的 AirPods</string>
-    <string name="perm_body">需要「附近的设备」权限来连接耳机。「位置」权限只用于接收充电盒的电量广播，App 不会读取或上传你的位置。</string>
+    <string name="perm_body">需要「附近的设备」权限来连接耳机。「位置」权限用于接收充电盒的广播；打开「记住断开时的位置」后，也用于记下耳机断开的地点。位置只保存在手机上，App 不会收集。</string>
     <string name="perm_continue">继续</string>
 
     <!-- Popup & notifications -->

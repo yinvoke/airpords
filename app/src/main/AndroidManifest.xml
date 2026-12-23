@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 「记住断开时的位置」：耳机断开时 App 多半在后台。只在用户打开这个开关时申请 -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- 通知栏常驻电量、连接提示 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -60,12 +62,13 @@
             </intent-filter>
         </service>
 
-        <!-- 耳机连上手机时叫醒 App（系统广播，所以要 exported） -->
+        <!-- 耳机连上手机时叫醒 App，断开时记录位置（系统广播，所以要 exported） -->
         <receiver
             android:name=".notify.BluetoothReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
 
