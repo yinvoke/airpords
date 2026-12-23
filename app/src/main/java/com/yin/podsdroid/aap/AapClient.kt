@@ -94,6 +94,26 @@ internal class RenewBudget {
     fun reset() = used.clear()
 }
 
+/**
+ * 哪条通道的握手被耳机拒绝了。0x85 有两种意思：通道先前握手成功过，再握一次就会回它，一切正常；
+ * 从没成功过却回它，说明几个程序抢着连，这条通道已经落空。
+ */
+internal class Handshakes<T : Any> {
+    private var accepted: T? = null
+    private var refused: T? = null
+    @Synchronized fun reply(channel: T, status: Int) {
+        if (status == 0) {
+            accepted = channel
+            refused = null
+        } else if (accepted !== channel) refused = channel
+    }
+    @Synchronized fun isRefused(channel: T) = refused === channel
+    @Synchronized fun clear() {
+        accepted = null
+        refused = null
+    }
+}
+
 class ModeRequest(val mode: ListeningMode, val previous: ListeningMode? = null)
 class StrengthRequest(val value: Int)
 
@@ -192,8 +212,7 @@ class AapClient(
     @Volatile private var target: Pair<BluetoothAdapter, BluetoothDevice>? = null
     /** 会话已经被别的程序接管的那条通道 */
     @Volatile private var takenSocket: BluetoothSocket? = null
-    /** 握手被耳机拒绝的那条通道：真机上只在几个程序抢着连、这条通道已经落空时见过 */
-    @Volatile private var refusedSocket: BluetoothSocket? = null
+    private val handshakes = Handshakes<BluetoothSocket>()
     private val renewals = RenewBudget()
     /** 正在换通道：旧的已经关了，新的还没接通 */
     @Volatile var renewing = false
@@ -434,7 +453,7 @@ class AapClient(
         if (!usable(s) || _state.value.battery != null) return
         diagnostics.record(if (_state.value.info == null) Event.NO_DEVICE_DATA else Event.NO_BATTERY)
         log("一直没有电量，换一条控制通道")
-        renew(s, if (refusedSocket === s) Renew.SILENT else Renew.NO_BATTERY)
+        renew(s, if (handshakes.isRefused(s)) Renew.SILENT else Renew.NO_BATTERY)
     }
 
     /**
@@ -541,7 +560,7 @@ class AapClient(
             is AapMessage.HandshakeReply -> {
                 handshakeReply?.complete(Unit)
                 diagnostics.record(Event.HANDSHAKE_REPLY, msg.status)
-                refusedSocket = s.takeIf { msg.status != 0 }
+                handshakes.reply(s, msg.status)
                 log("← 握手应答 0x%02X".format(msg.status))
             }
             AapMessage.SessionTaken -> {
@@ -789,7 +808,7 @@ class AapClient(
         manuallySet.clear()
         reported.clear()
         takenSocket = null
-        refusedSocket = null
+        handshakes.clear()
         _state.update { AapState(connection = next) }
     }
 

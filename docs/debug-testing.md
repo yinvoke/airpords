@@ -251,7 +251,7 @@ adb logcat -s PodsDroid
 
 调试包装着就会在耳机连上时自己启动，不打开也会抢。平时用正式包时把调试包卸载或停用。
 
-反馈里对应的事件是 `SESSION_TAKEN`、`CHANNEL_RENEW`、`SESSION_YIELDED`，后到的情况是 `NO_REPLY`。`HANDSHAKE_REPLY 133`（0x85）是耳机拒绝了这条通道的握手，目前只在几个程序抢着连时见过。`PACKETS` 行的 `idle` 是最后一次收到耳机数据到提交时隔了多久。
+反馈里对应的事件是 `SESSION_TAKEN`、`CHANNEL_RENEW`、`SESSION_YIELDED`，后到的情况是 `NO_REPLY`。`HANDSHAKE_REPLY 133`（0x85）出现在 `HANDSHAKE_REPLY 0` 之后，是同一条通道重复握手，属于正常；通道一上来就是它，说明握手被拒绝，目前只在几个程序抢着连时见过。`PACKETS` 行的 `idle` 是最后一次收到耳机数据到提交时隔了多久。
 
 ## 诊断日志在重启后保留
 

@@ -4,6 +4,7 @@ import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.PendingControls
 import com.yin.podsdroid.aap.Renew
+import com.yin.podsdroid.aap.Handshakes
 import com.yin.podsdroid.aap.RenewBudget
 import com.yin.podsdroid.aap.micModeToReapply
 import com.yin.podsdroid.ble.ScanBudget
@@ -155,5 +156,20 @@ class RetryAndScanTest {
         // 一条 Apple 广播都没有：扫描本身没在工作，不是系统藏了
         assertFalse(advertsHidden(appleSeen = 0, proximitySeen = 0))
         assertFalse(advertsHidden(appleSeen = 150, proximitySeen = 3))
+    }
+
+    @Test fun repeatedHandshakeOnWorkingChannelIsNotRefusal() {
+        val handshakes = Handshakes<Any>()
+        val working = Any()
+        handshakes.reply(working, 0)
+        handshakes.reply(working, 0x85)
+        assertFalse(handshakes.isRefused(working))
+
+        val lost = Any()
+        handshakes.reply(lost, 0x85)
+        assertTrue(handshakes.isRefused(lost))
+        assertFalse(handshakes.isRefused(working))
+        handshakes.clear()
+        assertFalse(handshakes.isRefused(lost))
     }
 }
