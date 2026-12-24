@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- 「记住断开时的位置」：耳机断开时 App 多半在后台。只在用户打开这个开关时申请 -->
+    <!-- 「记住上次使用的位置」：耳机连上、断开时 App 多半在后台。只在用户打开这个开关时申请 -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- 通知栏常驻电量、连接提示 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

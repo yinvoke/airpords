@@ -240,6 +240,16 @@ class FindTest {
         for (m in listOf("A1523", "A2032", "A2565", "A3053", "A3531", "A2084", "A2096", "A3454")) assertFalse(m, AirPodsModels.caseHasSpeaker(m))
     }
 
+    @Test fun placeIsSavedOnBothConnectAndDisconnect() {
+        // 同一次连上（或断开）报了两遍，只记一次
+        assertTrue(samePlaceEvent(lastConnected = true, lastAt = 1_000, connected = true, now = 1_200))
+        assertTrue(samePlaceEvent(lastConnected = false, lastAt = 1_000, connected = false, now = 1_200))
+        // 刚连上就断开，断开那次也要记
+        assertFalse(samePlaceEvent(lastConnected = true, lastAt = 1_000, connected = false, now = 1_200))
+        // 隔得久了是新的一次
+        assertFalse(samePlaceEvent(lastConnected = true, lastAt = 1_000, connected = true, now = 17_000))
+    }
+
     @Test fun placeSurvivesStorageAndRejectsGarbage() {
         val p = Place(12.34567, 98.7654, 1_798_000_000_000, "示例路")
         assertEquals(p, Place.decode(p.encode(), p.name))

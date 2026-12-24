@@ -352,7 +352,7 @@ class PodsRepository(private val app: Application) {
                         arrivalAddress = null
                     }
                     if (d != null && !le && d.address == currentDevice?.address) {
-                        lastPlace.record()
+                        lastPlace.record(connected = false)
                         val waitingForAudio = audioRequest?.isActive == true
                         cancelAudioRequests()
                         linked.value = false
@@ -500,6 +500,7 @@ class PodsRepository(private val app: Application) {
      */
     fun onDeviceConnected(d: BluetoothDevice): Boolean {
         if (!hasBluetoothPermission() || !isAirPods(d)) return false
+        lastPlace.record(connected = true)
         // 同一次连接可能从两条路报进来（连接广播和伴生设备），后到的那条不再重复连
         val now = SystemClock.elapsedRealtime()
         if (sameArrival(arrivalAddress, arrivalAt, d.address, now)) return true
@@ -920,15 +921,15 @@ class PodsRepository(private val app: Application) {
     fun setRecordPlace(on: Boolean) {
         diagnostics.record(Event.SET_PLACE, if (on) 1 else 0)
         prefs.setRecordPlace(on)
-        // 关掉就把记下的也删掉。打开时耳机正连着，先记一次，不用等到下次断开才看得到
-        if (!on) lastPlace.clear() else if (isHeadsetLinked()) lastPlace.record()
+        // 关掉就把记下的也删掉。打开时耳机正连着，先记一次，不用等到下次连接或断开才看得到
+        if (!on) lastPlace.clear() else if (isHeadsetLinked()) lastPlace.record(connected = true)
     }
 
     fun resolvePlaceName() = lastPlace.resolveName()
 
     /** 系统广播：有蓝牙设备断开了。返回还没做完的定位任务，调用方等它做完再放系统回收进程 */
     fun onDeviceDisconnected(d: BluetoothDevice): Job? =
-        if (hasBluetoothPermission() && isAirPods(d)) lastPlace.record() else null
+        if (hasBluetoothPermission() && isAirPods(d)) lastPlace.record(connected = false) else null
 
     fun clearLogs() {
         logBuffer.clear()
