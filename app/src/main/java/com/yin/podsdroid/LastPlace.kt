@@ -3,14 +3,12 @@ package com.yin.podsdroid
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.location.LocationRequest
-import android.net.Uri
 import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
@@ -176,21 +174,6 @@ class LastPlace(
             a.getAddressLine(0) ?: listOfNotNull(a.locality, a.subLocality, a.thoroughfare).joinToString(""),
             a.countryName, a.postalCode,
         )
-
-        /**
-         * 在手机上的地图 App 里打开。记下的是国际坐标（WGS-84），国内地图用的是偏移过的坐标，
-         * 所以高德、百度用它们自己的链接，注明坐标类型，由它们换算；都没装再交给系统选。
-         */
-        fun openMap(context: Context, p: Place, label: String): Boolean {
-            val name = Uri.encode(label)
-            return listOf(
-                "androidamap://viewMap?sourceApplication=AirPords&poiname=$name&lat=${p.lat}&lon=${p.lon}&dev=1",
-                "baidumap://map/marker?location=${p.lat},${p.lon}&title=$name&content=$name&coord_type=wgs84&src=com.yin.podsdroid",
-                "geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}($name)",
-            ).any { uri ->
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-            }
-        }
     }
 }
 

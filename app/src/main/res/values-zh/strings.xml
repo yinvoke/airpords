@@ -159,7 +159,7 @@
     <string name="find_away">信号变弱</string>
     <string name="find_away_note">往回走走看</string>
     <string name="find_lost">没有信号</string>
-    <string name="find_lost_note">往回走走看</string>
+    <string name="find_lost_note">请先找到耳机最后有信号的位置</string>
     <string name="find_case_not_found">附近没找到，换个房间再试</string>
     <string name="find_case_near_owner">充电盒在你的 Apple 设备旁边，请用那台设备的「查找」让它响</string>
     <string name="find_bt_off">请先打开蓝牙</string>
@@ -177,6 +177,10 @@
     <string name="place_empty">还没有记录</string>
     <string name="place_empty_note">耳机下次连接或断开后显示在这里</string>
     <string name="place_marker">耳机上次在这里</string>
+    <string name="map_choose">选择地图</string>
+    <string name="map_amap">高德地图</string>
+    <string name="map_baidu">百度地图</string>
+    <string name="map_google">Google 地图</string>
     <string name="place_no_map">没有找到地图应用</string>
     <string name="place_always_q">允许始终使用位置？</string>
     <string name="place_always_body">耳机连接或断开时，AirPords 通常在后台。请在接下来的页面里选择「%1$s」。</string>

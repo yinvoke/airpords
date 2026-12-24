@@ -160,7 +160,7 @@
     <string name="find_away">Signal fading</string>
     <string name="find_away_note">Turn back</string>
     <string name="find_lost">No signal</string>
-    <string name="find_lost_note">Turn back</string>
+    <string name="find_lost_note">Go to where your AirPods last had signal</string>
     <string name="find_case_not_found">Not found nearby. Try another room</string>
     <string name="find_case_near_owner">The case is next to your Apple device. Use Find My on that device to ring it</string>
     <string name="find_bt_off">Turn on Bluetooth first</string>
@@ -178,6 +178,10 @@
     <string name="place_empty">Nothing saved yet</string>
     <string name="place_empty_note">Appears here the next time your AirPods connect or disconnect</string>
     <string name="place_marker">AirPods last seen here</string>
+    <string name="map_choose">Choose a map</string>
+    <string name="map_amap">Amap</string>
+    <string name="map_baidu">Baidu Maps</string>
+    <string name="map_google">Google Maps</string>
     <string name="place_no_map">No maps app found</string>
     <string name="place_always_q">Always allow location?</string>
     <string name="place_always_body">AirPords is usually in the background when your AirPods connect or disconnect. On the next screen, choose “%1$s”.</string>

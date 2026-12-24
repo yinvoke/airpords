@@ -39,8 +39,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +74,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yin.podsdroid.KeepAlive
 import com.yin.podsdroid.LastPlace
+import com.yin.podsdroid.MapApp
+import com.yin.podsdroid.Place
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.aap.AapConnection
@@ -111,7 +116,10 @@ fun FindPage(state: UiState, actions: PodsActions, onBack: () -> Unit) {
         val density = LocalDensity.current
         val top = statusBar + Ds.s2 + Ds.Row
         // 横屏或小屏时文字往上让，不和停止按钮叠在一起
-        val words = minOf(maxHeight * 0.7f, maxHeight - navBar - Ds.s5 - Ds.Row - with(density) { 96.sp.toDp() })
+        // 没有信号时停止按钮上面还有一张上次位置的卡片，先把地方留好，免得到时候画面跳动
+        val place = shownPlace(state)
+        val card = if (place != null && state.caseHasSpeaker) Ds.s3 + with(density) { 72.sp.toDp() } else 0.dp
+        val words = minOf(maxHeight * 0.7f, maxHeight - navBar - Ds.s5 - Ds.Row - card - with(density) { 96.sp.toDp() })
         // 设计稿宽 393，画面区高 500；更小的屏幕等比缩小
         val unit = minOf(maxWidth / 393.dp, (words - top) / 500.dp).coerceIn(0.1f, 1.2f)
         var cardsTop by remember { mutableFloatStateOf(0f) }
@@ -158,7 +166,14 @@ fun FindPage(state: UiState, actions: PodsActions, onBack: () -> Unit) {
             busy, Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(tween(220, 120)) + slideInVertically(tween(320, 80, FastOutSlowInEasing)) { it / 2 },
             exit = fadeOut(tween(120)),
-        ) { StopButton(navBar) { if (state.finding) actions.find(false) else actions.ringCase(false) } }
+        ) {
+            Column {
+                AnimatedVisibility(ring == CaseRing.Lost && place != null, enter = fadeIn(tween(260)), exit = fadeOut(tween(120))) {
+                    Panel(Modifier.padding(horizontal = Ds.Margin)) { place?.let { PlaceRow(it, actions) } }
+                }
+                StopButton(navBar) { if (state.finding) actions.find(false) else actions.ringCase(false) }
+            }
+        }
         SubPageBar(stringResource(R.string.find_title), onBack, Modifier.padding(top = statusBar))
     }
 }
@@ -206,7 +221,7 @@ private fun Words(state: UiState) {
 @Composable
 private fun StopButton(navBar: Dp, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s5, bottom = navBar + Ds.s5)) {
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3, bottom = navBar + Ds.s5)) {
         Box(Modifier.fillMaxWidth().height(Ds.Row).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.stop), style = Ds.Title, color = p.ink)
         }
@@ -273,6 +288,58 @@ private fun RingRow(title: String, note: String, enabled: Boolean, onClick: () -
     }
 }
 
+/** 可以给用户看的上次位置：开关关了，或者权限被收回，就不显示 */
+@Composable
+private fun shownPlace(state: UiState): Place? {
+    val ctx = LocalContext.current
+    var allowed by remember { mutableStateOf(LastPlace.canRecord(ctx)) }
+    // 权限可能刚在系统设置里改过，回来时重新读
+    LifecycleResumeEffect(Unit) { allowed = LastPlace.canRecord(ctx); onPauseOrDispose {} }
+    return state.place?.takeIf { state.settings.recordPlace && allowed }
+}
+
+/** 上次位置：地名和时间，点一下在地图里打开。装了几个地图时让用户选 */
+@Composable
+private fun PlaceRow(place: Place, actions: PodsActions) {
+    val ctx = LocalContext.current
+    val label = stringResource(R.string.place_marker)
+    var choices by remember { mutableStateOf(emptyList<MapApp>()) }
+    fun open(app: MapApp?) {
+        if (!MapApp.open(ctx, app, place, label)) Toast.makeText(ctx, R.string.place_no_map, Toast.LENGTH_SHORT).show()
+    }
+    LaunchedEffect(place) { if (place.name == null) actions.resolvePlaceName() }
+    BaseRow(
+        place.name ?: place.coordinates(), note = stringResource(R.string.place_time, placeTime(ctx, place.at)),
+        onClick = {
+            val maps = MapApp.installed(ctx)
+            if (maps.size > 1) choices = maps else open(maps.firstOrNull())
+        },
+    ) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = LocalPalette.current.ink3) }
+    if (choices.isNotEmpty()) MapDialog(choices, { choices = emptyList() }) { choices = emptyList(); open(it) }
+}
+
+@Composable
+private fun MapDialog(maps: List<MapApp>, onDismiss: () -> Unit, onPick: (MapApp) -> Unit) {
+    val p = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = Ds.CardShape,
+        containerColor = p.surface,
+        title = { Text(stringResource(R.string.map_choose), style = Ds.Title) },
+        text = {
+            Column {
+                maps.forEach { map ->
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = Ds.Row).clip(Ds.SmallShape).clickable(role = Role.Button) { onPick(map) },
+                        contentAlignment = Alignment.CenterStart,
+                    ) { Text(stringResource(map.label), style = Ds.Body, color = p.ink) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), style = Ds.Body, color = p.ink2) } },
+    )
+}
+
 @Composable
 private fun PlacePanel(state: UiState, actions: PodsActions) {
     val ctx = LocalContext.current
@@ -301,19 +368,10 @@ private fun PlacePanel(state: UiState, actions: PodsActions) {
         else blocked = !couldAsk && !canAskAgain(activity, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
     val place = state.place
-    LaunchedEffect(place) { if (place != null && place.name == null) actions.resolvePlaceName() }
 
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList<@Composable () -> Unit> {
-            if (on && place != null) add {
-                val label = stringResource(R.string.place_marker)
-                BaseRow(
-                    place.name ?: place.coordinates(), note = stringResource(R.string.place_time, placeTime(ctx, place.at)),
-                    onClick = {
-                        if (!LastPlace.openMap(ctx, place, label)) Toast.makeText(ctx, R.string.place_no_map, Toast.LENGTH_SHORT).show()
-                    },
-                ) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = p.ink3) }
-            }
+            if (on && place != null) add { PlaceRow(place, actions) }
             if (on && place == null) add {
                 BaseRow(stringResource(R.string.place_empty), titleColor = p.ink2, note = stringResource(R.string.place_empty_note)) {}
             }
