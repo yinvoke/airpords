@@ -1,70 +1,108 @@
-<p align="right">简体中文 · <a href="README.en.md">English</a></p>
+<div align="center">
 
-<img src="design/readme/logo.svg" alt="AirPords 图标" width="150" align="left" hspace="20">
+<img src="design/readme/logo.svg" width="112" height="112" alt="AirPords 图标"><br>
 
-<img src="design/readme/title.svg" alt="AirPords" height="56"><br>
-**在安卓手机上像 iPhone 一样管理 AirPods：看电量、切换噪声控制、调均衡器、改手势**<br>
-免费、开源、没有广告，不需要 root<br>
+<img src="design/readme/title.svg" height="56" alt="AirPords">
+
+**在安卓手机上像 iPhone 一样管理 AirPods**
+
+免费、开源、没有广告，不需要 root
+
+简体中文 · [English](README.en.md)
+
 [![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
-[![GitHub Stars](https://img.shields.io/github/stars/yinvoke/airpords?label=stars&color=e3a008)](https://github.com/yinvoke/airpords)
 [![GitHub 和蓝奏云 APK 下载总数](design/readme/downloads.svg)](docs/downloads.md)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/yinvoke/airpords?label=stars&color=e3a008)](https://github.com/yinvoke/airpords)
 [![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#已测试的设备)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-<br clear="left">
+[对比](#和系统蓝牙对比) · [功能](#功能) · [下载](#下载) · [首次使用](#首次使用) · [常见问题](#常见问题) · [反馈](#问题反馈)
 
-| 下载 | 地址 | 说明 |
-|---|---|---|
-| GitHub | **[⬇️ 下载最新版 APK](https://github.com/yinvoke/airpords/releases/latest)** | 在页面下方的 Assets 里 |
-| 蓝奏云 | [国内下载](https://wwbou.lanzouq.com/b00oeeydyf) | 密码 `4z4x`，GitHub 打不开时用 |
-
-> **完整功能需要 Android 17 或更高版本。** 更早的系统打不开 AirPods 的控制通道，App 只显示系统能读到的电量，不能切换降噪模式和修改耳机设置。
+</div>
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="design/readme/screenshots/main.jpg" alt="主页"><br>主页</td>
-    <td align="center" width="25%"><img src="design/readme/screenshots/audio.jpg" alt="音频与路径"><br>音频与路径</td>
-    <td align="center" width="25%"><img src="design/readme/screenshots/gestures.jpg" alt="控制与手势"><br>控制与手势</td>
-    <td align="center" width="25%"><img src="design/readme/screenshots/popup.jpg" alt="连接弹窗"><br>连接弹窗</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/main.jpg" alt="主页：左耳、右耳和充电盒的电量，四种降噪模式"><br>主页</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/find.jpg" alt="查找：让耳机或充电盒响铃，查看上次使用的位置"><br>查找</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/head.jpg" alt="头部姿势：跟着图里的人像学点头和摇头"><br>头部姿势</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/popup.jpg" alt="连接弹窗：耳机连上手机时在屏幕顶部显示电量"><br>连接弹窗</td>
   </tr>
 </table>
 
+> [!IMPORTANT]
+> **完整功能需要 Android 17 或更高版本。** 更早的系统打不开 AirPods 的控制通道，App 只显示系统能读到的电量，不能切换降噪模式和修改耳机设置。
+
+## 和系统蓝牙对比
+
+AirPods 直接连安卓手机，能听歌、能通话，其他功能大多用不了。
+
+| | AirPords | 系统蓝牙 |
+|---|---|---|
+| 电量 | 左耳、右耳、充电盒分开显示 | 只有一个总电量 |
+| 切换降噪模式 | 在主页或桌面小组件上点一下 | 只能按住耳柄 |
+| 耳机设置 | 均衡器、手势、个性化音量等 | 不能修改 |
+| 摘下耳机 | 自动暂停，戴回继续播放 | 继续播放 |
+| 开口说话 | 自动降低音量，说完恢复 | 音量不变 |
+| 来电 | 可以点头接听、摇头拒接 | 按耳柄接听 |
+| 找耳机 | 耳机和充电盒都能响铃 | 没有 |
+
 ## 功能
 
-- 通知栏显示电量和当前降噪模式
-- 低电量提醒
-- 降噪模式调整
-- 调整均衡器、通话手势等耳机设置
-- 查找：让耳机或充电盒响铃（合着盖也能响），查看上次连接的位置
-- 连接弹窗
-- 桌面小组件：三种尺寸的电量小组件，2×1 和 3×1 两种降噪模式小组件，可在桌面直接切换降噪模式，纯色和玻璃两种样式
-- 电量优化（实验性）：减少后台耗电，默认开启，遇到问题可在「其他」里关闭
-- 设备信息
-- 中英文界面，可在「其他 → 语言」选择中文、英文或跟随系统
-- 通过 GitHub Issue 或应用内表单反馈问题
+<table>
+  <tr>
+    <td width="50%" valign="top"><b>电量</b><br>左耳、右耳和充电盒分开显示，在通知栏和桌面上也能看。降到 10% 和 5% 时提醒充电。</td>
+    <td width="50%" valign="top"><b>降噪模式</b><br>关闭、通透、自适应、降噪，点一下就切换。自适应的强度可以拖动调节。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>查找</b><br>让耳机或充电盒响铃，充电盒合着盖也能响。拿着手机走动时，会提示信号变强还是变弱。还可以记住上次使用的位置，在地图里打开。</td>
+    <td width="50%" valign="top"><b>头部姿势</b><br>来电响铃时，点头接听，摇头拒接。App 里有练习，跟着做一遍就会。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>听歌和聊天</b><br>摘下耳机自动暂停，戴回继续播放。开口说话时音量渐渐降低，说完渐渐恢复。睡着后也能自动暂停。</td>
+    <td width="50%" valign="top"><b>耳机设置</b><br>均衡器、麦克风、个性化音量、按住耳柄切换哪些模式，以及通话时怎么静音和挂断。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>桌面小组件</b><br>电量有 2×1、2×2、4×2 三种尺寸，降噪模式有 2×1 和 3×1 两种，可以在桌面上直接切换。样式分纯色和玻璃。</td>
+    <td width="50%" valign="top"><b>连接弹窗</b><br>耳机一连上手机，屏幕顶部就弹出名称和电量。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>电量优化（实验性）</b><br>减少后台耗电，默认开启。遇到问题可以在「其他」里关闭。</td>
+    <td width="50%" valign="top"><b>中英文界面</b><br>在「其他 → 语言」里选择中文、英文或跟随系统。</td>
+  </tr>
+</table>
 
-### 不支持的功能
+不同型号的 AirPods 支持的设置不一样，App 只显示你的耳机支持的那些。
 
-- 空间音频、头部追踪
-- 耳机固件更新
-- 苹果「查找」网络的地图定位
+**不支持**：空间音频（包括头部追踪）、耳机固件更新、苹果「查找」网络的地图定位。
 
-## 安装
+<details>
+<summary>更多截图</summary>
+<br>
+<table>
+  <tr>
+    <td align="center"><img src="design/readme/screenshots/audio.jpg" width="210" alt="音频与路径：个性化音量、对话感知、均衡器和麦克风"><br>音频与路径</td>
+    <td align="center"><img src="design/readme/screenshots/gestures.jpg" width="210" alt="控制与手势：按住耳柄切换的模式和通话控制"><br>控制与手势</td>
+  </tr>
+</table>
+</details>
 
-1. 用手机浏览器打开 [最新版本页面](https://github.com/yinvoke/airpords/releases/latest)
-2. 在页面下方的 **Assets** 里点 `AirPords-x.x.x.apk` 下载
-3. 下载完点开安装包；如果系统提示「禁止安装未知来源应用」，按提示允许浏览器安装即可
+## 下载
 
-GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com/b00oeeydyf)（密码 `4z4x`）：打开后选版本号最大的那个 `AirPords-x.x.x.apk`。两边是同一个安装包。
+| 渠道 | 地址 | 说明 |
+|---|---|---|
+| GitHub | **[下载最新版 APK](https://github.com/yinvoke/airpords/releases/latest)** | 在页面下方的 Assets 里点 `AirPords-x.x.x.apk` |
+| 蓝奏云 | [国内下载](https://wwbou.lanzouq.com/b00oeeydyf) | 密码 `4z4x`，选版本号最大的那个 |
 
-打开 AirPords 时会自动检查更新。发现新版本后，首页「其他」旁会显示提示。也可以在「其他 → 检查更新」手动检查。
+两边是同一个安装包。用手机下载后点开就能安装，如果系统提示「禁止安装未知来源应用」，按提示允许浏览器安装。
 
-### 首次使用
+以后打开 AirPords 会自动检查更新，有新版本时首页「其他」旁会显示提示。
 
-1. 先在系统的蓝牙设置里配对并连上 AirPods
-2. 打开 AirPords，允许「附近的设备」权限
-3. 想要连接弹窗和常驻电量的话，到「弹窗与通知」里开启悬浮窗权限和自启动，并且不限制电池用量（小米上叫省电策略）。弹窗或电量仍然不出现时，再打开同一页的「关联启动」
-4. 想在桌面上看电量或切换降噪模式的话，到首页「桌面小组件」里点一下想要的小组件即可添加
+## 首次使用
+
+1. 在系统的蓝牙设置里配对并连上 AirPods。
+2. 打开 AirPords，允许「附近的设备」权限。
+3. 想要连接弹窗和常驻电量，就到「弹窗与通知」里开启悬浮窗权限和自启动，并且不限制电池用量（小米上叫省电策略）。弹窗或电量仍然不出现时，再打开同一页的「关联启动」。
+4. 想在桌面上看电量或切换降噪模式，就到首页「桌面小组件」里点一下想要的小组件。
 
 ## 已测试的设备
 
@@ -72,49 +110,109 @@ GitHub 打不开或下载很慢的话，用[蓝奏云](https://wwbou.lanzouq.com
 |---|---|---|---|
 | 小米 14 | HyperOS 4（Android 17） | AirPods 5（A3441，固件 9B47） | 以上功能可用 |
 
-Android 12 到 16 的手机可以安装，大多只能显示电量，见页面顶部的说明。其他手机和耳机型号还没有测过，欢迎反馈。
-
-## 问题反馈
-
-遇到问题后打开「其他 → 问题反馈」。尚未授予蓝牙权限或模式切换未获确认时，也可以直接在对应页面点「问题反馈」。
-
-- **[在 GitHub 提交 Issue](https://github.com/yinvoke/airpords/issues/new)**。通常处理更快，还能跟踪进度。请写明手机型号、系统版本、耳机型号、应用版本和复现步骤。内容公开，请勿贴出原始日志、序列号或个人信息。
-- **应用内反馈**无需登录。可以选填联系邮箱，方便我们跟进问题或在修复后通知你。复制文字时不包含该邮箱。点击「提交反馈」后，邮件转发服务 会将反馈发至开发者邮箱，文字保留 30 天。可附上最多 3 张图片，分别勾选设备信息和诊断日志，提交前可以预览。有图时，图片和勾选的诊断日志（TXT）随同一封邮件发送。无图时，勾选的日志放在正文。请先遮挡个人信息。
+Android 12 到 16 的手机可以安装，大多只能显示电量。其他手机和耳机型号还没有测过，欢迎[反馈](#问题反馈)。
 
 ## 常见问题
 
-App 里「其他 → 常见问题」有更完整的说明，这里列几条最常见的：
+App 里「其他 → 常见问题」有更完整的说明。
 
-- **一直显示「未连接」**：先在系统蓝牙里配对并连上耳机，再打开充电盒盖或戴上耳机，回到主页下拉刷新。
-- **耳机不会自动连手机**：耳机也在 Mac、iPhone 或 iPad 上用过的话，多半是被附近的 Apple 设备先接走了。在主页点「立即连接」，或在手机蓝牙列表里点一下耳机，可以把它拉回手机。
-- **小米手机无法自动连接耳机**：可以尝试关闭小米快连。打开手机的「设置 → 蓝牙 → 高级设置」，关掉「小米快连」。
-- **切换降噪模式没反应**：同一时间只能有一个 App 控制耳机。用过手机自带的耳机功能或其他 AirPods App 后，控制权会被它们拿走。在主页点「重试」或下拉刷新，就能切回 AirPords。
-- **戴上耳机没有弹窗，或通知栏的电量不见了**：多半是系统没让 AirPords 在后台启动，或者把它清理掉了。按「首次使用」第 3 步设置；把 AirPords 从最近任务里划掉后也想照常显示的话，打开「关联启动」。
-- **充电盒电量显示「—」**：充电盒的电量由耳机代报，盒盖打开并且至少有一只耳机在盒里时才有。
-- **手机提示有未知的 AirPods 跟着我**：耳机绑定过 Apple 账户后会加入「查找」网络，安卓会把它当成陌生追踪器。先确认提醒对应的是自己的耳机，再决定是否忽略。
+<details>
+<summary><b>一直显示「未连接」</b></summary>
+
+先在系统蓝牙里配对并连上耳机，再打开充电盒盖或戴上耳机，回到主页下拉刷新。
+
+</details>
+
+<details>
+<summary><b>耳机不会自动连手机</b></summary>
+
+耳机也在 Mac、iPhone 或 iPad 上用过的话，多半是被附近的 Apple 设备先接走了。在主页点「立即连接」，或在手机蓝牙列表里点一下耳机，可以把它拉回手机。
+
+小米手机还可以试试关闭小米快连：打开手机的「设置 → 蓝牙 → 高级设置」，关掉「小米快连」。
+
+</details>
+
+<details>
+<summary><b>切换降噪模式没反应</b></summary>
+
+同一时间只能有一个 App 控制耳机。用过手机自带的耳机功能或其他 AirPods App 后，控制权会被它们拿走。在主页点「重试」或下拉刷新，就能切回 AirPords。
+
+</details>
+
+<details>
+<summary><b>戴上耳机没有弹窗，或通知栏的电量不见了</b></summary>
+
+多半是系统没让 AirPords 在后台启动，或者把它清理掉了。按[首次使用](#首次使用)第 3 步设置。把 AirPords 从最近任务里划掉后也想照常显示的话，打开「关联启动」。
+
+</details>
+
+<details>
+<summary><b>充电盒电量显示「—」</b></summary>
+
+充电盒的电量由耳机代报，盒盖打开并且至少有一只耳机在盒里时才有。
+
+</details>
+
+<details>
+<summary><b>点头、摇头接不了微信电话</b></summary>
+
+头部姿势只对运营商电话有效。微信这类 App 自己的通话，系统不让别的 App 接听或拒接。
+
+</details>
+
+<details>
+<summary><b>手机提示有未知的 AirPods 跟着我</b></summary>
+
+耳机绑定过 Apple 账户后会加入「查找」网络，安卓会把它当成陌生追踪器。先确认提醒对应的是自己的耳机，再决定是否忽略。
+
+</details>
+
+## 问题反馈
+
+- **[在 GitHub 提交 Issue](https://github.com/yinvoke/airpords/issues/new)**：通常处理更快，还能跟踪进度。请写明手机型号、系统版本、耳机型号、应用版本和复现步骤。内容是公开的，请勿贴出原始日志、序列号或个人信息。
+- **应用内反馈**：打开「其他 → 问题反馈」，不用登录。可以附上最多 3 张图片，自己选择要不要带设备信息和诊断日志，提交前能预览。留下邮箱的话，修复后可以通知你。
+
+## 隐私
+
+- **联网**：App 只会自动查询 Apple 公开的固件清单和本仓库的新版本。没有广告，也不统计你的使用情况。
+- **位置**：默认不记录。打开「记住上次使用的位置」后，只在耳机连接和断开时各记一次，只存在手机里。地名由手机系统自带的服务查询。
+- **诊断日志**：平时只存在手机里，不含蓝牙地址、设备名称、序列号和原始数据包，只有你提交反馈并勾选时才会发送。
+- **应用内反馈**：点「提交反馈」后，由邮件转发服务发到开发者邮箱，文字保留 30 天。
 
 ## 工作原理
 
 AirPods 和 Apple 设备之间用一套私有协议（AAP）通信，跑在经典蓝牙的 L2CAP 通道（PSM 0x1001）上。AirPords 通过系统的隐藏接口建立这条通道，然后收发协议包。
 
-- 协议字节参考了社区的逆向文档（[LibrePods](https://github.com/kavishdevar/librepods)），代码为独立实现
-- 均衡器（opcode `0x63`）和固件构建号的解码（如 `9503472` → `9B47`）是本项目自己对照出来的，见 `aap/AapProtocol.kt`
-- 自动联网仅用于查询 Apple 公开固件清单和检查本仓库的 Release。反馈表单只在你点提交后发送，诊断日志不含蓝牙地址、设备名称、序列号和原始数据包，平时只存在手机里，App 重启后仍会保留最近的记录。打开 GitHub 不会携带表单内容。
+- 协议字节参考了社区的逆向文档（[LibrePods](https://github.com/kavishdevar/librepods)），代码为独立实现。
+- 均衡器（opcode `0x63`）和固件构建号的解码（如 `9503472` → `9B47`）是本项目自己对照出来的，见 [`AapProtocol.kt`](app/src/main/java/com/yin/podsdroid/aap/AapProtocol.kt)。
+
+### 从源码构建
+
+需要 JDK 17 和 Android SDK 36。
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+安装包在 `app/build/outputs/apk/debug/` 里。调试包可以和正式版同时安装，测试方法见[调试包真机测试流程](docs/debug-testing.md)。
 
 ## 支持作者
 
-觉得好用的话，欢迎点个 Star ⭐，或者用微信扫下面的赞赏码请作者喝杯咖啡。
+觉得好用的话，欢迎点个 Star，或者用微信扫下面的赞赏码请作者喝杯咖啡。
 
-<img src="app/src/main/res/drawable-nodpi/reward_code.jpg" alt="微信赞赏码" width="320">
+<img src="app/src/main/res/drawable-nodpi/reward_code.jpg" alt="微信赞赏码" width="280">
 
-### Star 历史
-
-[![Star History Chart](https://api.star-history.com/svg?repos=yinvoke/airpords&type=Date)](https://www.star-history.com/#yinvoke/airpords&Date)
+<a href="https://www.star-history.com/#yinvoke/airpords&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=yinvoke/airpords&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=yinvoke/airpords&type=Date" alt="AirPords 的 Star 数量变化">
+  </picture>
+</a>
 
 ## 开源协议
 
 本项目以 [GPL-3.0](LICENSE) 协议开源，并附加一条署名条款（见 [NOTICE](NOTICE)）：
 
-- 可以自由使用、修改和分发，包括商用
-- 基于本项目修改后再发布的，必须同样以 GPL-3.0 公开全部源码
-- 分发本项目或修改版时，必须在显著位置（如应用的关于页面、说明文档或发布页）注明「基于 AirPords（https://github.com/yinvoke/airpords）」
+- 可以自由使用、修改和分发，包括商用。
+- 基于本项目修改后再发布的，必须同样以 GPL-3.0 公开全部源码。
+- 分发本项目或修改版时，必须在显著位置（如应用的关于页面、说明文档或发布页）注明「基于 AirPords（https://github.com/yinvoke/airpords）」。

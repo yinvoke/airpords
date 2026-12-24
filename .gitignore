@@ -30,6 +30,8 @@ __pycache__/
 !/design/readme/screenshots/
 !/design/readme/screenshots/en/
 !/design/readme/screenshots/**/main.jpg
+!/design/readme/screenshots/**/find.jpg
+!/design/readme/screenshots/**/head.jpg
 !/design/readme/screenshots/**/audio.jpg
 !/design/readme/screenshots/**/gestures.jpg
 !/design/readme/screenshots/**/popup.jpg
