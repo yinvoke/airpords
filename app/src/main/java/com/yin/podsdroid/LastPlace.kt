@@ -206,6 +206,8 @@ private val REPEATED = Regex("""(\D{4,})\1""")
 internal fun shortAddress(line: String, country: String?, postalCode: String?): String? {
     var s = line
     if (!postalCode.isNullOrBlank()) s = s.replace(postalCode, "")
+    // 谷歌的中文地址末尾写着「邮政编码: 123456」，号码去掉后这几个字也不留
+    s = s.replace(Regex("""\s*邮政编码[:：]?\s*"""), "")
     if (!country.isNullOrBlank()) s = s.replace(country, "")
     // 小米的地名服务会把园区名连写两遍：「示例科技园示例科技园4期」
     s = s.replace(REPEATED, "$1")

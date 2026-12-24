@@ -258,7 +258,7 @@ class FindTest {
     }
 
     @Test fun addressDropsCountryAndPostcode() {
-        assertEquals("示例市示例区示例路", shortAddress("中国示例市示例区示例路 邮政编码: 123456".replace(" 邮政编码: ", ""), "中国", "123456"))
+        assertEquals("示例市示例区示例路", shortAddress("中国示例市示例区示例路 邮政编码: 123456", "中国", "123456"))
         assertEquals("1 Example Road, Sample City, CA", shortAddress("1 Example Road, Sample City, CA 12345, USA", "USA", "12345"))
         assertNull(shortAddress("中国", "中国", null))
         assertEquals("示例市示例区东边镇示例科技园4期", shortAddress("中国示例市示例区东边镇示例科技园示例科技园4期", "中国", null))
