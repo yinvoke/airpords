@@ -26,6 +26,10 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 弹出系统的"不限制电池用量"确认框 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 头部姿势：知道电话在响，点头接听、摇头拒接。只在用户打开这个开关时申请 -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- 查询固件与应用更新，以及用户主动提交的问题反馈 -->
     <uses-permission android:name="android.permission.INTERNET" />
 

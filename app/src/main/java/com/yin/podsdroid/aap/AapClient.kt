@@ -114,6 +114,16 @@ internal class Handshakes<T : Any> {
     }
 }
 
+/** 头部动作数据的状态 */
+enum class MotionFeed {
+    OFF,
+    /** 已经请耳机开始报，还没收到 */
+    STARTING,
+    ON,
+    /** 几种打开方式都试过了，耳机一直没有报 */
+    NONE,
+}
+
 class ModeRequest(val mode: ListeningMode, val previous: ListeningMode? = null)
 class StrengthRequest(val value: Int)
 
@@ -193,6 +203,12 @@ class AapClient(
     /** 一次性的通知（对话感知、入睡），不属于可以反复读的状态 */
     val events: SharedFlow<AapMessage> = _events.asSharedFlow()
 
+    private val _motion = MutableSharedFlow<MotionSample>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** 头部动作，[setMotion] 打开以后才有 */
+    val motion: SharedFlow<MotionSample> = _motion.asSharedFlow()
+    private val _motionFeed = MutableStateFlow(MotionFeed.OFF)
+    val motionFeed: StateFlow<MotionFeed> = _motionFeed.asStateFlow()
+
     private val unacked = PendingControls()
     private val manuallySet = ConcurrentHashMap.newKeySet<Int>()
     /** 这次连接里耳机自己报过的设置（和按上次写入的值先显示的那几项区分开） */
@@ -221,6 +237,18 @@ class AapClient(
     @Volatile private var received = 0
     /** 正在等的那次握手应答，读线程收到后放行 */
     @Volatile private var handshakeReply: CompletableDeferred<Unit>? = null
+
+    private var motionWanted = false
+    private var motionJob: Job? = null
+    /** 握过手的那条通道。握手之前发的命令耳机不理 */
+    private var handshaken: BluetoothSocket? = null
+    /** 用哪个编号打开的，停止时先试它 */
+    @Volatile private var motionService = 0
+    /** 这副耳机声明的传感器 */
+    @Volatile private var sensors: Map<Int, String> = emptyMap()
+    @Volatile private var ears: FloatArray? = null
+    /** 收到过多少个动作数据包。只有读线程写 */
+    @Volatile private var motionPackets = 0
 
     val isConnected get() = _state.value.connection is AapConnection.Connected
 
@@ -409,6 +437,10 @@ class AapClient(
         readerJob = scope.launch(Dispatchers.IO) { readLoop(s) }
         diagnostics.record(Event.HANDSHAKE)
         handshake(s)
+        scope.launch {
+            handshaken = s
+            if (motionWanted && usable(s)) startMotion(s)
+        }
         // 正常时订阅发出几十毫秒就有电量。先补一次订阅，对正常的耳机也没有副作用
         delay(FIRST_BATTERY_MS)
         if (!usable(s)) return
@@ -623,6 +655,20 @@ class AapClient(
                 log("← 均衡器 低=${msg.low} 中=${msg.mid} 高=${msg.high}（头 ${msg.h0} ${msg.h1}）")
                 _state.update { it.copy(eq = msg) }
             }
+            is AapMessage.SensorList -> {
+                sensors = sensors + msg.names
+                msg.ears?.let { ears = it.toFloatArray() }
+                log("← 传感器 ${msg.names.entries.joinToString(" ") { "${it.key}=${it.value}" }}${msg.ears?.let { " 两耳连线 $it" }.orEmpty()}")
+            }
+            is AapMessage.Motion -> {
+                // 每秒几十个包，不逐个写日志；布局不认识时只留第一个包的原文
+                if (motionPackets++ == 0 && msg.samples.isEmpty()) {
+                    diagnostics.record(Event.HEAD_UNKNOWN, packet.size)
+                    log("← 头部动作的格式不认识: ${packet.hex()}")
+                }
+                val axis = ears
+                msg.samples.forEach { _motion.tryEmit(if (axis == null) it else it.along(axis)) }
+            }
             is AapMessage.Other -> {
                 log("← opcode 0x%02X: %s".format(msg.opcode, packet.hex()))
             }
@@ -736,6 +782,67 @@ class AapClient(
         }
     }
 
+    /** 请耳机开始或停止上报头部动作。很费电，用完就停。要在主线程调用 */
+    fun setMotion(on: Boolean) {
+        if (motionWanted == on) return
+        motionWanted = on
+        val s = socket
+        if (s == null || handshaken !== s) {
+            // 还没接通：接通并握过手以后由 onConnected 打开
+            motionJob?.cancel()
+            _motionFeed.value = if (on) MotionFeed.STARTING else MotionFeed.OFF
+        } else if (on) startMotion(s) else stopMotion(s)
+    }
+
+    private fun startMotion(s: BluetoothSocket) {
+        motionJob?.cancel()
+        _motionFeed.value = MotionFeed.STARTING
+        motionJob = scope.launch {
+            val newStyle = AirPodsModels.newMotion(_state.value.info?.modelNumber) || sensors[Sensors.MOTION_NEW] == Sensors.MOTION_NAME
+            for (service in Sensors.startOrder(newStyle)) {
+                val before = motionPackets
+                motionService = service
+                diagnostics.record(Event.HEAD_START, service)
+                if (!send(Sensors.setInterval(service, Sensors.INTERVAL_US), s)) break
+                var waited = 0L
+                while (motionPackets == before && waited < MOTION_WAIT_MS) {
+                    delay(MOTION_POLL_MS)
+                    waited += MOTION_POLL_MS
+                }
+                if (motionPackets != before) {
+                    diagnostics.record(Event.HEAD_DATA, waited.toInt())
+                    log("头部动作：编号 $service 打开成功，等了 $waited 毫秒")
+                    _motionFeed.value = MotionFeed.ON
+                    return@launch
+                }
+                log("头部动作：编号 $service 没有反应")
+            }
+            diagnostics.record(Event.HEAD_NO_DATA)
+            _motionFeed.value = MotionFeed.NONE
+        }
+    }
+
+    private fun stopMotion(s: BluetoothSocket) {
+        motionJob?.cancel()
+        _motionFeed.value = MotionFeed.OFF
+        motionJob = scope.launch {
+            for (service in Sensors.stopOrder(motionService)) {
+                if (!send(Sensors.setInterval(service, 0), s)) return@launch
+                // 停下之前可能还有几个包在路上
+                delay(MOTION_SETTLE_MS)
+                val before = motionPackets
+                delay(MOTION_SILENT_MS)
+                if (motionPackets == before) {
+                    diagnostics.record(Event.HEAD_STOPPED, service)
+                    log("头部动作：编号 $service 停止成功")
+                    return@launch
+                }
+                log("头部动作：往编号 $service 写停止后还在报")
+            }
+            diagnostics.record(Event.HEAD_STILL_ON)
+        }
+    }
+
     fun rename(name: String) {
         diagnostics.record(Event.RENAME_REQUEST)
         scope.launch(Dispatchers.IO) {
@@ -809,6 +916,8 @@ class AapClient(
         reported.clear()
         takenSocket = null
         handshakes.clear()
+        sensors = emptyMap()
+        ears = null
         _state.update { AapState(connection = next) }
     }
 
@@ -830,6 +939,12 @@ class AapClient(
         const val PROBE_WAIT_MS = 1500L
         /** 会话被接管后隔多久接回来 */
         const val TAKEN_WAIT_MS = 2000L
+        /** 打开头部动作后等多久还没有数据就换一种方式 */
+        const val MOTION_WAIT_MS = 1500L
+        const val MOTION_POLL_MS = 50L
+        const val MOTION_SETTLE_MS = 300L
+        /** 响铃时每秒只有约 5 次，要等得比两次之间长 */
+        const val MOTION_SILENT_MS = 700L
         const val READY_POLL_MS = 50L
         const val READY_SETTLE_MS = 100L
     }

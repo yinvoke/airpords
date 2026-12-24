@@ -46,6 +46,10 @@ import com.yin.podsdroid.notify.AutoWake
 import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.notify.PodsService
+import com.yin.podsdroid.react.CallControl
+import com.yin.podsdroid.react.HeadGesture
+import com.yin.podsdroid.react.HeadGestures
+import com.yin.podsdroid.react.HeadLive
 import com.yin.podsdroid.react.MediaControl
 import com.yin.podsdroid.react.Reactions
 import com.yin.podsdroid.react.Scheduler
@@ -274,6 +278,10 @@ class PodsRepository(private val app: Application) {
         MediaControl(app, reactionTimer, diagnostics::record, ::log), SystemClock::elapsedRealtime,
         schedule = reactionTimer, record = diagnostics::record, log = ::log,
     )
+    private val calls: CallControl = CallControl(app, diagnostics::record, ::log) { head.setRinging(it) }
+    private val head = HeadGestures(aap, scope, diagnostics::record, ::log, onCall = calls::act)
+    /** 练习页上跟着用户的头动。变得很快，所以和日志一样不放进 [UiState] */
+    val headLive: StateFlow<HeadLive> get() = head.live
     private val ble = adapter?.let { BleScanner(it, scope, ::log, diagnostics) }
     private val findSound = FindSound(app, prefs, scope, diagnostics, ::log)
     private val caseRinger = adapter?.let { CaseRinger(app, it, scope, ::log, diagnostics, prefs::lastCaseAddress, prefs::saveLastCaseAddress) }
@@ -395,6 +403,8 @@ class PodsRepository(private val app: Application) {
         scope.launch { watchLowBattery() }
         scope.launch { watchEar() }
         scope.launch { watchEvents() }
+        head.start()
+        calls.sync(prefs.settings.value.headGestures)
         scope.launch { BatteryWidget.watch(app, state, prefs) }
         scope.launch { oldSystem.collect { BatteryWidget.setModeWidgetAvailable(app, !it) } }
     }
@@ -427,13 +437,22 @@ class PodsRepository(private val app: Application) {
                     connect(0, force = true, audioFirst = !direct)
                     return
                 }
+                if (intent.action == "${app.packageName}.DEBUG_HEAD") {
+                    val shake = intent.getStringExtra("gesture") == "shake"
+                    log("调试：当作认出了${if (shake) "摇头" else "点头"}")
+                    head.onGesture(if (shake) HeadGesture.SHAKE else HeadGesture.NOD)
+                    return
+                }
                 val id = intent.getIntExtra("id", -1)
                 val value = intent.getIntExtra("value", -1)
                 if (id !in 0..0xFF || value !in 0..0xFF) return
                 log("调试：写控制 0x%02X = %d".format(id, value))
                 aap.setControl(id, value, intent.getIntExtra("value2", 0))
             }
-        }, IntentFilter("${app.packageName}.DEBUG_CONTROL").apply { addAction("${app.packageName}.DEBUG_CONNECT") },
+        }, IntentFilter("${app.packageName}.DEBUG_CONTROL").apply {
+            addAction("${app.packageName}.DEBUG_CONNECT")
+            addAction("${app.packageName}.DEBUG_HEAD")
+        },
             ContextCompat.RECEIVER_EXPORTED)
         btOn.value = adapter?.isEnabled == true
         if (adapter?.isEnabled == true) {
@@ -1014,6 +1033,16 @@ class PodsRepository(private val app: Application) {
     fun setHideRecents(on: Boolean) = prefs.setHideRecents(on)
 
     fun setHomeList(on: Boolean) = prefs.setHomeList(on)
+
+    /** 调用前要先拿到 [CallControl.PERMISSIONS] */
+    fun setHeadGestures(on: Boolean) {
+        diagnostics.record(Event.SET_HEAD, if (on) 1 else 0)
+        prefs.setHeadGestures(on)
+        calls.sync(on)
+    }
+
+    fun practiceHead(on: Boolean) = head.setPractice(on)
+    fun headLearned() = prefs.setHeadLearned()
 
     // 状态刷新时可能反复重试，仅记录结果变化。
     private var lastPopupResult: Event? = null
