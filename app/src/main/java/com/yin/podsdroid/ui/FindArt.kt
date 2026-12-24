@@ -356,7 +356,7 @@ private class CaseShape(pro: Boolean) {
 /** 图案在画面里的宽度：并排时的充电盒，最远和最近时的充电盒，并排和居中时的耳机 */
 private const val CASE_IDLE = 112f
 private const val CASE_FAR = 32f
-private const val CASE_NEAR = 318f
+private const val CASE_NEAR = 230f
 private const val BUDS_IDLE = 134f
 private const val BUDS_BUSY = 176f
 /** 并排时两个图案各离中线多远 */
