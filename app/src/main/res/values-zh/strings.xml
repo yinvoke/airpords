@@ -167,6 +167,10 @@
     <string name="place_caption">上次位置</string>
     <string name="place_time">%1$s 使用</string>
     <string name="place_record">记住上次使用的位置</string>
+    <string name="place_need_permission">需要开启位置权限，并选择「%1$s」</string>
+    <string name="place_off">位置权限未开启</string>
+    <string name="place_blocked_q">开启位置权限？</string>
+    <string name="place_blocked_body">请在系统设置里打开「权限」，把「位置」改为「%1$s」。</string>
     <string name="place_empty">还没有记录</string>
     <string name="place_empty_note">耳机下次连接或断开后显示在这里</string>
     <string name="place_marker">耳机上次在这里</string>

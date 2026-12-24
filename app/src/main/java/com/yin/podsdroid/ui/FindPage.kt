@@ -1,10 +1,12 @@
 package com.yin.podsdroid.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -64,8 +66,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.yin.podsdroid.KeepAlive
 import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
@@ -276,14 +280,23 @@ private fun PlacePanel(state: UiState, actions: PodsActions) {
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
     val allowed = remember(tick) { LastPlace.canRecord(ctx) }
     val on = state.settings.recordPlace && allowed
+    val alwaysOption = remember { ctx.packageManager.backgroundPermissionOptionLabel.toString() }
+    val activity = LocalActivity.current
     var explain by remember { mutableStateOf(false) }
+    // 拒绝过两次后系统不再弹窗，申请会直接失败；这时只能请用户自己去系统设置里开
+    var blocked by remember { mutableStateOf(false) }
+    var couldAsk by remember { mutableStateOf(false) }
     val askAlways = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         tick++
         if (LastPlace.canRecord(ctx)) actions.recordPlace(true)
+        else blocked = !couldAsk && !canAskAgain(activity, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
     }
     val askWhileUsing = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        tick++
         // 「始终允许」只能在有了「使用时允许」之后单独申请
-        if (LastPlace.canRecord(ctx)) actions.recordPlace(true) else if (LastPlace.hasForeground(ctx)) explain = true
+        if (LastPlace.canRecord(ctx)) actions.recordPlace(true)
+        else if (LastPlace.hasForeground(ctx)) explain = true
+        else blocked = !couldAsk && !canAskAgain(activity, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
     val place = state.place
     LaunchedEffect(place) { if (place != null && place.name == null) actions.resolvePlaceName() }
@@ -303,28 +316,46 @@ private fun PlacePanel(state: UiState, actions: PodsActions) {
                 BaseRow(stringResource(R.string.place_empty), titleColor = p.ink2, note = stringResource(R.string.place_empty_note)) {}
             }
             add {
-                ToggleRow(stringResource(R.string.place_record), on) { want ->
+                // 系统设置页里那个选项的叫法各家不同，用系统给的
+                val note = if (allowed) null else stringResource(R.string.place_need_permission, alwaysOption)
+                ToggleRow(stringResource(R.string.place_record), on, note) { want ->
                     when {
                         !want -> actions.recordPlace(false)
                         LastPlace.canRecord(ctx) -> actions.recordPlace(true)
                         LastPlace.hasForeground(ctx) -> explain = true
-                        else -> askWhileUsing.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        else -> {
+                            couldAsk = canAskAgain(activity, Manifest.permission.ACCESS_COARSE_LOCATION)
+                            askWhileUsing.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }
                     }
                 }
             }
         })
     }
     if (explain) {
-        // 系统设置页里那个选项的叫法各家不同，用系统给的
-        val option = remember { ctx.packageManager.backgroundPermissionOptionLabel.toString() }
         PodsDialog(
             title = stringResource(R.string.place_always_q),
             confirm = stringResource(R.string.go_settings),
             onDismiss = { explain = false },
-            onConfirm = { explain = false; askAlways.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) },
-        ) { Text(stringResource(R.string.place_always_body, option), style = Ds.Body) }
+            onConfirm = {
+                explain = false
+                couldAsk = canAskAgain(activity, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                askAlways.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            },
+        ) { Text(stringResource(R.string.place_always_body, alwaysOption), style = Ds.Body) }
+    }
+    if (blocked) {
+        PodsDialog(
+            title = stringResource(R.string.place_blocked_q),
+            confirm = stringResource(R.string.go_settings),
+            onDismiss = { blocked = false },
+            onConfirm = { blocked = false; KeepAlive.openAppDetails(ctx) },
+        ) { Text(stringResource(R.string.place_blocked_body, alwaysOption), style = Ds.Body) }
     }
 }
+
+private fun canAskAgain(activity: Activity?, permission: String) =
+    activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)
 
 private fun granted(ctx: Context, permission: String) =
     ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED

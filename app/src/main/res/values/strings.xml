@@ -168,6 +168,10 @@
     <string name="place_caption">Last Location</string>
     <string name="place_time">Last used · %1$s</string>
     <string name="place_record">Save Last Used Location</string>
+    <string name="place_need_permission">Needs location access set to “%1$s”</string>
+    <string name="place_off">Location access off</string>
+    <string name="place_blocked_q">Turn on location access?</string>
+    <string name="place_blocked_body">In system settings, open Permissions and set Location to “%1$s”.</string>
     <string name="place_empty">Nothing saved yet</string>
     <string name="place_empty_note">Appears here the next time your AirPods connect or disconnect</string>
     <string name="place_marker">AirPods last seen here</string>

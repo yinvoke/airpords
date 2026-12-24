@@ -291,7 +291,10 @@ private fun MainPage(
                     if (list) {
                         add { LinkRow(stringResource(R.string.page_background), popupNote) { onOpen(Page.Background) } }
                         add { LinkRow(stringResource(R.string.page_widgets)) { onOpen(Page.Widgets) } }
-                        if (showFind(state)) add { LinkRow(stringResource(R.string.find_title)) { onOpen(Page.Find) } }
+                        if (showFind(state)) add {
+                            val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
+                            LinkRow(stringResource(R.string.find_title), placeNote) { onOpen(Page.Find) }
+                        }
                     }
                     add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
                     add {
@@ -755,6 +758,8 @@ private fun FindTile(state: UiState, actions: PodsActions, canRecordPlace: Boole
                     // 还没查到地名时只写时间，说明是上次使用的时间
                     if (place.name != null) Text(place.name, style = Ds.Foot, color = p.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(if (place.name != null) time else stringResource(R.string.place_time, time), style = Ds.Foot, color = p.ink2)
+                } else if (state.settings.recordPlace && !canRecordPlace) {
+                    Text(stringResource(R.string.place_off), style = Ds.Foot, color = p.ink2)
                 }
             }
         }
