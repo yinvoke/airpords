@@ -162,6 +162,7 @@
     <string name="find_case_near_owner">充电盒在你的 Apple 设备旁边，请用那台设备的「查找」让它响</string>
     <string name="find_bt_off">请先打开蓝牙</string>
     <string name="find_no_permission">需要「附近的设备」和「位置」权限</string>
+    <string name="find_case_unknown">先连上耳机，等主页显示电量后再试</string>
     <string name="find_location_off">请先打开手机的定位服务</string>
     <string name="find_case_failed">没能开始寻找，请稍后再试</string>
     <string name="place_caption">上次位置</string>

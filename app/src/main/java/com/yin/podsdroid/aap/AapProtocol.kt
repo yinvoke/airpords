@@ -358,6 +358,16 @@ object AirPodsModels {
         "A2096" to "AirPods Max", "A3184" to "AirPods Max (USB-C)", "A3454" to "AirPods Max 2",
     )
 
+    /** 耳机广播里的型号编号 → 这一代里的一个型号。兼容模式拿不到设备信息，靠它知道是哪一代 */
+    private val byBroadcast = mapOf(
+        0x0220 to "A1523", 0x0F20 to "A2032", 0x1320 to "A2565", 0x1920 to "A3053", 0x1B20 to "A3056",
+        0x3020 to "A3439", 0x0E20 to "A2084", 0x1420 to "A2931", 0x2420 to "A3047", 0x2720 to "A3063",
+        0x0A20 to "A2096", 0x1F20 to "A3184",
+    )
+
+    /** 不认识的返回编号本身：照样能和认识的区分开 */
+    fun fromBroadcast(modelId: Int): String = byBroadcast[modelId] ?: "%04X".format(modelId)
+
     /**
      * 充电盒没有扬声器的型号，不能让它响。带扬声器的只有 AirPods 4（主动降噪）、AirPods 5（无线充电盒）、
      * AirPods Pro 2 和 Pro 3，见苹果 https://support.apple.com/guide/airpods/dev8e8b93d71/web

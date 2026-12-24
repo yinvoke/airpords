@@ -51,7 +51,8 @@ sealed interface CaseRing {
     data object Lost : CaseRing
     data class Ended(val reason: Reason) : CaseRing
 
-    enum class Reason { NOT_FOUND, NEAR_OWNER, BLUETOOTH_OFF, NO_PERMISSION, LOCATION_OFF, FAILED }
+    /** 诊断日志记的是序号，新的加在最后。[UNKNOWN]：还不知道用户的耳机是什么型号，分不清哪个充电盒是自己的 */
+    enum class Reason { NOT_FOUND, NEAR_OWNER, BLUETOOTH_OFF, NO_PERMISSION, LOCATION_OFF, FAILED, UNKNOWN }
 
     val active: Boolean get() = this is Searching || this is Ringing || this is Lost
 }
@@ -68,8 +69,8 @@ class CaseRinger(
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
     private val diagnostics: Diagnostics,
-    private val lastOwn: (CaseIdentity?) -> String?,
-    private val saveOwn: (String, CaseIdentity?) -> Unit,
+    private val lastOwn: (CaseIdentity) -> String?,
+    private val saveOwn: (String, CaseIdentity) -> Unit,
     private val now: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val _state = MutableStateFlow<CaseRing>(CaseRing.Idle)
@@ -103,7 +104,7 @@ class CaseRinger(
 
     /** 「查找」页开着时先把充电盒认出来、连好，点响铃马上就响。最多准备 [WARM_MS] */
     fun prepare(known: CaseIdentity?) {
-        if (_state.value.active || preparing) return
+        if (known == null || _state.value.active || preparing) return
         silent = true
         diagnostics.record(Event.CASE_RING_PREPARE)
         launchRun(known, WARM_MS)
@@ -130,6 +131,7 @@ class CaseRinger(
         val stage = if (!preparing || preparedFor != known) 0 else if (current?.ready == true) 2 else 1
         diagnostics.record(Event.CASE_RING_REQUEST, stage)
         if (blocked != null) return end(blocked)
+        if (known == null) return end(CaseRing.Reason.UNKNOWN)
         log("充电盒响铃：点了响铃，${listOf("从头找", "正在准备", "已经连好")[stage]}")
         if (stage == 0) release()
         tappedAt = now()
@@ -143,7 +145,7 @@ class CaseRinger(
         } else launchRun(known, SEARCH_MS)
     }
 
-    private fun launchRun(known: CaseIdentity?, searchMs: Long) {
+    private fun launchRun(known: CaseIdentity, searchMs: Long) {
         val previous = job
         preparedFor = known
         signal = null
@@ -230,7 +232,7 @@ class CaseRinger(
         if (Build.VERSION.SDK_INT < 33) null
         else runCatching { adapter.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_RANDOM) }.getOrNull()
 
-    private suspend fun run(known: CaseIdentity?) {
+    private suspend fun run(known: CaseIdentity) {
         val scan = Scan()
         log("充电盒响铃：${if (silent) "提前准备" else "开始找"}，${if (lastOwn(known) != null) "记得地址" else "不记得地址"}")
         notCases.values.removeAll { now() - it > STRANGER_MS }
@@ -478,12 +480,12 @@ class CaseRinger(
         }
 
         /** 核对是不是用户自己的。确定不是的记进 [rejected]；读不到时返回 false，由调用方决定要不要再试 */
-        suspend fun verify(known: CaseIdentity?, rejected: MutableSet<String>): Boolean {
+        suspend fun verify(known: CaseIdentity, rejected: MutableSet<String>): Boolean {
             val product = ask(CaseProtocol.GET_PRODUCT) { it as? CaseProtocol.Reply.Product } ?: return false
             val firmware = ask(CaseProtocol.GET_FIRMWARE) { it as? CaseProtocol.Reply.Firmware }
             val own = product.vendor == APPLE_ID && isOwnCase(product.id, firmware?.major, known)
             log("充电盒响铃：产品 %04X 固件 %s，记录里是 %s，%s".format(
-                product.id, firmware?.major ?: "?", known?.encode() ?: "没有记录", if (own) "相符" else "不是这一个"))
+                product.id, firmware?.major ?: "?", known.encode(), if (own) "相符" else "不是这一个"))
             diagnostics.record(if (own) Event.CASE_RING_MATCHED else Event.CASE_RING_OTHER, product.id)
             if (own) step = 5 else rejected += device.address
             return own

@@ -163,6 +163,7 @@
     <string name="find_case_near_owner">The case is next to your Apple device. Use Find My on that device to ring it</string>
     <string name="find_bt_off">Turn on Bluetooth first</string>
     <string name="find_no_permission">Nearby devices and Location permissions are needed</string>
+    <string name="find_case_unknown">Connect your AirPods and wait for the battery level to show first</string>
     <string name="find_location_off">Turn on Location on this phone first</string>
     <string name="find_case_failed">Couldn\'t start searching. Try again later</string>
     <string name="place_caption">Last Location</string>
