@@ -47,7 +47,7 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
         CASE_RING_CLOSER, CASE_RING_AWAY, CASE_RING_LOST,
         CASE_RING_MATCHED, CASE_RING_STARTED, CASE_RING_REFUSED, CASE_RING_STOPPED, CASE_RING_ENDED,
         SET_PLACE, PLACE_REQUEST, PLACE_SAVED, PLACE_NONE, PLACE_DENIED,
-        RENAME_REQUEST, RENAME_WRITTEN, RENAME_FAILED, ALIAS_FAILED, FORGET_REQUEST, FORGOTTEN, FORGET_FAILED,
+        RENAME_REQUEST, RENAME_WRITTEN, RENAME_FAILED, ALIAS_FAILED,
         UPDATE_CHECK, UPDATE_AVAILABLE, UP_TO_DATE, NO_RELEASE, UPDATE_NETWORK, UPDATE_HTTP, UPDATE_RATE_LIMITED,
         STARTUP, FOREGROUND_CHECK, AUTO_RETRY, BT_OFF, BT_ON, CONNECT_PERMISSION_MISSING,
         A2DP_STATE, MATCH_UUID, MATCH_NAME, TARGET_NOT_PAIRED, CONNECT_SKIPPED,
@@ -235,7 +235,7 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
             if (event == Event.SOCKET_CLOSED) packetCounts().forEach { append(nowMs() - start, it) }
             resetPackets()
         }
-        if (event == Event.TARGET_CHANGED || event == Event.FORGOTTEN) forgetHeadset()
+        if (event == Event.TARGET_CHANGED) forgetHeadset()
         if (event in COUNTED) counts.merge(event, 1, Int::plus)
         append(nowMs() - start, event.name + (value?.let { " $it" } ?: ""))
         if (event == Event.SOCKET_CONNECTED) {
@@ -249,7 +249,7 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
             Event.STRENGTH_UNCONFIRMED, Event.STRENGTH_WRITE_FAILED, Event.WRITE_FAILED,
             Event.MODE_INTERRUPTED, Event.STRENGTH_INTERRUPTED, Event.BLE_SCAN_FAILED,
             Event.SERVICE_BLOCKED, Event.SERVICE_START_FAILED, Event.FIND_FAILED, Event.RENAME_FAILED,
-            Event.FORGET_FAILED, Event.LOW_BATTERY_BLOCKED, Event.ALIAS_FAILED, Event.FIND_NO_OUTPUT,
+            Event.LOW_BATTERY_BLOCKED, Event.ALIAS_FAILED, Event.FIND_NO_OUTPUT,
             Event.PACKET_ERROR, Event.RETRY_STOPPED, Event.CASE_RING_ENDED,
             Event.NO_REPLY, Event.SESSION_TAKEN, Event.SESSION_YIELDED, Event.CHANNEL_SILENT -> markFailure()
             else -> Unit

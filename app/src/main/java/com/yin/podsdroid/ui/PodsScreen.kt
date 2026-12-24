@@ -1,6 +1,7 @@
 package com.yin.podsdroid.ui
 
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.painterResource
@@ -32,6 +33,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,10 +61,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ripple
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -109,6 +113,9 @@ import com.yin.podsdroid.react.HeadLive
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
 
+/** 主页名称后面那个图标占的边长 */
+private val HeaderMark = 18.dp
+
 private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
@@ -152,8 +159,6 @@ class PodsActions(
     /** 主页的兼容模式提示「不再提示」：以后都不显示 */
     val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
-    /** 在系统蓝牙里取消配对这副耳机；返回 false 表示要用户自己去系统设置里删 */
-    val forget: () -> Boolean,
     /** 清空 App 的全部数据和权限 */
     val reset: () -> Unit,
 )
@@ -178,13 +183,13 @@ fun PodsScreen(
 
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
-        Page.Faq, Page.About -> Page.Version
+        Page.Faq -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
         else -> Page.Main
     } }
     // 这几页只有连着耳机才有意义，断开了就回上一级
-    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Head, Page.Equalizer)) page = Page.Main else if (!connected && page == Page.About) page = Page.Version }
+    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Head, Page.Equalizer, Page.About)) page = Page.Main }
     // 停止按钮只在「查找」页上：离开这一页就不再响
     LaunchedEffect(page) { if (page != Page.Find) { actions.find(false); actions.ringCase(false) } }
     val debug = state.settings.debug
@@ -204,11 +209,11 @@ fun PodsScreen(
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
                 Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) }
-                Page.About -> SubPage(stringResource(R.string.page_about), { page = Page.Version }) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
+                Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
                 Page.Widgets -> SubPage(stringResource(R.string.page_widgets), back) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
-                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback, onAbout = { page = Page.About }.takeIf { connected }) { page = Page.Faq } }
+                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback) { page = Page.Faq } }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
         }
@@ -262,7 +267,7 @@ private fun MainPage(
         val overlay = remember(tick) { ConnectPopup.canShow(ctx) }
         val canRecordPlace = remember(tick) { LastPlace.canRecord(ctx) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
-            Header(state)
+            Header(state, onAbout = { onOpen(Page.About) }.takeIf { connected })
             Stage(state)
             // 提示可以关掉；但定位关着、读不到电量时还要靠它告诉用户去打开定位
             val needLocation = state.locationOff && state.ble == null
@@ -310,9 +315,12 @@ private fun MainPage(
     }
 }
 
-/** 设备名 + 状态。主页和连接弹窗共用 */
+/**
+ * 设备名 + 状态，主页和连接弹窗共用。名称后面的图标打开「关于耳机」，有新固件时换成更新标志
+ * @param onAbout 没连着耳机、或在弹窗里时传 null，不显示图标也不能点
+ */
 @Composable
-fun Header(state: UiState) {
+fun Header(state: UiState, onAbout: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val info = state.aap.info
     val title = info?.name ?: state.pairedDevice ?: "AirPods"
@@ -328,16 +336,30 @@ fun Header(state: UiState) {
             AapConnection.Idle -> p.ink3 to if (state.pairedDevice == null) stringResource(R.string.not_paired) else stringResource(R.string.not_connected)
         }
     }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = Ds.Margin).padding(top = Ds.s6),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = Ds.Title, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(Ds.s1))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(Ds.Dot).background(dot, Ds.FullShape))
-            Spacer(Modifier.width(Ds.s2))
-            Text(listOfNotNull(model, status).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val press = remember { MutableInteractionSource() }
+    val tap = if (onAbout == null) Modifier else Modifier.clickable(
+        press, indication = null, onClickLabel = stringResource(R.string.page_about), role = Role.Button, onClick = onAbout,
+    )
+    // 上边距分一半到可点区域里：名称和状态两行都能点，高度超过 48，位置不变
+    Box(Modifier.fillMaxWidth().padding(horizontal = Ds.Margin).padding(top = Ds.s3), contentAlignment = Alignment.TopCenter) {
+        Column(tap.padding(top = Ds.s3), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 左边空出和图标一样的宽度，名称保持居中
+                if (onAbout != null) Spacer(Modifier.width(Ds.s1 + HeaderMark))
+                Text(title, Modifier.weight(1f, fill = false), style = Ds.Title, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onAbout != null) {
+                    Spacer(Modifier.width(Ds.s1))
+                    Box(Modifier.size(HeaderMark).indication(press, ripple(bounded = false, radius = 16.dp)), contentAlignment = Alignment.Center) {
+                        if (state.updateAvailable) UpdateBadge() else Icon(Icons.Outlined.Info, null, tint = p.ink2)
+                    }
+                }
+            }
+            Spacer(Modifier.height(Ds.s1))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(Ds.Dot).background(dot, Ds.FullShape))
+                Spacer(Modifier.width(Ds.s2))
+                Text(listOfNotNull(model, status).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -893,10 +915,8 @@ private fun HoldCycle(controls: Map<Int, Int>, onControl: (Int, Int, Int) -> Uni
 // ───────────────────────── 关于耳机 ─────────────────────────
 
 @Composable
-private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget: () -> Boolean, onDone: () -> Unit) {
+private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?) {
     val p = LocalPalette.current
-    val clipboard = LocalClipboardManager.current
-    val ctx = LocalContext.current
     val info = state.aap.info
     val c = state.aap.connection
     var renaming by remember { mutableStateOf(false) }
@@ -950,36 +970,6 @@ private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget
         }
         Panel(Modifier.padding(horizontal = Ds.Margin)) { Rows(rows) }
         Hint(stringResource(R.string.tap_to_copy))
-    }
-
-    var forgetting by remember { mutableStateOf(false) }
-    if (forgetting) {
-        PodsDialog(
-            title = stringResource(R.string.forget_q),
-            confirm = stringResource(R.string.forget),
-            danger = true,
-            onDismiss = { forgetting = false },
-            onConfirm = {
-                forgetting = false
-                if (onForget()) {
-                    Toast.makeText(ctx, R.string.forget_done, Toast.LENGTH_SHORT).show()
-                } else {
-                    // 系统不让 App 直接取消配对：带用户去蓝牙设置里手动删
-                    Toast.makeText(ctx, R.string.forget_manual, Toast.LENGTH_LONG).show()
-                    runCatching { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }
-                onDone()
-            },
-        ) {
-            Text(
-                stringResource(R.string.forget_body),
-                style = Ds.Body, color = p.ink2,
-            )
-        }
-    }
-    Spacer(Modifier.height(Ds.s6))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOf { BaseRow(stringResource(R.string.forget_device), onClick = { forgetting = true }, titleColor = p.danger) {} })
     }
 }
 

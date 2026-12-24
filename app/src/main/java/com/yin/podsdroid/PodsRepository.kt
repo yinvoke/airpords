@@ -985,39 +985,6 @@ class PodsRepository(private val app: Application) {
         if (on && aap.isConnected) PodsService.start(app, ::log)
     }
 
-    /**
-     * 忽略这副耳机：断开控制通道，并在系统蓝牙里取消配对。
-     * @return 取消配对成功了没有；失败时要用户自己到系统蓝牙设置里删除
-     */
-    fun forgetDevice(): Boolean {
-        diagnostics.record(Event.FORGET_REQUEST)
-        val d = currentDevice
-        cancelAudioRequests()
-        stopFinding()
-        aap.disconnect()
-        if (d == null) {
-            diagnostics.record(Event.FORGET_FAILED)
-            return false
-        }
-        // removeBond 是隐藏接口，被系统拦下时返回 false
-        val ok = runCatching { d.javaClass.getMethod("removeBond").invoke(d) as? Boolean == true }
-            .onFailure { log("取消配对失败: $it") }.getOrDefault(false)
-        log("忽略设备 ${d.address}：${if (ok) "已取消配对" else "系统没有允许"}")
-        diagnostics.record(if (ok) Event.FORGOTTEN else Event.FORGET_FAILED)
-        if (ok) {
-            prefs.forgetControls(d.address)
-            prefs.saveCaseIdentity(d.address, null)
-            lastPlace.clear()
-            knownCase.value = null
-            currentDevice = null
-            pairedName.value = null
-            systemBattery.value = null
-            linked.value = null
-            if (smartScan) ble?.clear()
-        }
-        return ok
-    }
-
     /** 恢复初始状态：清空 App 的全部数据和权限，系统随后会把 App 关掉 */
     fun resetApp() {
         cancelAudioRequests()
