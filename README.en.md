@@ -16,7 +16,7 @@ Free, open source, no ads, no root
 [![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#tested-devices)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
-[Comparison](#compared-with-system-bluetooth) · [Features](#features) · [Download](#download) · [First launch](#first-launch) · [FAQ](#faq) · [Feedback](#feedback)
+[Features](#features) · [Download](#download) · [First launch](#first-launch) · [FAQ](#faq) · [Feedback](#feedback)
 
 </div>
 
@@ -31,20 +31,6 @@ Free, open source, no ads, no root
 
 > [!IMPORTANT]
 > **Full features require Android 17 or later.** Earlier versions cannot open the AirPods control channel, so the app only shows the battery level the system can read. Noise control modes and AirPods settings are unavailable.
-
-## Compared with system Bluetooth
-
-Paired directly with an Android phone, AirPods play music and handle calls. Most other features are out of reach.
-
-| | AirPords | System Bluetooth |
-|---|---|---|
-| Battery | Left, right and case shown separately | One overall level |
-| Switching noise control modes | One tap on the home page or a widget | Only by holding the stem |
-| AirPods settings | Equalizer, gestures, Personalized Volume and more | Can't be changed |
-| Taking the earbuds out | Pauses, and resumes when you put them back | Keeps playing |
-| Starting to speak | Lowers the volume, then brings it back | Volume stays the same |
-| Incoming calls | Nod to answer, shake your head to decline | Press the stem to answer |
-| Finding them | Ring the earbuds or the case | Not available |
 
 ## Features
 
