@@ -14,28 +14,30 @@ import kotlin.math.sqrt
 /**
  * 能打开上次位置的地图 App。包名在 AndroidManifest 的 queries 里声明过才检测得到，不用另外申请权限。
  * 记下的是国际坐标（WGS-84），国内地图用的是偏移过的坐标：高德、百度的链接能注明坐标类型，由它们换算。
- * Google 地图不能注明，它在内地的街道图又是偏移过的，要先换算好再给它。
+ * 腾讯、Google 地图不能注明，它们在内地的街道图又是偏移过的，要先换算好再给。
  */
 enum class MapApp(val pkg: String, @StringRes val label: Int) {
     AMAP("com.autonavi.minimap", R.string.map_amap),
     BAIDU("com.baidu.BaiduMap", R.string.map_baidu),
+    TENCENT("com.tencent.map", R.string.map_tencent),
     GOOGLE("com.google.android.apps.maps", R.string.map_google);
 
     /** @param name 地图上那个点的名字，已经转成能放进链接的样子 */
     internal fun link(p: Place, name: String): String = when (this) {
         AMAP -> "androidamap://viewMap?sourceApplication=AirPords&poiname=$name&lat=${p.lat}&lon=${p.lon}&dev=1"
         BAIDU -> "baidumap://map/marker?location=${p.lat},${p.lon}&title=$name&content=$name&coord_type=wgs84&src=andr.yin.AirPords"
-        GOOGLE -> streetMapPoint(p.lat, p.lon).let { (lat, lon) ->
-            String.format(Locale.ROOT, "geo:0,0?q=%.6f,%.6f(%s)", lat, lon, name)
-        }
+        TENCENT -> "qqmap://map/marker?marker=coord:${shifted(p)};title:$name;addr:$name&referer=AirPords"
+        GOOGLE -> "geo:0,0?q=${shifted(p)}($name)"
     }
+
+    private fun shifted(p: Place) = streetMapPoint(p.lat, p.lon).let { (lat, lon) -> String.format(Locale.ROOT, "%.6f,%.6f", lat, lon) }
 
     companion object {
         /** 装了而且没有停用的 */
         fun installed(context: Context): List<MapApp> =
             entries.filter { context.packageManager.getLaunchIntentForPackage(it.pkg) != null }
 
-        /** 用 [app] 打开；它打不开，或者三个都没装（null）时交给系统选 */
+        /** 用 [app] 打开；它打不开，或者一个都没装（null）时交给系统选 */
         fun open(context: Context, app: MapApp?, p: Place, label: String): Boolean {
             val name = Uri.encode(label)
             fun start(uri: String, pkg: String?) = runCatching {

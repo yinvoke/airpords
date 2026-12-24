@@ -181,6 +181,7 @@
     <string name="map_choose">Choose a map</string>
     <string name="map_amap">Amap</string>
     <string name="map_baidu">Baidu Maps</string>
+    <string name="map_tencent">Tencent Maps</string>
     <string name="map_google">Google Maps</string>
     <string name="place_no_map">No maps app found</string>
     <string name="place_always_q">Always allow location?</string>

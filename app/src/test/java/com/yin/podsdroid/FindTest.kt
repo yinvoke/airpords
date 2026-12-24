@@ -306,7 +306,7 @@ class FindTest {
         assertEquals("示例市示例区示例路 8888 号", shortAddress("示例市示例区示例路 8888 号", "中国", null))
     }
 
-    @Test fun onlyMainlandPointsAreShiftedForGoogle() {
+    @Test fun onlyMainlandPointsAreShifted() {
         for ((lat, lon) in listOf(35.0 to 105.0, 45.0 to 125.0, 30.0 to 115.0, 40.0 to 80.0, 25.0 to 110.0)) {
             assertTrue(inMainlandChina(lat, lon))
             val (a, b) = streetMapPoint(lat, lon)
@@ -323,6 +323,9 @@ class FindTest {
         assertTrue("lat=35.0&lon=105.0&dev=1" in MapApp.AMAP.link(p, "x"))
         assertTrue("location=35.0,105.0" in MapApp.BAIDU.link(p, "x") && "coord_type=wgs84" in MapApp.BAIDU.link(p, "x"))
         assertTrue(Regex("""geo:0,0\?q=3[45]\.\d{6},105\.\d{6}\(x\)""").matches(MapApp.GOOGLE.link(p, "x")))
+        // 腾讯和 Google 拿到的是同一个换算过的点
+        val shifted = MapApp.GOOGLE.link(p, "x").substringAfter("q=").substringBefore("(")
+        assertEquals("qqmap://map/marker?marker=coord:$shifted;title:x;addr:x&referer=AirPords", MapApp.TENCENT.link(p, "x"))
         assertEquals("geo:0,0?q=40.000000,-100.000000(x)", MapApp.GOOGLE.link(Place(40.0, -100.0, 0), "x"))
     }
 }

@@ -180,6 +180,7 @@
     <string name="map_choose">选择地图</string>
     <string name="map_amap">高德地图</string>
     <string name="map_baidu">百度地图</string>
+    <string name="map_tencent">腾讯地图</string>
     <string name="map_google">Google 地图</string>
     <string name="place_no_map">没有找到地图应用</string>
     <string name="place_always_q">允许始终使用位置？</string>
