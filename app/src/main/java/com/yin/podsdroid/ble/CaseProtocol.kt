@@ -1,5 +1,8 @@
 package com.yin.podsdroid.ble
 
+import kotlin.math.abs
+import kotlin.math.pow
+
 /**
  * 充电盒的「非物主」接口：苹果和谷歌共同起草的防跟踪协议（IETF DULT accessory protocol）规定，
  * 配件离开主人后，任何手机都能连上它、让它响，不用配对也不用密钥。
@@ -88,16 +91,65 @@ internal fun nearness(rssi: Int, previous: Nearness?): Nearness {
     return if (plain < previous) at(MARGIN).coerceAtMost(previous) else at(-MARGIN).coerceAtLeast(previous)
 }
 
+/** 拿着手机走动时，离充电盒是越来越近还是越来越远 */
+enum class Trend { CLOSER, AWAY }
+
+/**
+ * 走对没有：最近 [RECENT_MS] 的平均强度和 [PAST_MS] 之前的平均比，差出 [STEP] 才算。
+ * 单次读数会上下跳几个 dBm，要用平均。站着不动时两边一样，不给提示。
+ * 只收连着充电盒时读到的强度：扫描时读到的和它差十来个 dBm，混在一起会误报。
+ */
+internal class TrendFinder {
+    private val heard = ArrayDeque<Pair<Long, Int>>()
+    var trend: Trend? = null
+        private set
+
+    fun hear(rssi: Int, now: Long): Trend? {
+        heard.addLast(now to rssi)
+        while (now - heard.first().first > WINDOW_MS) heard.removeFirst()
+        val recent = heard.filter { now - it.first <= RECENT_MS }
+        val past = heard.filter { now - it.first >= PAST_MS }
+        // 中途断开重连，前后的读数不够比：先保持原来的提示
+        if (recent.size < ENOUGH || past.size < ENOUGH) return trend
+        val change = recent.map { it.second }.average() - past.map { it.second }.average()
+        val side = if (change > 0) Trend.CLOSER else Trend.AWAY
+        trend = when {
+            abs(change) >= STEP -> side
+            // 已经在提示的，变化小了一半以上才收起来，免得一闪一闪
+            abs(change) >= STEP / 2 && trend == side -> side
+            else -> null
+        }
+        return trend
+    }
+
+    fun clear() {
+        heard.clear()
+        trend = null
+    }
+
+    private companion object {
+        const val RECENT_MS = 1_600L
+        const val PAST_MS = 3_000L
+        const val WINDOW_MS = 6_000L
+        const val ENOUGH = 3
+        const val STEP = 5.0
+    }
+}
+
 private const val NEAR_RSSI = -62
 private const val AROUND_RSSI = -76
 private const val MARGIN = 3
 
 /** 单次读到的信号强度会上下跳几个 dBm，和之前的值揉在一起再用 */
 internal fun smoothSignal(previous: Float?, rssi: Int): Float =
-    if (previous == null) rssi.toFloat() else previous + (rssi - previous) * 0.35f
+    if (previous == null) rssi.toFloat() else previous + (rssi - previous) * 0.2f
 
-/** 信号强度 → 0（远）到 1（就在手边），界面上的充电盒按它变大 */
-internal fun closeness(signal: Float): Float = ((signal + 85f) / 35f).coerceIn(0f, 1f)
+/**
+ * 信号强度 → 0（快收不到了，[LOST_RSSI]）到 1（就在手边，[BESIDE_RSSI]），界面上的充电盒按它变大。
+ * 远处压低一些，「信号较弱」和「就在附近」才拉得开
+ */
+internal fun closeness(signal: Float): Float =
+    ((signal - LOST_RSSI) / (BESIDE_RSSI - LOST_RSSI)).coerceIn(0f, 1f).pow(1.25f)
 
 /** 扫描时看到的一个配件 */
 internal data class CaseSighting(val address: String, val rssi: Int, val nearOwner: Boolean, val at: Long)
@@ -108,14 +160,15 @@ internal data class CaseSighting(val address: String, val rssi: Int, val nearOwn
  * 先连离开了主人的（主人在旁边的不会响），再连没失败过的，最后按信号从强到弱。
  * 不认识的信号弱于 [RING_RSSI] 就不连：多半在别的屋子里，可能是邻居的；走近了自然会变强。
  * 刚开始扫时先等一会儿，免得先看到的不是最近的那个；强到就在手边的不用等。
+ * 已经响过的（[only]）只找它：走远了收不到时，不能去响别人的。
  */
 internal fun pickCase(
     seen: Collection<CaseSighting>, rejected: Set<String>, now: Long, scanningFor: Long,
-    failures: Map<String, Int> = emptyMap(), own: String? = null,
+    failures: Map<String, Int> = emptyMap(), own: String? = null, only: Boolean = false,
 ): CaseSighting? {
     fun fresh(c: CaseSighting) = c.address !in rejected && now - c.at < SIGHTING_MS
     seen.firstOrNull { it.address == own }?.let { return it.takeIf(::fresh) }
-    if (own != null && scanningFor < OWN_WAIT_MS) return null
+    if (own != null && (only || scanningFor < OWN_WAIT_MS)) return null
     val best = seen.filter { fresh(it) && it.rssi >= RING_RSSI }
         .minWithOrNull(compareBy<CaseSighting> { it.nearOwner }.thenBy { failures[it.address] ?: 0 }.thenByDescending { it.rssi })
         ?: return null
@@ -124,6 +177,8 @@ internal fun pickCase(
 
 internal const val RING_RSSI = -75
 internal const val BESIDE_RSSI = -50
+/** 再弱就连不住了 */
+private const val LOST_RSSI = -95
 /** 合盖时平均两三秒广播一次。等得太久，点了响铃会半天没动静 */
 internal const val SETTLE_MS = 3_000L
 internal const val OWN_WAIT_MS = 6_500L

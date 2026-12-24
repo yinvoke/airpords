@@ -73,6 +73,7 @@ import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.ble.CaseRing
 import com.yin.podsdroid.ble.Nearness
+import com.yin.podsdroid.ble.Trend
 
 /** 「查找」：让耳机或充电盒响，看上次断开时在哪。寻找和响铃时整页只留要找的那一个，见 [FindArt] */
 @Composable
@@ -84,12 +85,13 @@ fun FindPage(state: UiState, actions: PodsActions, onBack: () -> Unit) {
         target = if (state.finding) FindTarget.BUDS else FindTarget.CASE,
         phase = when {
             state.finding || ringing != null -> FindPhase.RING
-            ring == CaseRing.Searching -> FindPhase.SEARCH
+            ring == CaseRing.Searching || ring == CaseRing.Lost -> FindPhase.SEARCH
             else -> FindPhase.IDLE
         },
         closeness = ringing?.closeness ?: 0f,
         beat = ringing?.beat ?: 0,
         beside = ringing?.nearness == Nearness.NEAR,
+        lost = ring == CaseRing.Lost,
         budsLinked = state.budsLinked,
         hasCase = state.caseHasSpeaker,
         pro = AirPodsModels.isPro(state.aap.info?.modelNumber ?: state.knownCase?.model),
@@ -165,11 +167,19 @@ private fun Words(state: UiState) {
     val p = LocalPalette.current
     val now = when {
         state.finding -> R.string.find_ringing to R.string.find_ringing_note
-        else -> when ((state.caseRing as? CaseRing.Ringing)?.nearness) {
-            Nearness.NEAR -> R.string.find_near to R.string.find_near_note
-            Nearness.AROUND -> R.string.find_around to R.string.find_around_note
-            Nearness.FAR -> R.string.find_far to R.string.find_far_note
-            null -> R.string.find_searching to R.string.find_searching_note
+        else -> {
+            val ring = state.caseRing as? CaseRing.Ringing
+            when {
+                state.caseRing == CaseRing.Lost -> R.string.find_lost to R.string.find_lost_note
+                ring == null -> R.string.find_searching to R.string.find_searching_note
+                // 已经在手边了，靠声音找更快，不再管走近走远
+                ring.nearness == Nearness.NEAR -> R.string.find_near to R.string.find_near_note
+                // 走动时先说走对没有；远近看图案的大小就知道
+                ring.trend == Trend.CLOSER -> R.string.find_closer to R.string.find_closer_note
+                ring.trend == Trend.AWAY -> R.string.find_away to R.string.find_away_note
+                ring.nearness == Nearness.AROUND -> R.string.find_around to R.string.find_around_note
+                else -> R.string.find_far to R.string.find_far_note
+            }
         }
     }
     // 停下后文字淡出的这段时间里，内容保持不变
