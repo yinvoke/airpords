@@ -182,6 +182,31 @@
     <string name="press_twice">Press Twice</string>
     <string name="mute_unmute">Mute &amp; Unmute</string>
     <string name="end_call">End Call</string>
+    <string name="page_head">Head Gestures</string>
+    <string name="head_lesson">Learn Head Gestures</string>
+    <string name="head_on">On</string>
+    <string name="head_off">Off</string>
+    <string name="head_step_nod">Nod</string>
+    <string name="head_step_shake">Shake</string>
+    <string name="head_learned">Learned</string>
+    <string name="head_nod">Nod Your Head</string>
+    <string name="head_nod_note">Nod twice, as if you\'re saying yes</string>
+    <string name="head_shake">Shake Your Head</string>
+    <string name="head_shake_note">Shake twice, as if you\'re saying no</string>
+    <string name="head_not_nod">That looked like a shake. Move your head up and down this time</string>
+    <string name="head_not_shake">That looked like a nod. Move your head side to side this time</string>
+    <string name="head_found">Got It</string>
+    <string name="head_found_nod">Do this to answer a call</string>
+    <string name="head_found_shake">Do this to decline a call</string>
+    <string name="head_done">You\'re All Set</string>
+    <string name="head_done_note">When a call comes in, nod to answer or shake to decline</string>
+    <string name="head_not_worn">Put On Your AirPods</string>
+    <string name="head_not_worn_note">Then follow the movement shown above</string>
+    <string name="head_no_data">No Response</string>
+    <string name="head_no_data_note">Put your AirPods back in the case for a few seconds, then try again</string>
+    <string name="head_calls">Use for Incoming Calls</string>
+    <string name="head_calls_note">Nod to answer or shake to decline while the phone is ringing</string>
+    <string name="head_permission">Allow the Phone permission to answer and decline calls</string>
 
     <!-- About device -->
     <string name="fw_available">Update available: %1$s</string>

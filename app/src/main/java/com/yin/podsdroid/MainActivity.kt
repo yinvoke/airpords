@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
             hideRecents = { on -> repo.setHideRecents(on); applyHideRecents(on) },
             smartScan = repo::setSmartScan,
             homeList = repo::setHomeList,
+            headGestures = repo::setHeadGestures,
+            practiceHead = repo::practiceHead,
+            headLearned = repo::headLearned,
             dismissLimited = repo.prefs::dismissLimitedHint,
             checkUpdate = { repo.checkAppUpdate() },
             forget = repo::forgetDevice,
@@ -92,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val state by repo.state.collectAsStateWithLifecycle()
-                PodsScreen(state, repo.logs, actions, granted) {
+                PodsScreen(state, repo.logs, repo.headLive, actions, granted) {
                     repo.diagnostics.record(Event.BT_PERMISSION_REQUEST)
                     launcher.launch(permissions)
                 }

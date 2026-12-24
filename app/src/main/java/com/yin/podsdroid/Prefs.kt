@@ -26,6 +26,10 @@ data class Settings(
     val recordPlace: Boolean = false,
     /** 主页的布局：true 是一行一行的列表，false 是大小卡片 */
     val homeList: Boolean = false,
+    /** 来电响铃时点头接听、摇头拒接。没有电话权限时不起作用 */
+    val headGestures: Boolean = false,
+    /** 点头和摇头都学会过：「头部姿势」页不再一进来就教 */
+    val headLearned: Boolean = false,
 )
 
 /** 保存在本机的少量设置和缓存 */
@@ -34,7 +38,8 @@ class Prefs(context: Context) {
 
     private val _settings = MutableStateFlow(
         Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, true),
-            sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false), sp.getBoolean(K_HOME_LIST, false)),
+            sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false), sp.getBoolean(K_HOME_LIST, false),
+            sp.getBoolean(K_HEAD, false), sp.getBoolean(K_HEAD_LEARNED, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
@@ -95,6 +100,16 @@ class Prefs(context: Context) {
     fun setHomeList(on: Boolean) {
         sp.edit().putBoolean(K_HOME_LIST, on).apply()
         _settings.value = _settings.value.copy(homeList = on)
+    }
+
+    fun setHeadGestures(on: Boolean) {
+        sp.edit().putBoolean(K_HEAD, on).apply()
+        _settings.value = _settings.value.copy(headGestures = on)
+    }
+
+    fun setHeadLearned() {
+        sp.edit().putBoolean(K_HEAD_LEARNED, true).apply()
+        _settings.value = _settings.value.copy(headLearned = true)
     }
 
     /** 上次记下的位置，只存一个 */
@@ -215,6 +230,8 @@ class Prefs(context: Context) {
         private const val K_CASE = "case_"
         private const val K_RECORD_PLACE = "record_place"
         private const val K_HOME_LIST = "home_list"
+        private const val K_HEAD = "head_gestures"
+        private const val K_HEAD_LEARNED = "head_learned"
         private const val K_CASE_ADDRESS = "last_case_address"
         private const val CASE_ADDRESS_MS = 24 * 60 * 60_000L
         private const val K_FIND_VOLUME = "volume_before_find"

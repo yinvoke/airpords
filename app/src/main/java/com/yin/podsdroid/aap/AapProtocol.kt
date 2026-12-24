@@ -84,9 +84,11 @@ object Aap {
         Ctl.MIC_MODE, Ctl.LISTENING_MODE_CONFIGS, Ctl.ALLOW_OFF_OPTION, Ctl.CALL_MANAGEMENT,
     )
 
-    /** 耳机连接时在能力包里声明的能力编号。目前都只记进诊断，不决定界面 */
+    /** 耳机连接时在能力包里声明的能力编号。除了头部姿势，都只记进诊断，不决定界面 */
     object Cap {
         const val CASE_SOUND = 0x12
+        /** 头部姿势 */
+        const val HEAD_GESTURES = 0xF0
     }
     /** 能力包里值占 4 个字节的编号，其余都是 1 个字节 */
     private val WIDE_CAPS = setOf(0x03, 0x04, 0x06, 0x07, 0x30)
@@ -142,6 +144,7 @@ object Aap {
             Opcode.EQ ->
                 if (p.size >= 13 && p.u(6) == 5 && p.u(7) == 0) AapMessage.Eq(p.u(8), p.u(9), p.u(10), p.u(11), p.u(12))
                 else AapMessage.Other(opcode)
+            Sensors.OPCODE -> Sensors.parse(p) ?: AapMessage.Other(opcode)
             else -> AapMessage.Other(opcode)
         }
     }
@@ -329,6 +332,10 @@ sealed interface AapMessage {
         /** 诊断里用的写法，例如 `12=1 A0=2` */
         fun summary() = values.entries.joinToString(" ") { "%02X=%d".format(it.key, it.value) }
     }
+    /** 耳机声明自己有哪些传感器：编号 -> 名字。[ears] 是两耳连线在耳机坐标里的方向，没报为 null */
+    data class SensorList(val names: Map<Int, String>, val ears: List<Float>? = null) : AapMessage
+    /** 头部动作的数据，打开以后每秒来很多次。布局不认识时是空的 */
+    data class Motion(val samples: List<MotionSample>) : AapMessage
     data class Other(val opcode: Int) : AapMessage
 }
 
@@ -383,6 +390,14 @@ object AirPodsModels {
         Feature.MIC_SIDE to max,
         Feature.CALL_CONTROLS to gen1and2 + max,
     )
+
+    private val gen5 = setOf("A3531", "A3532", "A3533", "A3530", "A3439", "A3440", "A3441", "A3529")
+
+    /** 动作传感器换了新的打开方式的型号，见 [Sensors.startOrder] */
+    fun newMotion(modelNumber: String?): Boolean = modelNumber in gen5
+
+    /** 头部动作走的是另一套协议的型号，读不到 */
+    fun canReadHead(modelNumber: String?): Boolean = modelNumber !in gen3
 
     fun supports(modelNumber: String?, feature: Feature): Boolean =
         modelNumber == null || modelNumber !in unsupported.getValue(feature)

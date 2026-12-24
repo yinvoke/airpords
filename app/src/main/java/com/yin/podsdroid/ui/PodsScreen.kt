@@ -103,11 +103,13 @@ import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.aap.PodPlacement
+import com.yin.podsdroid.react.CallControl
+import com.yin.podsdroid.react.HeadLive
 
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
 
-private enum class Page { Main, Find, Audio, Gestures, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
+private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -141,6 +143,12 @@ class PodsActions(
     val smartScan: (Boolean) -> Unit,
     /** 主页用列表（true）还是卡片（false） */
     val homeList: (Boolean) -> Unit,
+    /** 来电时用头部姿势；打开前要先拿到电话权限 */
+    val headGestures: (Boolean) -> Unit,
+    /** 学头部姿势的画面打开 / 离开：请耳机开始 / 停止上报头部动作 */
+    val practiceHead: (Boolean) -> Unit,
+    /** 点头和摇头都学会了 */
+    val headLearned: () -> Unit,
     /** 主页的兼容模式提示「不再提示」：以后都不显示 */
     val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
@@ -152,7 +160,7 @@ class PodsActions(
 
 @Composable
 fun PodsScreen(
-    state: UiState, logs: StateFlow<List<String>>, actions: PodsActions,
+    state: UiState, logs: StateFlow<List<String>>, head: StateFlow<HeadLive>, actions: PodsActions,
     granted: Boolean, onRequest: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -172,10 +180,11 @@ fun PodsScreen(
         Page.Feedback -> feedbackFrom
         Page.Faq, Page.About -> Page.Version
         Page.Equalizer -> Page.Audio
+        Page.Head -> Page.Gestures
         else -> Page.Main
     } }
     // 这几页只有连着耳机才有意义，断开了就回上一级
-    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Equalizer)) page = Page.Main else if (!connected && page == Page.About) page = Page.Version }
+    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Head, Page.Equalizer)) page = Page.Main else if (!connected && page == Page.About) page = Page.Version }
     // 停止按钮只在「查找」页上：离开这一页就不再响
     LaunchedEffect(page) { if (page != Page.Find) { actions.find(false); actions.ringCase(false) } }
     val debug = state.settings.debug
@@ -190,7 +199,8 @@ fun PodsScreen(
                     FeedbackContent(actions.feedbackSnapshot) { page = feedbackFrom }
                 }
                 Page.Find -> FindPage(state, actions, back)
-                Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) }
+                Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) { page = Page.Head } }
+                Page.Head -> HeadPage(state.settings, head, actions) { page = Page.Gestures }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
                 Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) }
@@ -763,7 +773,7 @@ internal fun UpdateBadge() {
 // ───────────────────────── 子页面的外壳 ─────────────────────────
 
 @Composable
-private fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.fillMaxSize().padding(top = statusBar)) {
@@ -785,7 +795,7 @@ internal fun SubPageBar(title: String, onBack: () -> Unit, modifier: Modifier = 
 // ───────────────────────── 控制与手势 ─────────────────────────
 
 @Composable
-private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) {
+private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onHead: () -> Unit) {
     val p = LocalPalette.current
     val controls = state.aap.controls
     val controls2 = state.aap.controls2
@@ -797,7 +807,7 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
     val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
     Caption(stringResource(R.string.caption_call))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOf(
+        Rows(listOfNotNull(
             // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
             { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
             {
@@ -810,6 +820,12 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) 
                     onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
                 }
             },
+            if (!showHead(state)) null else {
+                {
+                    val on = state.settings.headGestures && CallControl.hasPermission(LocalContext.current)
+                    LinkRow(stringResource(R.string.page_head), stringResource(if (on) R.string.head_on else R.string.head_off), onClick = onHead)
+                }
+            },
         ))
     }
 }
@@ -819,6 +835,8 @@ private fun showHoldCycle(state: UiState) = Aap.Ctl.LISTENING_MODE_CONFIGS in st
     AirPodsModels.supports(state.aap.info?.modelNumber, AirPodsModels.Feature.HOLD_CYCLE)
 private fun showCallControls(state: UiState) = Aap.Ctl.CALL_MANAGEMENT in state.aap.controls ||
     AirPodsModels.supports(state.aap.info?.modelNumber, AirPodsModels.Feature.CALL_CONTROLS)
+private fun showHead(state: UiState) = state.aap.capabilities?.has(Aap.Cap.HEAD_GESTURES) == true &&
+    AirPodsModels.canReadHead(state.aap.info?.modelNumber)
 private fun hasGestures(state: UiState) = showHoldCycle(state) || showCallControls(state)
 
 @Composable

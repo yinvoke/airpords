@@ -181,6 +181,31 @@
     <string name="press_twice">按两下</string>
     <string name="mute_unmute">静音与取消静音</string>
     <string name="end_call">结束通话</string>
+    <string name="page_head">头部姿势</string>
+    <string name="head_lesson">头部姿势学习</string>
+    <string name="head_on">已开启</string>
+    <string name="head_off">未开启</string>
+    <string name="head_step_nod">点头</string>
+    <string name="head_step_shake">摇头</string>
+    <string name="head_learned">已学会</string>
+    <string name="head_nod">点点头</string>
+    <string name="head_nod_note">像说「好」那样，连着点两下</string>
+    <string name="head_shake">摇摇头</string>
+    <string name="head_shake_note">像说「不」那样，左右连着摇两下</string>
+    <string name="head_not_nod">刚才像是摇头。这一步是上下点头</string>
+    <string name="head_not_shake">刚才像是点头。这一步是左右摇头</string>
+    <string name="head_found">耳机认出来了</string>
+    <string name="head_found_nod">来电时这样做，就会接听</string>
+    <string name="head_found_shake">来电时这样做，就会拒接</string>
+    <string name="head_done">学会了</string>
+    <string name="head_done_note">来电响铃时，点头接听，摇头拒接</string>
+    <string name="head_not_worn">先戴上耳机</string>
+    <string name="head_not_worn_note">戴好后，跟着图里的动作做</string>
+    <string name="head_no_data">耳机没有反应</string>
+    <string name="head_no_data_note">把耳机放回充电盒，过几秒再戴上试试</string>
+    <string name="head_calls">来电时使用</string>
+    <string name="head_calls_note">电话响铃时，点头接听，摇头拒接</string>
+    <string name="head_permission">需要允许「电话」权限，才能接听和拒接来电</string>
 
     <!-- About device -->
     <string name="fw_available">可更新至 %1$s</string>

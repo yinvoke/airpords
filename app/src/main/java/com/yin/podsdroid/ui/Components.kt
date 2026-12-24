@@ -159,13 +159,18 @@ fun Hint(text: String) {
 /** 卡片里的一组行，行与行之间有分隔线 */
 @Composable
 fun Rows(rows: List<@Composable () -> Unit>) {
-    val p = LocalPalette.current
     Column {
         rows.forEachIndexed { i, row ->
-            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = Ds.s5).height(1.dp).background(p.line))
+            if (i > 0) RowLine()
             row()
         }
     }
+}
+
+/** 行与行之间的分隔线 */
+@Composable
+fun RowLine() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = Ds.s5).height(1.dp).background(LocalPalette.current.line))
 }
 
 /** 一行的基本样式：左标题，右边放任意内容 */
