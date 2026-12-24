@@ -33,6 +33,13 @@
     <!-- 查询固件与应用更新，以及用户主动提交的问题反馈 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 打开上次位置前，看看装了哪几个地图。这不是权限，用户不用同意 -->
+    <queries>
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.baidu.BaiduMap" />
+        <package android:name="com.google.android.apps.maps" />
+    </queries>
+
     <application
         android:name=".PodsApp"
         android:allowBackup="false"

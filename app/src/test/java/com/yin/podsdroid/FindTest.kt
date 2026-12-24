@@ -21,6 +21,8 @@ import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.hypot
 
 class FindTest {
     private fun hex(s: String) = s.split(' ').map { it.toInt(16).toByte() }.toByteArray()
@@ -302,5 +304,25 @@ class FindTest {
         assertNull(shortAddress("中国", "中国", null))
         assertEquals("示例市示例区东边镇示例科技园4期", shortAddress("中国示例市示例区东边镇示例科技园示例科技园4期", "中国", null))
         assertEquals("示例市示例区示例路 8888 号", shortAddress("示例市示例区示例路 8888 号", "中国", null))
+    }
+
+    @Test fun onlyMainlandPointsAreShiftedForGoogle() {
+        for ((lat, lon) in listOf(35.0 to 105.0, 45.0 to 125.0, 30.0 to 115.0, 40.0 to 80.0, 25.0 to 110.0)) {
+            assertTrue(inMainlandChina(lat, lon))
+            val (a, b) = streetMapPoint(lat, lon)
+            val meters = hypot((a - lat) * 111_000, (b - lon) * 111_000 * cos(Math.toRadians(lat)))
+            assertTrue("$lat,$lon: $meters", meters in 50.0..1_000.0)
+        }
+        for ((lat, lon) in listOf(0.0 to 0.0, 40.0 to -100.0, 50.0 to 10.0, 35.0 to 138.0, 36.0 to 128.0, 23.5 to 121.0, 28.0 to 77.0, 48.0 to 107.0, 21.0 to 105.0)) {
+            assertEquals(lat to lon, streetMapPoint(lat, lon))
+        }
+    }
+
+    @Test fun everyMapGetsAPointItUnderstands() {
+        val p = Place(35.0, 105.0, 0)
+        assertTrue("lat=35.0&lon=105.0&dev=1" in MapApp.AMAP.link(p, "x"))
+        assertTrue("location=35.0,105.0" in MapApp.BAIDU.link(p, "x") && "coord_type=wgs84" in MapApp.BAIDU.link(p, "x"))
+        assertTrue(Regex("""geo:0,0\?q=3[45]\.\d{6},105\.\d{6}\(x\)""").matches(MapApp.GOOGLE.link(p, "x")))
+        assertEquals("geo:0,0?q=40.000000,-100.000000(x)", MapApp.GOOGLE.link(Place(40.0, -100.0, 0), "x"))
     }
 }
