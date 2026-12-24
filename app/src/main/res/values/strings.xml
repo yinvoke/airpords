@@ -148,7 +148,7 @@
     <string name="find_searching">Searching</string>
     <string name="find_searching_note">It rings once connected</string>
     <string name="find_very_near">Very close</string>
-    <string name="find_very_near_note">Look right around you</string>
+    <string name="find_very_near_note">Almost there</string>
     <string name="find_near">Close</string>
     <string name="find_near_note">Follow the sound</string>
     <string name="find_around">Nearby</string>
@@ -160,7 +160,7 @@
     <string name="find_away">Signal fading</string>
     <string name="find_away_note">Turn back</string>
     <string name="find_lost">No signal</string>
-    <string name="find_lost_note">Go back to where it last rang</string>
+    <string name="find_lost_note">Turn back</string>
     <string name="find_case_not_found">Not found nearby. Try another room</string>
     <string name="find_case_near_owner">The case is next to your Apple device. Use Find My on that device to ring it</string>
     <string name="find_bt_off">Turn on Bluetooth first</string>

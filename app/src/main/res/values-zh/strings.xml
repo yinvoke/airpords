@@ -147,7 +147,7 @@
     <string name="find_searching">正在寻找</string>
     <string name="find_searching_note">连上后会响铃</string>
     <string name="find_very_near">非常近</string>
-    <string name="find_very_near_note">在手边找找</string>
+    <string name="find_very_near_note">就要找到了</string>
     <string name="find_near">很近</string>
     <string name="find_near_note">循着铃声找</string>
     <string name="find_around">就在附近</string>
@@ -159,7 +159,7 @@
     <string name="find_away">信号变弱</string>
     <string name="find_away_note">往回走走看</string>
     <string name="find_lost">没有信号</string>
-    <string name="find_lost_note">回到刚才响铃的地方</string>
+    <string name="find_lost_note">往回走走看</string>
     <string name="find_case_not_found">附近没找到，换个房间再试</string>
     <string name="find_case_near_owner">充电盒在你的 Apple 设备旁边，请用那台设备的「查找」让它响</string>
     <string name="find_bt_off">请先打开蓝牙</string>
