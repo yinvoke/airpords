@@ -29,7 +29,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** 耳机上次连着手机时手机在哪。[at] 是当时的时间（毫秒），[name] 是查到的地名 */
+/** 上次用耳机时手机在哪。[at] 是当时的时间（毫秒），[name] 是查到的地名 */
 data class Place(val lat: Double, val lon: Double, val at: Long, val name: String? = null) {
     fun coordinates(): String = String.format(Locale.ROOT, "%.5f, %.5f", lat, lon)
 
@@ -47,7 +47,9 @@ data class Place(val lat: Double, val lon: Double, val at: Long, val name: Strin
 }
 
 /**
- * 记下耳机断开时手机的位置。只在断开那一刻取一次，不持续定位，也不开 GPS：
+ * 记下上次用耳机的地方：耳机连上手机时记一次，断开时再记一次，后一次盖掉前一次。
+ * 断开那次可能取不到位置，或者 App 已经被系统清掉，这时至少还有连上时的。
+ * 只在这两个时刻各取一次，不持续定位，也不开 GPS：
  * 先用系统里现成的，没有再用 Wi-Fi 和基站定位一次。
  */
 class LastPlace(
@@ -62,19 +64,26 @@ class LastPlace(
 
     private var job: Job? = null
     private var requestedAt = 0L
+    private var requestedOnConnect = false
 
-    /** 断开的消息会从两条路过来（见 BluetoothReceiver），后到的那条拿到同一个任务，不重复定位 */
-    fun record(): Job? {
+    /**
+     * 连上（[connected]）或断开时调用。同一个消息会从两条路过来（见 BluetoothReceiver），
+     * 后到的那条拿到同一个任务，不重复定位
+     */
+    fun record(connected: Boolean): Job? {
         if (!prefs.settings.value.recordPlace) return null
         val t = SystemClock.elapsedRealtime()
-        if (job != null && t - requestedAt < SAME_EVENT_MS) return job
+        if (job != null && samePlaceEvent(requestedOnConnect, requestedAt, connected, t)) return job
         requestedAt = t
-        diagnostics.record(Event.PLACE_REQUEST)
+        requestedOnConnect = connected
+        diagnostics.record(Event.PLACE_REQUEST, if (connected) 1 else 0)
         if (!canRecord(context)) {
             diagnostics.record(Event.PLACE_DENIED)
             log("记录位置：没有「始终允许」的位置权限")
             return null
         }
+        // 刚连上就断开：连上那次还没定位完的话不要了，免得它后写进去，盖掉断开的
+        job?.cancel()
         return scope.launch {
             val at = System.currentTimeMillis()
             val found = withContext(Dispatchers.IO) { recent() } ?: withTimeoutOrNull(LOCATE_MS) { locate() }
@@ -85,7 +94,7 @@ class LastPlace(
                 return@launch
             }
             diagnostics.record(Event.PLACE_SAVED, if (found.hasAccuracy()) found.accuracy.toInt() else null)
-            log("记录位置：已记下，误差约 ${found.accuracy.toInt()} 米，来自 ${found.provider}")
+            log("记录位置：${if (connected) "连上" else "断开"}时的已记下，误差约 ${found.accuracy.toInt()} 米，来自 ${found.provider}")
             save(Place(found.latitude, found.longitude, at))
         }.also { job = it }
     }
@@ -147,7 +156,6 @@ class LastPlace(
     }
 
     companion object {
-        private const val SAME_EVENT_MS = 15_000L
         private const val LOCATE_MS = 8_000L
         private const val PROVIDER_MS = 5_000L
         private const val RECENT_NS = 120_000_000_000L
@@ -156,7 +164,7 @@ class LastPlace(
         fun hasForeground(context: Context) =
             granted(context, Manifest.permission.ACCESS_FINE_LOCATION) || granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
 
-        /** 耳机断开时 App 多半在后台，要「始终允许」才取得到位置 */
+        /** 耳机连上、断开时 App 多半在后台，要「始终允许」才取得到位置 */
         fun canRecord(context: Context) =
             hasForeground(context) && granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
 
@@ -185,6 +193,12 @@ class LastPlace(
         }
     }
 }
+
+private const val SAME_EVENT_MS = 15_000L
+
+/** 是不是同一次连上或断开报了两遍。连上之后紧跟着断开是两件事，都要记 */
+internal fun samePlaceEvent(lastConnected: Boolean, lastAt: Long, connected: Boolean, now: Long): Boolean =
+    lastConnected == connected && now - lastAt < SAME_EVENT_MS
 
 /** 紧挨着重复的一段。至少四个字才算，免得误伤「宝宝」「88 88」这类 */
 private val REPEATED = Regex("""(\D{4,})\1""")

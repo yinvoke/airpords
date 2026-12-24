@@ -737,7 +737,7 @@ private fun HomeTiles(
     }
 }
 
-/** 「查找」的大卡片：不点进去也能看到上次断开的地点和时间 */
+/** 「查找」的大卡片：不点进去也能看到上次使用的地点和时间 */
 @Composable
 private fun FindTile(state: UiState, actions: PodsActions, canRecordPlace: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val ctx = LocalContext.current
@@ -752,7 +752,7 @@ private fun FindTile(state: UiState, actions: PodsActions, canRecordPlace: Boole
                 Text(stringResource(R.string.find_title), style = Ds.Title, color = p.ink)
                 if (place != null) {
                     val time = placeTime(ctx, place.at)
-                    // 还没查到地名时只写时间，说明是断开的时间
+                    // 还没查到地名时只写时间，说明是上次使用的时间
                     if (place.name != null) Text(place.name, style = Ds.Foot, color = p.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(if (place.name != null) time else stringResource(R.string.place_time, time), style = Ds.Foot, color = p.ink2)
                 }

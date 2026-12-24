@@ -22,7 +22,7 @@ data class Settings(
     val smartScan: Boolean = true,
     /** 主页的兼容模式提示被用户关掉了 */
     val limitedHintDismissed: Boolean = false,
-    /** 耳机断开时记下手机的位置，见 [LastPlace] */
+    /** 耳机连上和断开时记下手机的位置，见 [LastPlace] */
     val recordPlace: Boolean = false,
     /** 主页的布局：true 是一行一行的列表，false 是大小卡片 */
     val homeList: Boolean = false,

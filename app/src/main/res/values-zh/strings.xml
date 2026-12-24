@@ -165,14 +165,14 @@
     <string name="find_location_off">请先打开手机的定位服务</string>
     <string name="find_case_failed">没能开始寻找，请稍后再试</string>
     <string name="place_caption">上次位置</string>
-    <string name="place_time">%1$s 断开</string>
-    <string name="place_record">记住断开时的位置</string>
+    <string name="place_time">%1$s 使用</string>
+    <string name="place_record">记住上次使用的位置</string>
     <string name="place_empty">还没有记录</string>
-    <string name="place_empty_note">耳机下次断开后显示在这里</string>
+    <string name="place_empty_note">耳机下次连接或断开后显示在这里</string>
     <string name="place_marker">耳机上次在这里</string>
     <string name="place_no_map">没有找到地图应用</string>
     <string name="place_always_q">允许始终使用位置？</string>
-    <string name="place_always_body">耳机断开时，AirPords 通常在后台。请在接下来的页面里选择「%1$s」。</string>
+    <string name="place_always_body">耳机连接或断开时，AirPords 通常在后台。请在接下来的页面里选择「%1$s」。</string>
     <string name="find_no_audio">耳机未连接音频，无法播放</string>
     <string name="find_warning">会用最大音量响。如果正戴着耳机，请先取下。</string>
     <string name="update_badge">有新版本</string>
@@ -320,7 +320,7 @@
 
     <!-- Permission screen -->
     <string name="perm_title">连接你的 AirPods</string>
-    <string name="perm_body">需要「附近的设备」权限来连接耳机。「位置」权限用于接收充电盒的广播；打开「记住断开时的位置」后，也用于记下耳机断开的地点。位置只保存在手机上，App 不会收集。</string>
+    <string name="perm_body">需要「附近的设备」权限来连接耳机。「位置」权限用于接收充电盒的广播；打开「记住上次使用的位置」后，也用于记下使用耳机的地点。位置只保存在手机上，App 不会收集。</string>
     <string name="perm_continue">继续</string>
 
     <!-- Popup & notifications -->
