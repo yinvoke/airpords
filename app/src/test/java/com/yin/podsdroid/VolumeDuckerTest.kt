@@ -122,7 +122,7 @@ class VolumeDuckerTest {
     }
 
     @Test fun roundingOnTheHeadsetSideIsNotAUserChange() {
-        for (start in 11..150) {
+        for (start in 16..150) {
             val port = FakePort(start, 150, echo = true)
             val ducker = ducker(port)
             ducker.duck()

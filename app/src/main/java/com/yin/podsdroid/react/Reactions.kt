@@ -167,12 +167,12 @@ class Reactions(
         const val SLEEP_COOLDOWN_MS = 5 * 60_000L
 
         /**
-         * 说话时的媒体音量：原来的三分之一，但限制在最大音量的 1/15 到 1/5 之间（150 档是 10 到 30，15 档是 1 到 3）。
+         * 说话时的媒体音量：原来的三分之一，但限制在最大音量的 1/10 到 1/5 之间（150 档是 15 到 30，15 档是 2 到 3）。
          * 只按比例的话，原来开得很大时压完还是很响，听不清对方说话；原来就小时又会几乎没声。
-         * 本来就不高于下限的不动。至少留 1 格：静音了有的播放器会停。
+         * 下限试过 1/15，实际听着太小。本来就不高于下限的不动。至少留 1 格：静音了有的播放器会停。
          */
         fun duckedVolume(current: Int, max: Int): Int {
-            val low = maxOf(1, (max + 7) / 15)
+            val low = maxOf(1, (max + 5) / 10)
             val high = maxOf(low, (max + 2) / 5)
             return minOf(current, ((current + 1) / 3).coerceIn(low, high))
         }

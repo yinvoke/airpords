@@ -164,11 +164,11 @@ class ReactionsTest {
 
     @Test fun duckedVolumeIsAThirdWithinARange() {
         fun ducked(max: Int, vararg current: Int) = current.map { Reactions.duckedVolume(it, max) }
-        assertEquals(listOf(10, 13, 20, 25, 30), ducked(150, 30, 40, 60, 74, 90))
+        assertEquals(listOf(15, 15, 20, 25, 30), ducked(150, 36, 45, 60, 74, 90))
         assertEquals(listOf(30, 30), ducked(150, 120, 150)) // 上限
-        assertEquals(listOf(10, 10), ducked(150, 20, 11)) // 下限
-        assertEquals(listOf(10, 5, 1, 0), ducked(150, 10, 5, 1, 0)) // 本来就够小，不动
-        assertEquals(listOf(0, 1, 1, 1, 2, 3, 3, 3), ducked(15, 0, 1, 2, 3, 7, 8, 12, 15))
+        assertEquals(listOf(15, 15), ducked(150, 20, 16)) // 下限
+        assertEquals(listOf(15, 10, 1, 0), ducked(150, 15, 10, 1, 0)) // 本来就够小，不动
+        assertEquals(listOf(0, 1, 2, 2, 2, 3, 3, 3), ducked(15, 0, 1, 2, 3, 7, 8, 12, 15))
         assertEquals(listOf(1, 1), ducked(2, 1, 2))
     }
 
