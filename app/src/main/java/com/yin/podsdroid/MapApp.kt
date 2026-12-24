@@ -26,7 +26,7 @@ enum class MapApp(val pkg: String, @StringRes val label: Int) {
     internal fun link(p: Place, name: String): String = when (this) {
         AMAP -> "androidamap://viewMap?sourceApplication=AirPords&poiname=$name&lat=${p.lat}&lon=${p.lon}&dev=1"
         BAIDU -> "baidumap://map/marker?location=${p.lat},${p.lon}&title=$name&content=$name&coord_type=wgs84&src=andr.yin.AirPords"
-        TENCENT -> "qqmap://map/marker?marker=coord:${shifted(p)};title:$name;addr:$name&referer=AirPords"
+        TENCENT -> "qqmap://map/marker?marker=coord:${shifted(p)};title:$name;addr:$name&referer=${BuildConfig.TENCENT_MAP_KEY.ifEmpty { "AirPords" }}"
         GOOGLE -> "geo:0,0?q=${shifted(p)}($name)"
     }
 

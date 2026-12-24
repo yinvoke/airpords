@@ -14,6 +14,11 @@ val feedbackUrl = providers.gradleProperty("airpordsFeedbackUrl").orNull.orEmpty
 val formId = providers.gradleProperty("airpordsFormId").orElse(providers.fileContents(
     layout.projectDirectory.file(System.getProperty("user.home") + "/.config/airpords/feedback-formsubmit")
 ).asText).orNull?.trim().orEmpty()
+// 打开腾讯地图时要报上的开发者 key，只放在本机，不进仓库。没有它照样能打包，腾讯地图可能不认
+val tencentMapKey = providers.gradleProperty("airpordsTencentMapKey").orElse(providers.fileContents(
+    layout.projectDirectory.file(System.getProperty("user.home") + "/.config/airpords/tencent-map-key")
+).asText).orNull?.trim().orEmpty()
+require(tencentMapKey.isEmpty() || tencentMapKey.matches(Regex("[A-Z0-9]{5}(-[A-Z0-9]{5}){5}"))) { "Invalid Tencent Maps key" }
 require(formId.isEmpty() || formId.matches(Regex("[a-zA-Z0-9_-]{32}"))) { "Invalid FormSubmit ID" }
 require(feedbackUrl.isEmpty() || feedbackUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/v1/feedback"))) {
     "airpordsFeedbackUrl must be an HTTPS endpoint ending in /v1/feedback"
@@ -32,6 +37,7 @@ android {
         versionName = "0.9.1"
         buildConfigField("String", "FEEDBACK_URL", "\"$feedbackUrl\"")
         buildConfigField("String", "FORM_ID", "\"$formId\"")
+        buildConfigField("String", "TENCENT_MAP_KEY", "\"$tencentMapKey\"")
     }
 
     signingConfigs {

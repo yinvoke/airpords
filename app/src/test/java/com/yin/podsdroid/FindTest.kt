@@ -325,7 +325,10 @@ class FindTest {
         assertTrue(Regex("""geo:0,0\?q=3[45]\.\d{6},105\.\d{6}\(x\)""").matches(MapApp.GOOGLE.link(p, "x")))
         // 腾讯和 Google 拿到的是同一个换算过的点
         val shifted = MapApp.GOOGLE.link(p, "x").substringAfter("q=").substringBefore("(")
-        assertEquals("qqmap://map/marker?marker=coord:$shifted;title:x;addr:x&referer=AirPords", MapApp.TENCENT.link(p, "x"))
+        val tencent = MapApp.TENCENT.link(p, "x")
+        assertEquals("qqmap://map/marker?marker=coord:$shifted;title:x;addr:x", tencent.substringBefore("&referer="))
+        // 有没有配 key 都能打包，但不能空着
+        assertTrue(tencent.substringAfter("&referer=").isNotEmpty())
         assertEquals("geo:0,0?q=40.000000,-100.000000(x)", MapApp.GOOGLE.link(Place(40.0, -100.0, 0), "x"))
     }
 }
