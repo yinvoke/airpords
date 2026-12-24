@@ -13,7 +13,7 @@
 [![Release](https://img.shields.io/github/v/release/yinvoke/airpords?label=release&color=blue)](https://github.com/yinvoke/airpords/releases/latest)
 [![GitHub 和蓝奏云 APK 下载总数](design/readme/downloads.svg)](docs/downloads.md)
 [![GitHub Stars](https://img.shields.io/github/stars/yinvoke/airpords?label=stars&color=e3a008)](https://github.com/yinvoke/airpords)
-[![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#已测试的设备)
+[![Android 17+](https://img.shields.io/badge/Android-17%2B-3DDC84?logo=android&logoColor=white)](#下载)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 [功能](#功能) · [下载](#下载) · [首次使用](#首次使用) · [常见问题](#常见问题) · [反馈](#问题反馈)
@@ -30,7 +30,7 @@
 </table>
 
 > [!IMPORTANT]
-> **完整功能需要 Android 17 或更高版本。** 更早的系统打不开 AirPods 的控制通道，App 只显示系统能读到的电量，不能切换降噪模式和修改耳机设置。
+> **完整功能需要 Android 17 或更高版本。** Android 12 到 16 也能安装，但打不开 AirPods 的控制通道，App 只显示系统能读到的电量，不能切换降噪模式和修改耳机设置。
 
 ## 功能
 
@@ -89,14 +89,6 @@
 2. 打开 AirPords，允许「附近的设备」权限。
 3. 想要连接弹窗和常驻电量，就到「弹窗与通知」里开启悬浮窗权限和自启动，并且不限制电池用量（小米上叫省电策略）。弹窗或电量仍然不出现时，再打开同一页的「关联启动」。
 4. 想在桌面上看电量或切换降噪模式，就到首页「桌面小组件」里点一下想要的小组件。
-
-## 已测试的设备
-
-| 手机 | 系统 | 耳机 | 结果 |
-|---|---|---|---|
-| 小米 14 | HyperOS 4（Android 17） | AirPods 5（A3441，固件 9B47） | 以上功能可用 |
-
-Android 12 到 16 的手机可以安装，大多只能显示电量。其他手机和耳机型号还没有测过，欢迎[反馈](#问题反馈)。
 
 ## 常见问题
 
