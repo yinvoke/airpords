@@ -139,10 +139,8 @@
     <string name="stop">Stop</string>
     <string name="find_ring">Ring</string>
     <string name="find_buds">AirPods</string>
-    <string name="find_buds_off">Connect them to this phone first</string>
     <string name="find_buds_q">Ring your AirPods?</string>
     <string name="find_case">Charging Case</string>
-    <string name="find_case_note">Works with the lid closed</string>
     <string name="find_ringing">Ringing</string>
     <string name="find_ringing_note">Full volume in a few seconds</string>
     <string name="find_searching">Searching</string>

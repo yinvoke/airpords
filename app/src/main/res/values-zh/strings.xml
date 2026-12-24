@@ -138,10 +138,8 @@
     <string name="stop">停止</string>
     <string name="find_ring">响铃</string>
     <string name="find_buds">耳机</string>
-    <string name="find_buds_off">连上手机后才能响</string>
     <string name="find_buds_q">让耳机响铃？</string>
     <string name="find_case">充电盒</string>
-    <string name="find_case_note">合着盖也能响</string>
     <string name="find_ringing">正在响铃</string>
     <string name="find_ringing_note">几秒内升到最响</string>
     <string name="find_searching">正在寻找</string>

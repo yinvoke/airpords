@@ -239,7 +239,7 @@ private fun BudsRow(state: UiState, onFind: (Boolean) -> Boolean) {
     var confirm by remember { mutableStateOf(false) }
     RingRow(
         stringResource(R.string.find_buds),
-        stringResource(if (state.budsLinked) R.string.connected else R.string.find_buds_off),
+        stringResource(if (state.budsLinked) R.string.connected else R.string.not_connected),
         enabled = state.budsLinked,
     ) { confirm = true }
     if (confirm) {
@@ -262,7 +262,8 @@ private fun CaseRow(ring: CaseRing, onRing: (Boolean) -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onRing(true) }
     RingRow(
         stringResource(R.string.find_case),
-        stringResource(when ((ring as? CaseRing.Ended)?.reason) {
+        // 平时不写说明，没响成时才说原因
+        when ((ring as? CaseRing.Ended)?.reason) {
             CaseRing.Reason.NOT_FOUND -> R.string.find_case_not_found
             CaseRing.Reason.NEAR_OWNER -> R.string.find_case_near_owner
             CaseRing.Reason.BLUETOOTH_OFF -> R.string.find_bt_off
@@ -270,8 +271,8 @@ private fun CaseRow(ring: CaseRing, onRing: (Boolean) -> Unit) {
             CaseRing.Reason.LOCATION_OFF -> R.string.find_location_off
             CaseRing.Reason.FAILED -> R.string.find_case_failed
             CaseRing.Reason.UNKNOWN -> R.string.find_case_unknown
-            null -> R.string.find_case_note
-        }),
+            null -> null
+        }?.let { stringResource(it) },
         enabled = true,
     ) {
         if (LastPlace.hasForeground(ctx) && granted(ctx, Manifest.permission.BLUETOOTH_SCAN)) onRing(true)
@@ -281,9 +282,9 @@ private fun CaseRow(ring: CaseRing, onRing: (Boolean) -> Unit) {
     }
 }
 
-/** 左边标题和说明，右边一个「响铃」按钮；不能用时整行变灰 */
+/** 左边标题和说明（可以没有），右边一个「响铃」按钮；不能用时整行变灰 */
 @Composable
-private fun RingRow(title: String, note: String, enabled: Boolean, onClick: () -> Unit) {
+private fun RingRow(title: String, note: String?, enabled: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
     BaseRow(title, onClick = onClick.takeIf { enabled }, titleColor = if (enabled) p.ink else p.ink3, note = note) {
         Box(
