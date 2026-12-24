@@ -157,11 +157,6 @@ class Prefs(context: Context) {
         sp.edit().putString(K_CONTROLS + address, encodeControls(next)).apply()
     }
 
-    @Synchronized
-    fun forgetControls(address: String) {
-        sp.edit().remove(K_CONTROLS + address).apply()
-    }
-
     /** 上次查到的最新固件版本，以及查询时间（毫秒） */
     fun cachedFirmware(model: String): Pair<String?, Long> =
         sp.getString("fw_$model", null) to sp.getLong("fw_at_$model", 0)

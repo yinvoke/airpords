@@ -239,12 +239,6 @@
     <string name="info_bt_address">蓝牙地址</string>
     <string name="tap_to_copy">轻点一行即可复制</string>
     <string name="copied_fmt">已复制%1$s</string>
-    <string name="forget_q">忽略此设备？</string>
-    <string name="forget">忽略</string>
-    <string name="forget_done">已忽略这副耳机</string>
-    <string name="forget_manual">请在蓝牙设置里删除这副耳机</string>
-    <string name="forget_body">这副耳机会从手机的蓝牙里删除，之后不会再自动连接。想再用的话，需要让耳机进入配对状态后重新配对。</string>
-    <string name="forget_device">忽略此设备</string>
     <string name="rename_title">重命名耳机</string>
     <string name="save">保存</string>
     <string name="rename_note">新名称会存入耳机，在其他设备上也会同步显示。</string>

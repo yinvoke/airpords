@@ -56,11 +56,9 @@ class DiagnosticsTest {
         }
         trace.deviceInfo(info.copy(modelNumber = "private", firmware = "serial"))
         assertNull(trace.lastHeadset())
-        for (event in listOf(Event.TARGET_CHANGED, Event.FORGOTTEN)) {
-            trace.deviceInfo(info)
-            trace.record(event)
-            assertNull(trace.lastHeadset())
-        }
+        trace.deviceInfo(info)
+        trace.record(Event.TARGET_CHANGED)
+        assertNull(trace.lastHeadset())
         trace.deviceInfo(info)
         trace.clear()
         assertNull(trace.lastHeadset())

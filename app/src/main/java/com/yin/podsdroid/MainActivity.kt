@@ -69,7 +69,6 @@ class MainActivity : ComponentActivity() {
             headLearned = repo::headLearned,
             dismissLimited = repo.prefs::dismissLimitedHint,
             checkUpdate = { repo.checkAppUpdate() },
-            forget = repo::forgetDevice,
             reset = repo::resetApp,
         )
         setContent {

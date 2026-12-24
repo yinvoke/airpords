@@ -259,7 +259,7 @@ fun ChoiceRow(title: String, options: List<Pair<Int, String>>, selected: Int, on
 
 /** 右边显示值和箭头，点了进下一级或弹对话框 */
 @Composable
-fun LinkRow(title: String, value: String? = null, badge: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+fun LinkRow(title: String, value: String? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     BaseRow(title, onClick = onClick) {
         if (value != null) {
@@ -267,10 +267,6 @@ fun LinkRow(title: String, value: String? = null, badge: (@Composable () -> Unit
                 value, style = Ds.Body, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End, modifier = Modifier.weight(1f),
             )
-        }
-        if (badge != null) {
-            Spacer(Modifier.width(Ds.s2))
-            badge()
         }
         Spacer(Modifier.width(Ds.s1))
         Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = p.ink3)
