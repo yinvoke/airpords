@@ -147,7 +147,9 @@
     <string name="find_ringing_note">Full volume in a few seconds</string>
     <string name="find_searching">Searching</string>
     <string name="find_searching_note">It rings once connected</string>
-    <string name="find_near">Very close</string>
+    <string name="find_very_near">Very close</string>
+    <string name="find_very_near_note">Look right around you</string>
+    <string name="find_near">Close</string>
     <string name="find_near_note">Follow the sound</string>
     <string name="find_around">Nearby</string>
     <string name="find_around_note">Listen for the ring</string>

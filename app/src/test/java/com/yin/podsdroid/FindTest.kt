@@ -212,7 +212,8 @@ class FindTest {
     }
 
     @Test fun nearnessDoesNotFlickerAtTheEdge() {
-        assertEquals(Nearness.NEAR, nearness(-50, null))
+        assertEquals(Nearness.VERY_NEAR, nearness(-50, null))
+        assertEquals(Nearness.NEAR, nearness(-58, null))
         assertEquals(Nearness.AROUND, nearness(-70, null))
         assertEquals(Nearness.FAR, nearness(-85, null))
         assertEquals(Nearness.AROUND, nearness(-61, Nearness.AROUND))
@@ -220,7 +221,11 @@ class FindTest {
         assertEquals(Nearness.NEAR, nearness(-64, Nearness.NEAR))
         assertEquals(Nearness.AROUND, nearness(-66, Nearness.NEAR))
         assertEquals(Nearness.FAR, nearness(-90, Nearness.NEAR))
-        assertEquals(Nearness.NEAR, nearness(-40, Nearness.FAR))
+        assertEquals(Nearness.VERY_NEAR, nearness(-40, Nearness.FAR))
+        assertEquals(Nearness.NEAR, nearness(-52, Nearness.NEAR))
+        assertEquals(Nearness.VERY_NEAR, nearness(-51, Nearness.NEAR))
+        assertEquals(Nearness.VERY_NEAR, nearness(-57, Nearness.VERY_NEAR))
+        assertEquals(Nearness.NEAR, nearness(-58, Nearness.VERY_NEAR))
         assertEquals(Nearness.FAR, nearness(-75, Nearness.FAR))
     }
 

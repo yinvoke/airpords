@@ -146,6 +146,8 @@
     <string name="find_ringing_note">几秒内升到最响</string>
     <string name="find_searching">正在寻找</string>
     <string name="find_searching_note">连上后会响铃</string>
+    <string name="find_very_near">非常近</string>
+    <string name="find_very_near_note">在手边找找</string>
     <string name="find_near">很近</string>
     <string name="find_near_note">循着铃声找</string>
     <string name="find_around">就在附近</string>

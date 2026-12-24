@@ -98,11 +98,12 @@ internal fun isOwnCase(productId: Int, firmwareMajor: Int?, known: CaseIdentity)
     return known.firmwareMajor == null || firmwareMajor == null || known.firmwareMajor == firmwareMajor
 }
 
-enum class Nearness { NEAR, AROUND, FAR }
+enum class Nearness { VERY_NEAR, NEAR, AROUND, FAR }
 
 /** 连着充电盒时读到的信号强度 → 远近。换档要多跨 [MARGIN]，免得在边界上来回跳 */
 internal fun nearness(rssi: Int, previous: Nearness?): Nearness {
     fun at(offset: Int) = when {
+        rssi >= VERY_NEAR_RSSI + offset -> Nearness.VERY_NEAR
         rssi >= NEAR_RSSI + offset -> Nearness.NEAR
         rssi >= AROUND_RSSI + offset -> Nearness.AROUND
         else -> Nearness.FAR
@@ -157,6 +158,7 @@ internal class TrendFinder {
     }
 }
 
+private const val VERY_NEAR_RSSI = -54
 private const val NEAR_RSSI = -62
 private const val AROUND_RSSI = -76
 private const val MARGIN = 3

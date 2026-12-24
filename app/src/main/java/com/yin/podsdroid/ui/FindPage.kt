@@ -94,7 +94,7 @@ fun FindPage(state: UiState, actions: PodsActions, onBack: () -> Unit) {
         },
         closeness = ringing?.closeness ?: 0f,
         beat = ringing?.beat ?: 0,
-        beside = ringing?.nearness == Nearness.NEAR,
+        beside = ringing?.nearness == Nearness.VERY_NEAR,
         lost = ring == CaseRing.Lost,
         budsLinked = state.budsLinked,
         hasCase = state.caseHasSpeaker,
@@ -176,7 +176,8 @@ private fun Words(state: UiState) {
             when {
                 state.caseRing == CaseRing.Lost -> R.string.find_lost to R.string.find_lost_note
                 ring == null -> R.string.find_searching to R.string.find_searching_note
-                // 已经在手边了，靠声音找更快，不再管走近走远
+                // 已经很近了，靠声音找更快，不再管走近走远
+                ring.nearness == Nearness.VERY_NEAR -> R.string.find_very_near to R.string.find_very_near_note
                 ring.nearness == Nearness.NEAR -> R.string.find_near to R.string.find_near_note
                 // 走动时先说走对没有；远近看图案的大小就知道
                 ring.trend == Trend.CLOSER -> R.string.find_closer to R.string.find_closer_note
