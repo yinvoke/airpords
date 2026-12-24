@@ -1,7 +1,13 @@
 package com.yin.podsdroid.ble
 
+import com.yin.podsdroid.aap.AirPodsModels
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 
 /**
  * 充电盒的「非物主」接口：苹果和谷歌共同起草的防跟踪协议（IETF DULT accessory protocol）规定，
@@ -47,7 +53,7 @@ internal object CaseProtocol {
     }
 }
 
-/** 用户自己的充电盒：耳机连着时从设备信息里记下来的，响铃前拿来核对 */
+/** 用户自己的充电盒：耳机连着时从设备信息里记下来的，兼容模式下从广播里认（没有固件）。响铃前拿来核对 */
 data class CaseIdentity(val model: String, val firmwareMajor: Int?) {
     fun encode() = "$model:${firmwareMajor ?: ""}"
 
@@ -60,7 +66,24 @@ data class CaseIdentity(val model: String, val firmwareMajor: Int?) {
     }
 }
 
-/** 充电盒自己报的产品编号 → 耳机型号。只列实测过的 */
+/**
+ * 兼容模式下从耳机广播看出型号后，该记成什么。返回 null 表示不用改：
+ * [saved] 有固件说明是设备信息给的，比广播可靠。
+ */
+internal fun caseFromBroadcast(modelId: Int, saved: CaseIdentity?): CaseIdentity? =
+    CaseIdentity(AirPodsModels.fromBroadcast(modelId), null)
+        .takeIf { saved == null || (saved.firmwareMajor == null && saved != it) }
+
+/** 同一个值连着保持 [ms] 才放行；中途变了或者没有了（null）就重新算 */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<Int?>.steady(ms: Long): Flow<Int> = distinctUntilChanged().transformLatest {
+    if (it != null) {
+        delay(ms)
+        emit(it)
+    }
+}
+
+/** 充电盒自己报的产品编号 → 耳机型号。和耳机的编号不是同一个（AirPods 5 是 0x2030），只列实测过的 */
 private val caseProducts = mapOf(
     0x2035 to setOf("A3439", "A3440", "A3441", "A3529"),
 )
@@ -68,10 +91,8 @@ private val caseProducts = mapOf(
 /**
  * 找到的充电盒是不是用户自己的那一个。充电盒不报序列号，能核对的只有产品编号和固件主版本：
  * 型号不同的一定能认出来。固件只在产品编号核对过的型号上作数，别的型号没验证过两边的写法是否一致。
- * App 还没连上过耳机（[known] 为 null）时没有可核对的，只能靠信号强弱。
  */
-internal fun isOwnCase(productId: Int, firmwareMajor: Int?, known: CaseIdentity?): Boolean {
-    if (known == null) return true
+internal fun isOwnCase(productId: Int, firmwareMajor: Int?, known: CaseIdentity): Boolean {
     val models = caseProducts[productId] ?: return caseProducts.values.none { known.model in it }
     if (known.model !in models) return false
     return known.firmwareMajor == null || firmwareMajor == null || known.firmwareMajor == firmwareMajor

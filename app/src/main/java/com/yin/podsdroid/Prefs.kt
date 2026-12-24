@@ -130,14 +130,14 @@ class Prefs(context: Context) {
      * 上次认出来的充电盒的蓝牙地址，下次直接找它。协议规定充电盒离开主人后一天换一次地址，过期的不算；
      * 换了一副耳机、固件升级过的也不算。
      */
-    fun lastCaseAddress(case: CaseIdentity?): String? {
+    fun lastCaseAddress(case: CaseIdentity): String? {
         val (address, at, of) = sp.getString(K_CASE_ADDRESS, null)?.split('|')?.takeIf { it.size == 3 } ?: return null
         val age = System.currentTimeMillis() - (at.toLongOrNull() ?: return null)
-        return address.takeIf { of == case?.encode().orEmpty() && age in 0 until CASE_ADDRESS_MS }
+        return address.takeIf { of == case.encode() && age in 0 until CASE_ADDRESS_MS }
     }
 
-    fun saveLastCaseAddress(address: String, case: CaseIdentity?) {
-        sp.edit().putString(K_CASE_ADDRESS, "$address|${System.currentTimeMillis()}|${case?.encode().orEmpty()}").apply()
+    fun saveLastCaseAddress(address: String, case: CaseIdentity) {
+        sp.edit().putString(K_CASE_ADDRESS, "$address|${System.currentTimeMillis()}|${case.encode()}").apply()
     }
 
     /** 找耳机把音量拉满之前的音量，恢复后清掉。立刻写进存储：响的时候 App 可能被杀掉 */

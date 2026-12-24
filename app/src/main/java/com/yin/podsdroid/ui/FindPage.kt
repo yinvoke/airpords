@@ -248,6 +248,7 @@ private fun CaseRow(ring: CaseRing, onRing: (Boolean) -> Unit) {
             CaseRing.Reason.NO_PERMISSION -> R.string.find_no_permission
             CaseRing.Reason.LOCATION_OFF -> R.string.find_location_off
             CaseRing.Reason.FAILED -> R.string.find_case_failed
+            CaseRing.Reason.UNKNOWN -> R.string.find_case_unknown
             null -> R.string.find_case_note
         }),
         enabled = true,

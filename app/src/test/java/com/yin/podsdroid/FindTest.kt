@@ -8,11 +8,17 @@ import com.yin.podsdroid.ble.CaseSighting
 import com.yin.podsdroid.ble.Nearness
 import com.yin.podsdroid.ble.Trend
 import com.yin.podsdroid.ble.TrendFinder
+import com.yin.podsdroid.ble.caseFromBroadcast
 import com.yin.podsdroid.ble.closeness
 import com.yin.podsdroid.ble.isOwnCase
 import com.yin.podsdroid.ble.nearness
 import com.yin.podsdroid.ble.pickCase
 import com.yin.podsdroid.ble.smoothSignal
+import com.yin.podsdroid.ble.steady
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Test
@@ -61,7 +67,40 @@ class FindTest {
         assertFalse(isOwnCase(0x2035, 91, CaseIdentity("A3063", 91)))
         // 两边都没核对过的型号放行，固件不作数
         assertTrue(isOwnCase(0x2027, 88, CaseIdentity("A3063", 91)))
-        assertTrue(isOwnCase(0x2027, 88, null))
+    }
+
+    // 兼容模式：没有设备信息，只有广播里的型号编号
+    @Test fun broadcastTellsWhichCaseIsOwn() {
+        val airPods5 = caseFromBroadcast(0x3020, null)!!
+        assertTrue(isOwnCase(0x2035, 91, airPods5))
+        assertFalse(isOwnCase(0x2027, 91, airPods5))
+        // 别的型号，包括不认识的，都不会去响 AirPods 5 的充电盒
+        for (id in listOf(0x2720, 0x2420, 0x1420, 0x1B20, 0x7F20)) assertFalse(isOwnCase(0x2035, 91, caseFromBroadcast(id, null)!!))
+        // 充电盒没有扬声器的型号，页面上不放这一行；不认识的当作能响
+        for (id in listOf(0x0220, 0x0F20, 0x1320, 0x1920, 0x0E20, 0x0A20, 0x1F20)) {
+            assertFalse(AirPodsModels.caseHasSpeaker(caseFromBroadcast(id, null)!!.model))
+        }
+        for (id in listOf(0x3020, 0x2720, 0x2420, 0x1420, 0x1B20, 0x7F20)) {
+            assertTrue(AirPodsModels.caseHasSpeaker(caseFromBroadcast(id, null)!!.model))
+        }
+    }
+
+    @Test fun passersByAreNotTakenForTheOwnHeadset() = runBlocking {
+        val seen = flow {
+            for (model in listOf(1, 2, null, 2, 1)) { emit(model); delay(40) }
+            // 一直是同一个，重复报也不重新算
+            repeat(12) { emit(3); delay(40) }
+        }
+        assertEquals(listOf(3), seen.steady(300).toList())
+    }
+
+    @Test fun broadcastNeverReplacesDeviceInfo() {
+        assertNull(caseFromBroadcast(0x2720, mine))
+        val guessed = caseFromBroadcast(0x2720, null)!!
+        assertEquals(guessed, CaseIdentity.decode(guessed.encode()))
+        assertNull(caseFromBroadcast(0x2720, guessed))
+        // 上次认错了，可以改过来
+        assertEquals(caseFromBroadcast(0x3020, null), caseFromBroadcast(0x3020, guessed))
     }
 
     @Test fun caseIdentitySurvivesStorage() {

@@ -41,6 +41,8 @@ import com.yin.podsdroid.ble.BleStatus
 import com.yin.podsdroid.ble.CaseIdentity
 import com.yin.podsdroid.ble.CaseRing
 import com.yin.podsdroid.ble.CaseRinger
+import com.yin.podsdroid.ble.caseFromBroadcast
+import com.yin.podsdroid.ble.steady
 import com.yin.podsdroid.firmware.Firmware
 import com.yin.podsdroid.notify.AutoWake
 import com.yin.podsdroid.notify.ConnectPopup
@@ -400,6 +402,7 @@ class PodsRepository(private val app: Application) {
         scope.launch { watchAudio() }
         scope.launch { watchFirmware() }
         scope.launch { rememberCase() }
+        scope.launch { rememberCaseModel() }
         scope.launch { watchLowBattery() }
         scope.launch { watchEar() }
         scope.launch { watchEvents() }
@@ -1242,6 +1245,20 @@ class PodsRepository(private val app: Application) {
             }
     }
 
+    /**
+     * 兼容模式没有设备信息，型号要从耳机的广播里看。广播认不出是谁的，[BleScanner] 给的是信号最强的那一副：
+     * 连着一段时间都是同一种型号才记，免得把旁边路过的人的当成自己的。
+     */
+    private suspend fun rememberCaseModel() {
+        state.map { s -> s.ble?.modelId.takeIf { s.limited } }.steady(SAME_MODEL_MS).collect { modelId ->
+            val address = currentDevice?.address ?: return@collect
+            val case = caseFromBroadcast(modelId, prefs.caseIdentity(address)) ?: return@collect
+            prefs.saveCaseIdentity(address, case)
+            knownCase.value = case
+            log("兼容模式：从广播里认出了耳机型号 ${case.model}")
+        }
+    }
+
     /** 知道型号后查一次最新固件，一天最多联网查一次 */
     private suspend fun watchFirmware() {
         // 断开时型号变回 null，所以同一副耳机每次重连都会再走一遍；换了耳机时 collectLatest 会取消上一次查询
@@ -1314,6 +1331,8 @@ class PodsRepository(private val app: Application) {
         const val READY_MAX_MS = 1000L
         /** 控制通道接通后过这么久核对音频。耳机自己会连的话，这时已经连上或正在连，不会重复请求 */
         const val AUDIO_CHECK_MS = 500L
+        /** 兼容模式：广播里连着多久都是同一种型号，才当作用户自己的 */
+        const val SAME_MODEL_MS = 10_000L
         const val UPDATE_CHECK_MS = 12 * 60 * 60 * 1000L
     }
 }
