@@ -18,12 +18,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -55,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yin.podsdroid.KeepAlive
 import com.yin.podsdroid.LastPlace
@@ -318,9 +323,13 @@ private fun PlaceRow(place: Place, actions: PodsActions) {
     if (choices.isNotEmpty()) MapDialog(choices, { choices = emptyList() }) { choices = emptyList(); open(it) }
 }
 
+private val MAP_ICON = 36.dp
+
 @Composable
 private fun MapDialog(maps: List<MapApp>, onDismiss: () -> Unit, onPick: (MapApp) -> Unit) {
     val p = LocalPalette.current
+    val ctx = LocalContext.current
+    val px = with(LocalDensity.current) { MAP_ICON.roundToPx() }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = Ds.CardShape,
@@ -329,10 +338,18 @@ private fun MapDialog(maps: List<MapApp>, onDismiss: () -> Unit, onPick: (MapApp
         text = {
             Column {
                 maps.forEach { map ->
-                    Box(
+                    Row(
                         Modifier.fillMaxWidth().heightIn(min = Ds.Row).clip(Ds.SmallShape).clickable(role = Role.Button) { onPick(map) },
-                        contentAlignment = Alignment.CenterStart,
-                    ) { Text(stringResource(map.label), style = Ds.Body, color = p.ink) }
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // 用手机上装的那个 App 自己的图标，和桌面上的一样
+                        val icon = remember(map) {
+                            runCatching { ctx.packageManager.getApplicationIcon(map.pkg).toBitmap(px, px).asImageBitmap() }.getOrNull()
+                        }
+                        if (icon != null) Image(icon, null, Modifier.size(MAP_ICON))
+                        Spacer(Modifier.width(Ds.s3))
+                        Text(stringResource(map.label), style = Ds.Body, color = p.ink)
+                    }
                 }
             }
         },
