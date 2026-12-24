@@ -2,7 +2,6 @@ package com.yin.podsdroid.ble
 
 import com.yin.podsdroid.aap.AirPodsModels
 import kotlin.math.abs
-import kotlin.math.pow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -98,7 +97,11 @@ internal fun isOwnCase(productId: Int, firmwareMajor: Int?, known: CaseIdentity)
     return known.firmwareMajor == null || firmwareMajor == null || known.firmwareMajor == firmwareMajor
 }
 
-enum class Nearness { VERY_NEAR, NEAR, AROUND, FAR }
+/**
+ * 离充电盒多远。
+ * @param closeness 0（远）到 1（就在手边），界面上的充电盒按它定大小：一档一个大小
+ */
+enum class Nearness(val closeness: Float) { VERY_NEAR(1f), NEAR(2 / 3f), AROUND(1 / 3f), FAR(0f) }
 
 /** 连着充电盒时读到的信号强度 → 远近。换档要多跨 [MARGIN]，免得在边界上来回跳 */
 internal fun nearness(rssi: Int, previous: Nearness?): Nearness {
@@ -167,13 +170,6 @@ private const val MARGIN = 3
 internal fun smoothSignal(previous: Float?, rssi: Int): Float =
     if (previous == null) rssi.toFloat() else previous + (rssi - previous) * 0.2f
 
-/**
- * 信号强度 → 0（快收不到了，[LOST_RSSI]）到 1（就在手边，[BESIDE_RSSI]），界面上的充电盒按它变大。
- * 远处压低一些，「信号较弱」和「就在附近」才拉得开
- */
-internal fun closeness(signal: Float): Float =
-    ((signal - LOST_RSSI) / (BESIDE_RSSI - LOST_RSSI)).coerceIn(0f, 1f).pow(1.25f)
-
 /** 扫描时看到的一个配件 */
 internal data class CaseSighting(val address: String, val rssi: Int, val nearOwner: Boolean, val at: Long)
 
@@ -200,8 +196,6 @@ internal fun pickCase(
 
 internal const val RING_RSSI = -75
 internal const val BESIDE_RSSI = -50
-/** 再弱就连不住了 */
-private const val LOST_RSSI = -95
 /** 合盖时平均两三秒广播一次。等得太久，点了响铃会半天没动静 */
 internal const val SETTLE_MS = 3_000L
 internal const val OWN_WAIT_MS = 6_500L

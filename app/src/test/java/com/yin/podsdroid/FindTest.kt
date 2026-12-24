@@ -9,7 +9,6 @@ import com.yin.podsdroid.ble.Nearness
 import com.yin.podsdroid.ble.Trend
 import com.yin.podsdroid.ble.TrendFinder
 import com.yin.podsdroid.ble.caseFromBroadcast
-import com.yin.podsdroid.ble.closeness
 import com.yin.podsdroid.ble.isOwnCase
 import com.yin.podsdroid.ble.nearness
 import com.yin.podsdroid.ble.pickCase
@@ -229,15 +228,11 @@ class FindTest {
         assertEquals(Nearness.FAR, nearness(-75, Nearness.FAR))
     }
 
-    @Test fun closenessGrowsWithTheSignalAndStaysInRange() {
-        assertEquals(0f, closeness(-100f), 0f)
-        assertEquals(0f, closeness(-95f), 0f)
-        // 到快收不到之前，每远一点都还在变小
-        val steps = (-95..-50).map { closeness(it.toFloat()) }
-        assertTrue(steps.zipWithNext().all { (a, b) -> b > a })
-        assertTrue(closeness(-76f) < 0.4f)
-        assertEquals(1f, closeness(-50f), 0f)
-        assertEquals(1f, closeness(-30f), 0f)
+    @Test fun everyCloserLevelIsDrawnBigger() {
+        val sizes = Nearness.entries.map { it.closeness }
+        assertTrue(sizes.zipWithNext().all { (nearer, farther) -> nearer > farther })
+        assertEquals(1f, sizes.first(), 0f)
+        assertEquals(0f, sizes.last(), 0f)
     }
 
     /** 每 0.2 秒读一次，[rssi] 给出第几秒的强度；返回每次读完的提示 */

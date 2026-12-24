@@ -92,7 +92,7 @@ fun FindPage(state: UiState, actions: PodsActions, onBack: () -> Unit) {
             ring == CaseRing.Searching || ring == CaseRing.Lost -> FindPhase.SEARCH
             else -> FindPhase.IDLE
         },
-        closeness = ringing?.closeness ?: 0f,
+        closeness = ringing?.nearness?.closeness ?: 0f,
         beat = ringing?.beat ?: 0,
         beside = ringing?.nearness == Nearness.VERY_NEAR,
         lost = ring == CaseRing.Lost,

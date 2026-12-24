@@ -42,11 +42,10 @@ sealed interface CaseRing {
     data object Idle : CaseRing
     data object Searching : CaseRing
     /**
-     * @param closeness 0（远）到 1（就在手边），响的时候一直在更新
      * @param beat 第几声，从 1 开始；界面靠它知道新的一声开始了
      * @param trend 正在靠近还是走远；没怎么动时是 null
      */
-    data class Ringing(val nearness: Nearness, val closeness: Float, val beat: Int, val trend: Trend? = null) : CaseRing
+    data class Ringing(val nearness: Nearness, val beat: Int, val trend: Trend? = null) : CaseRing
     /** 响着响着收不到信号了：多半是走出了范围。还在找，回到范围里会接着响 */
     data object Lost : CaseRing
     data class Ended(val reason: Reason) : CaseRing
@@ -224,7 +223,7 @@ class CaseRinger(
 
     private fun showRinging() {
         losing?.cancel()
-        show(CaseRing.Ringing(near ?: Nearness.AROUND, signal?.let(::closeness) ?: 0f, beat, trend.trend))
+        show(CaseRing.Ringing(near ?: Nearness.AROUND, beat, trend.trend))
     }
 
     /** 不用扫描就能连的写法要 Android 13；更早的系统先扫到再连 */

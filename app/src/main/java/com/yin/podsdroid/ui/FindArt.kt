@@ -385,7 +385,7 @@ private fun DrawScope.drawCase(m: FindMotion, at: FindLayout, p: Palette, shape:
     val u = at.unit
     val b = m.sinceBeat
     val beating = b < 10
-    // 按倍数放大：每近一点都大出同样的比例，远处的变化也看得出来
+    // 按倍数放大：每近一档都大出同样的倍数，远处的变化也看得出来
     val width = CASE_FAR * (CASE_NEAR / CASE_FAR).pow(m.grown) * u * (if (beating) 1 + 0.045f * exp(-b * 5.5f) else 1f)
     if (a > 0.02f) drawDots(m, at, p, shape, a, cx, cy, width)
 
