@@ -16,7 +16,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,6 +47,7 @@ internal enum class FindPhase { IDLE, SEARCH, RING }
  * @param closeness 充电盒的远近，0（远）到 1（就在手边）
  * @param beat 充电盒响到第几声
  * @param beside 充电盒就在手边
+ * @param lost 刚才还在响，现在收不到信号了
  */
 internal data class FindScene(
     val target: FindTarget,
@@ -52,6 +55,7 @@ internal data class FindScene(
     val closeness: Float,
     val beat: Int,
     val beside: Boolean,
+    val lost: Boolean,
     val budsLinked: Boolean,
     val hasCase: Boolean,
     val pro: Boolean,
@@ -73,6 +77,7 @@ internal class FindLayout(
 /**
  * 「查找」页的动画。平时耳机和充电盒并排；点了哪个，哪个滑到中间：
  * 耳机按提示音的节奏左右轮流蹦，充电盒离得越近越大，每响一声盒盖弹一下、周围的点荡开一圈。
+ * 收到充电盒的信号之前只画一个空心的轮廓，收到了才变实心；中途断了画成虚线。
  * @param layout 每次画的时候才读，位置变了不用重组
  */
 @Composable
@@ -153,9 +158,15 @@ private class FindMotion {
     private val level = Damped(9f, 1f)
     /** 充电盒的大小，0 到 1 */
     private val size = Damped(48f, 0.72f)
+    /** 1 = 收到信号，画成实心；0 = 没收到，只有轮廓 */
+    private val fill = Damped(60f, 1f).apply { snap(1f) }
+    /** 1 = 信号断了：周围的波纹收起来，轮廓变成虚线 */
+    private val quiet = Damped(20f, 1f)
     val focused get() = clamp(focus.x)
     val loud get() = clamp(level.x)
-    val grown get() = size.x.coerceIn(-0.1f, 1.1f)
+    val solid get() = clamp(fill.x)
+    val hushed get() = clamp(quiet.x)
+    val grown get() = size.x.coerceIn(-0.1f, 1.05f)
 
     val leftPose = Pose()
     val rightPose = Pose()
@@ -214,10 +225,15 @@ private class FindMotion {
         val wantSize = when {
             buds -> 0f
             ring -> loud
-            phase == FindPhase.SEARCH -> 0.03f * sin(time * 2.4f) - 0.02f
+            // 还不知道远近：不大不小，微微起伏
+            phase == FindPhase.SEARCH -> (if (s.lost) 0.2f else 0.3f) + 0.03f * sin(time * 2.4f)
             else -> 0f
         }
         if (still) size.snap(wantSize) else size.to(wantSize, dt)
+        val wantFill = if (phase == FindPhase.SEARCH && !buds) 0f else 1f
+        if (still) fill.snap(wantFill) else fill.to(wantFill, dt)
+        val wantQuiet = if (s.lost) 1f else 0f
+        if (still) quiet.snap(wantQuiet) else quiet.to(wantQuiet, dt)
 
         if (ring && buds) {
             ringing = sincePhase
@@ -289,6 +305,18 @@ private class CaseShape(pro: Boolean) {
         addOval(Rect(Offset(0f, light), LIGHT))
     }
 
+    /** 整个盒子的外形，画虚线用：盒盖和盒身分开画的话，缝那里会有两排虚线 */
+    val whole = Path().apply {
+        val side = (0..STEPS).map { -halfHeight * cos(it * PI_F / STEPS) }.map { Offset(halfWidth(it), it) }
+        side.forEachIndexed { i, q -> if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) }
+        side.asReversed().forEach { lineTo(-it.x, it.y) }
+        close()
+    }
+    /** 一段虚线连同后面的空隙有多长：正好分成整数段，首尾接得上 */
+    val dash = PathMeasure().apply { setPath(whole, false) }.length / DASHES
+    val seamEdge = halfWidth(seam)
+    val lamp get() = light
+
     /** 高度 [y] 处的半宽。圆角用超椭圆，比圆弧更饱满 */
     private fun halfWidth(y: Float): Float {
         val k = abs(y) - (halfHeight - corner)
@@ -319,6 +347,7 @@ private class CaseShape(pro: Boolean) {
         const val NOTCH = 0.022f
         const val LIGHT = 0.026f
         const val STEPS = 70
+        const val DASHES = 18
     }
 }
 
@@ -326,8 +355,8 @@ private class CaseShape(pro: Boolean) {
 
 /** 图案在画面里的宽度：并排时的充电盒，最远和最近时的充电盒，并排和居中时的耳机 */
 private const val CASE_IDLE = 112f
-private const val CASE_FAR = 118f
-private const val CASE_NEAR = 276f
+private const val CASE_FAR = 32f
+private const val CASE_NEAR = 318f
 private const val BUDS_IDLE = 134f
 private const val BUDS_BUSY = 176f
 /** 并排时两个图案各离中线多远 */
@@ -356,7 +385,8 @@ private fun DrawScope.drawCase(m: FindMotion, at: FindLayout, p: Palette, shape:
     val u = at.unit
     val b = m.sinceBeat
     val beating = b < 10
-    val width = lerp(CASE_FAR, CASE_NEAR, m.grown) * u * (if (beating) 1 + 0.045f * exp(-b * 5.5f) else 1f)
+    // 按倍数放大：每近一点都大出同样的比例，远处的变化也看得出来
+    val width = CASE_FAR * (CASE_NEAR / CASE_FAR).pow(m.grown) * u * (if (beating) 1 + 0.045f * exp(-b * 5.5f) else 1f)
     if (a > 0.02f) drawDots(m, at, p, shape, a, cx, cy, width)
 
     var open = 0f
@@ -368,20 +398,44 @@ private fun DrawScope.drawCase(m: FindMotion, at: FindLayout, p: Palette, shape:
         // 寻找时隔一会儿掀开盖子看一眼
         open = 0.05f * max(0f, sin((m.sincePhase % SWEEP) / SWEEP * 2 * PI_F - 0.6f)).pow(3)
     }
-    open *= 0.8f
+    open *= 0.8f * (1 - m.hushed)
     val w = lerp(CASE_IDLE * u, width, a)
-    val color = p.art.copy(alpha = alpha)
+    val color = p.art.copy(alpha = alpha * m.solid)
+    val hollow = alpha * (1 - m.solid)
+    val line = blend(p.ink3, p.ink2, 0.6f, hollow * (1 - m.hushed))
+    val dashed = blend(p.ink3, p.ink2, 0.6f, hollow * m.hushed)
+    // 跟着画布一起放大，这里先除回来，线才一样粗
+    val outline = Stroke(2.2f * u / w, cap = StrokeCap.Round)
+    fun DrawScope.part(path: Path) {
+        if (m.solid > 0.01f) drawPath(path, color)
+        if (line.alpha > 0.01f) drawPath(path, line, style = outline)
+    }
     withTransform({
         translate(cx, cy)
         rotate(degrees(turn * 0.7f), Offset.Zero)
         scale(w, w, Offset.Zero)
     }) {
-        drawPath(shape.body, color)
+        part(shape.body)
         withTransform({
             translate(0f, shape.seam - open)
             rotate(degrees(-open * 0.9f), Offset.Zero)
             translate(0f, -shape.seam)
-        }) { drawPath(shape.lid, color) }
+        }) { part(shape.lid) }
+        if (dashed.alpha > 0.01f) {
+            // 虚线慢慢绕着盒子走，看得出还在找
+            val on = shape.dash * 0.56f
+            val gaps = floatArrayOf(on, shape.dash - on)
+            drawPath(shape.whole, dashed, style = Stroke(2.2f * u / w, pathEffect = PathEffect.dashPathEffect(gaps, -m.time * 0.05f)))
+            // 接缝左右对称，不跟着走
+            val x = shape.seamEdge
+            val parts = 7
+            val step = 2 * x / (parts - 1 + 0.56f)
+            repeat(parts) {
+                val from = -x + it * step
+                drawLine(dashed, Offset(from, shape.seam), Offset(from + step * 0.56f, shape.seam), 2.2f * u / w)
+            }
+            drawCircle(dashed, 0.03f, Offset(0f, shape.lamp))
+        }
     }
 }
 
@@ -405,16 +459,17 @@ private fun DrawScope.drawDots(m: FindMotion, at: FindLayout, p: Palette, shape:
     var n = 0
     fun wave(distance: Float, strength: Float) {
         if (distance < 0) return
-        val fade = clamp(1.2f - distance / 320) * strength
+        // 远的时候波纹荡不开，近了铺满整屏
+        val fade = clamp(1.2f - distance / (if (ringing) 150 + 230 * v else 320f)) * strength
         if (fade > 0.01f) { front[n] = distance; power[n++] = fade }
     }
-    if (searching) repeat(3) { wave((m.time / SWEEP + it / 3f) % 1f * 300, 0.9f) }
+    if (searching) repeat(3) { wave((m.time / SWEEP + it / 3f) % 1f * 300, 0.9f * (1 - m.hushed)) }
     if (ringing) {
-        repeat(2) { wave((b - it * 0.26f) * 310, 1.2f) }
+        repeat(2) { wave((b - it * 0.26f) * 310, 0.8f + 0.7f * v) }
         wave(m.sinceBeside * 380, 1.6f)
     }
-    val glow = if (ringing) 0.35f + 0.65f * v else 0f
-    val reach = 20 + 64 * v
+    val glow = if (ringing) 0.1f + 0.9f * v else 0f
+    val reach = 8 + 124 * v
 
     val gap = DOT_GAP * u
     val columns = (size.width / 2 / gap).toInt() + 1

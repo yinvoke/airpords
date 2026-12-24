@@ -6,6 +6,8 @@ import com.yin.podsdroid.ble.CaseProtocol
 import com.yin.podsdroid.ble.CaseProtocol.Reply
 import com.yin.podsdroid.ble.CaseSighting
 import com.yin.podsdroid.ble.Nearness
+import com.yin.podsdroid.ble.Trend
+import com.yin.podsdroid.ble.TrendFinder
 import com.yin.podsdroid.ble.closeness
 import com.yin.podsdroid.ble.isOwnCase
 import com.yin.podsdroid.ble.nearness
@@ -114,6 +116,14 @@ class FindTest {
         assertEquals("stranger", next(stranger, scanningFor = 7_000))
     }
 
+    @Test fun afterRingingOnlyTheSameCaseIsLookedFor() {
+        val twin = seen("twin", -45)
+        fun next(vararg s: CaseSighting) = pickCase(s.toList(), emptySet(), 11_000, 30_000, own = "mine", only = true)?.address
+        // 走出范围了，等多久都不去响别人的；回到范围里就接着找它
+        assertNull(next(twin))
+        assertEquals("mine", next(twin, seen("mine", -92)))
+    }
+
     private class FakeVolume(override var volume: Int, var output: String?) : LoudVolume.Io {
         override var saved: LoudVolume.Saved? = null
         override val max = 150
@@ -177,10 +187,43 @@ class FindTest {
 
     @Test fun closenessGrowsWithTheSignalAndStaysInRange() {
         assertEquals(0f, closeness(-100f), 0f)
-        assertEquals(0f, closeness(-85f), 0f)
-        assertEquals(0.5f, closeness(-67.5f), 0.001f)
+        assertEquals(0f, closeness(-95f), 0f)
+        // 到快收不到之前，每远一点都还在变小
+        val steps = (-95..-50).map { closeness(it.toFloat()) }
+        assertTrue(steps.zipWithNext().all { (a, b) -> b > a })
+        assertTrue(closeness(-76f) < 0.4f)
         assertEquals(1f, closeness(-50f), 0f)
         assertEquals(1f, closeness(-30f), 0f)
+    }
+
+    /** 每 0.2 秒读一次，[rssi] 给出第几秒的强度；返回每次读完的提示 */
+    private fun walk(finder: TrendFinder, seconds: Int, from: Int = 0, rssi: (Float) -> Int) =
+        (0 until seconds * 5).map { finder.hear(rssi(it / 5f), from * 1_000L + it * 200L) }
+
+    @Test fun trendSaysWhetherTheWalkIsGoingTheRightWay() {
+        val f = TrendFinder()
+        // 上下各跳 2 dBm
+        fun noise(t: Float) = if ((t * 5).toInt() % 2 == 0) 2 else -2
+        assertTrue(walk(f, 10) { -70 + noise(it) }.all { it == null })
+        val closer = walk(f, 10, from = 10) { (-70 + it * 1.5f).toInt() + noise(it) }
+        assertEquals(Trend.CLOSER, closer.last())
+        assertFalse(Trend.AWAY in closer)
+        // 掉头往回走，几秒内改口
+        val away = walk(f, 10, from = 20) { (-55 - it * 1.5f).toInt() + noise(it) }
+        assertEquals(Trend.AWAY, away[34])
+        assertEquals(Trend.AWAY, away.last())
+        // 停下来，提示收起
+        assertNull(walk(f, 8, from = 30) { -70 + noise(it) }.last())
+    }
+
+    @Test fun trendSurvivesAReconnectAndOneBadReading() {
+        val f = TrendFinder()
+        assertTrue(walk(f, 8) { if (it == 6f) -90 else -65 }.all { it == null })
+        assertEquals(Trend.CLOSER, walk(f, 8, from = 8) { (-65 + it * 2).toInt() }.last())
+        // 断开 4 秒再连上，头几次读数不够比，先不变
+        assertEquals(Trend.CLOSER, f.hear(-49, 20_000))
+        f.clear()
+        assertNull(f.trend)
     }
 
     @Test fun oneBadReadingBarelyMovesTheSignal() {
@@ -188,7 +231,7 @@ class FindTest {
         assertTrue(smoothSignal(-60f, -72) in -65f..-60f)
         // 真的走远了，几次之内就跟上
         var s = -55f
-        repeat(8) { s = smoothSignal(s, -80) }
+        repeat(15) { s = smoothSignal(s, -80) }
         assertEquals(-80f, s, 1f)
     }
 

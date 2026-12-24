@@ -44,13 +44,16 @@ sealed interface CaseRing {
     /**
      * @param closeness 0（远）到 1（就在手边），响的时候一直在更新
      * @param beat 第几声，从 1 开始；界面靠它知道新的一声开始了
+     * @param trend 正在靠近还是走远；没怎么动时是 null
      */
-    data class Ringing(val nearness: Nearness, val closeness: Float, val beat: Int) : CaseRing
+    data class Ringing(val nearness: Nearness, val closeness: Float, val beat: Int, val trend: Trend? = null) : CaseRing
+    /** 响着响着收不到信号了：多半是走出了范围。还在找，回到范围里会接着响 */
+    data object Lost : CaseRing
     data class Ended(val reason: Reason) : CaseRing
 
     enum class Reason { NOT_FOUND, NEAR_OWNER, BLUETOOTH_OFF, NO_PERMISSION, LOCATION_OFF, FAILED }
 
-    val active: Boolean get() = this is Searching || this is Ringing
+    val active: Boolean get() = this is Searching || this is Ringing || this is Lost
 }
 
 /**
@@ -79,6 +82,9 @@ class CaseRinger(
     /** 平滑后的信号强度、它对应的远近、响到第几声 */
     private var signal: Float? = null
     private var near: Nearness? = null
+    /** [signal] 是扫描时读到的：和连上后读到的差十来个 dBm，连上后要从头算 */
+    private var scanned = false
+    private val trend = TrendFinder()
     private var beat = 0
     /** 最近没连上过的陌生配件和时间：下次找的时候排到后面，不再先在它们身上耗 */
     private val strangers = HashMap<String, Long>()
@@ -93,6 +99,7 @@ class CaseRinger(
     /** 用户点响铃的时刻，用来记从点下到出声等了多久 */
     private var tappedAt = 0L
     private var current: Link? = null
+    private var losing: Job? = null
 
     /** 「查找」页开着时先把充电盒认出来、连好，点响铃马上就响。最多准备 [WARM_MS] */
     fun prepare(known: CaseIdentity?) {
@@ -141,6 +148,7 @@ class CaseRinger(
         preparedFor = known
         signal = null
         near = null
+        trend.clear()
         searchUntil = now() + searchMs
         job = scope.launch {
             // 上一次停止时还要把「停止」发给充电盒，等它收尾
@@ -182,7 +190,40 @@ class CaseRinger(
         if (!silent) _state.value = s
     }
 
-    private fun showRinging() = show(CaseRing.Ringing(near ?: Nearness.AROUND, signal?.let(::closeness) ?: 0f, beat))
+    /** 响的时候读到的强度：除了远近，还看走对没有 */
+    private fun heardWhileRinging(rssi: Int) {
+        if (scanned) {
+            scanned = false
+            signal = null
+        }
+        heard(rssi)
+        val before = trend.trend
+        val now = trend.hear(rssi, now())
+        if (now == before || now == null) return
+        log("充电盒响铃：${if (now == Trend.CLOSER) "信号变强" else "信号变弱"}，${signal?.roundToInt()}dBm")
+        diagnostics.record(if (now == Trend.CLOSER) Event.CASE_RING_CLOSER else Event.CASE_RING_AWAY, signal?.roundToInt())
+    }
+
+    /** 充电盒每 10 秒断开一次，几秒就能连回来。过了 [LOST_MS] 还没连回来才算没信号 */
+    private fun dropped() {
+        if (losing?.isActive == true || _state.value !is CaseRing.Ringing) return
+        losing = scope.launch {
+            delay(LOST_MS)
+            if (_state.value !is CaseRing.Ringing) return@launch
+            log("充电盒响铃：没有信号了，之前 ${signal?.roundToInt()}dBm")
+            diagnostics.record(Event.CASE_RING_LOST, signal?.roundToInt())
+            // 再收到时人已经走到别处，从头算
+            signal = null
+            near = null
+            trend.clear()
+            show(CaseRing.Lost)
+        }
+    }
+
+    private fun showRinging() {
+        losing?.cancel()
+        show(CaseRing.Ringing(near ?: Nearness.AROUND, signal?.let(::closeness) ?: 0f, beat, trend.trend))
+    }
 
     /** 不用扫描就能连的写法要 Android 13；更早的系统先扫到再连 */
     private fun remembered(address: String): BluetoothDevice? =
@@ -205,7 +246,9 @@ class CaseRinger(
         var ringUntil = 0L
         try {
             while (true) {
-                if (ringUntil != 0L && now() >= ringUntil) return timeUp()
+                if (ringUntil != 0L && now() >= ringUntil) {
+                    return if (_state.value == CaseRing.Lost) end(CaseRing.Reason.NOT_FOUND) else timeUp()
+                }
                 // 直接连要等它下一次广播，同时开着扫描：地址要是换过了，不用再从头等
                 val device = own ?: direct?.also { scan.startNow() } ?: search(scan, rejected, failures, hint)
                     ?: return end(when {
@@ -242,7 +285,6 @@ class CaseRinger(
                             if (own != null) {
                                 own = null
                                 searchUntil = now() + SEARCH_MS
-                                show(CaseRing.Searching)
                                 failures.remove(address)
                             } else rejected += address
                         }
@@ -271,6 +313,7 @@ class CaseRinger(
                         Rang.DROPPED -> {
                             log("充电盒响铃：断开了，接着连，${link.where()}")
                             diagnostics.record(Event.CASE_RING_DROPPED, beat)
+                            dropped()
                         }
                     }
                 } finally {
@@ -279,6 +322,7 @@ class CaseRinger(
                 }
             }
         } finally {
+            losing?.cancel()
             scan.stop()
         }
     }
@@ -286,12 +330,13 @@ class CaseRinger(
     private suspend fun search(scan: Scan, rejected: Set<String>, failures: Map<String, Int>, hint: String?): BluetoothDevice? {
         if (!scan.start()) return null
         while (now() < searchUntil && !scan.failed) {
-            pickCase(scan.seen.values, rejected, now(), now() - scan.startedAt, failures, hint)?.let { pick ->
+            pickCase(scan.seen.values, rejected, now(), now() - scan.startedAt, failures, hint, only = beat > 0)?.let { pick ->
                 log("充电盒响铃：试 ${pick.address} ${pick.rssi}dBm")
                 diagnostics.record(Event.CASE_RING_CANDIDATE, pick.rssi)
                 signal = null
                 near = null
                 heard(pick.rssi)
+                scanned = true
                 return scan.devices[pick.address]
             }
             delay(PICK_MS)
@@ -481,7 +526,7 @@ class CaseRinger(
                 var ended = false
                 while (!down && !ended) when (val s = signals.receive()) {
                     Signal.Down -> down = true
-                    is Signal.Rssi -> { heard(s.value); showRinging() }
+                    is Signal.Rssi -> { heardWhileRinging(s.value); showRinging() }
                     is Signal.Answer -> ended = s.reply == CaseProtocol.Reply.SoundDone
                     else -> Unit
                 }
@@ -590,7 +635,8 @@ class CaseRinger(
         const val DISCOVER_MS = 6_000L
         const val REPLY_MS = 3_000L
         /** 响的时候隔多久读一次信号强度 */
-        const val RSSI_MS = 400L
+        const val RSSI_MS = 200L
+        const val LOST_MS = 5_000L
         /** 一声响约 2.6 秒 */
         const val SOUND_MS = 4_500L
         const val STOP_MS = 800L
