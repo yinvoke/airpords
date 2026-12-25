@@ -28,9 +28,9 @@ import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.repo
 import com.yin.podsdroid.notify.ConnectPopup
 
-/** 「弹窗与通知」：常驻电量、低电量提醒、连接提示，以及让 App 不被系统清理的几个设置 */
+/** 「弹窗与通知」：常驻电量、低电量提醒、连接提示、桌面小组件，以及让 App 不被系统清理的几个设置 */
 @Composable
-fun ColumnScope.BackgroundContent(state: UiState, actions: PodsActions) {
+fun ColumnScope.BackgroundContent(state: UiState, actions: PodsActions, onWidgets: () -> Unit) {
     val ctx = LocalContext.current
     // 从系统设置页回来后重新读一遍各项状态
     var tick by remember { mutableIntStateOf(0) }
@@ -72,6 +72,9 @@ fun ColumnScope.BackgroundContent(state: UiState, actions: PodsActions) {
             add { LinkRow(stringResource(R.string.overlay_permission), if (overlay) stringResource(R.string.allowed) else stringResource(R.string.turn_on)) { KeepAlive.openOverlaySettings(ctx) } }
             if (overlay) add { LinkRow(stringResource(R.string.preview_popup)) { ConnectPopup.show(ctx) {} } }
         })
+    }
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
+        LinkRow(stringResource(R.string.page_widgets), onClick = onWidgets)
     }
     Caption(stringResource(R.string.caption_keep_alive))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {

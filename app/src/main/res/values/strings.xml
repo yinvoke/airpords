@@ -365,6 +365,19 @@
     <string name="bat_case">Case %1$d%%</string>
     <string name="bat_system">AirPods %1$d%%</string>
     <string name="reading_battery">Reading battery…</string>
+    <string name="battery_time">Time left</string>
+    <string name="time_hours">%1$s hr</string>
+    <string name="time_minutes">%1$d min</string>
+    <string name="time_under_10">&lt;10 min</string>
+    <string name="time_not_worn">Not worn</string>
+    <string name="time_pair">L %1$s · R %2$s</string>
+    <string name="time_needs_use">Available after some use</string>
+    <string name="time_rough_hint">Gets more accurate the more you use them</string>
+    <string name="battery_percent">Battery %1$d%%</string>
+    <string name="time_full">Full charge</string>
+    <string name="time_per_ten" formatted="false">Per 10%</string>
+    <string name="caption_by_mode">In each mode</string>
+    <string name="caption_battery_life">Battery life</string>
     <string name="ch_status">AirPods Battery</string>
     <string name="ch_status_desc">Shows the battery level while your AirPods are connected</string>
     <string name="ch_connected">Connection Alerts</string>

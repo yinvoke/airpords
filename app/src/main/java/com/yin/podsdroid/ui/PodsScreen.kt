@@ -116,7 +116,7 @@ private const val MODE_SETTLE_MS = 1000L
 /** 主页名称后面那个图标占的边长 */
 private val HeaderMark = 18.dp
 
-private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
+private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -186,10 +186,11 @@ fun PodsScreen(
         Page.Faq -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
+        Page.Widgets -> Page.Background
         else -> Page.Main
     } }
     // 这几页只有连着耳机才有意义，断开了就回上一级
-    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Head, Page.Equalizer, Page.About)) page = Page.Main }
+    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Head, Page.Equalizer, Page.About, Page.Battery)) page = Page.Main }
     // 停止按钮只在「查找」页上：离开这一页就不再响
     LaunchedEffect(page) { if (page != Page.Find) { actions.find(false); actions.ringCase(false) } }
     val debug = state.settings.debug
@@ -208,10 +209,11 @@ fun PodsScreen(
                 Page.Head -> HeadPage(state.settings, head, actions) { page = Page.Gestures }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
-                Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) }
+                Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) { page = Page.Widgets } }
+                Page.Battery -> SubPage(stringResource(R.string.battery_time), back) { BatteryTimeContent(state) }
                 Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
-                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), back) { WidgetsContent(state) }
+                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Background }) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
                 Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback) { page = Page.Faq } }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
@@ -282,24 +284,21 @@ private fun MainPage(
             }
             // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
             val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
+            val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
             val list = state.settings.homeList
             if (list) {
                 if (connected) DeviceRows(state, onOpen)
             } else {
-                val stacked = tilesStacked(listOf(R.string.page_audio, R.string.page_gestures, R.string.page_background, R.string.page_widgets).map { stringResource(it) })
+                val stacked = tilesStacked(listOf(R.string.page_audio, R.string.page_gestures, R.string.page_background, R.string.find_title).map { stringResource(it) })
                 if (connected) DeviceTiles(state, stacked, onOpen)
-                HomeTiles(state, actions, stacked, popupNote, canRecordPlace, onOpen)
+                HomeTiles(state, stacked, popupNote, placeNote, onOpen)
             }
             Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
                 Rows(buildList {
                     // 列表布局：一直都在的入口全放这一张，不再切开
                     if (list) {
                         add { LinkRow(stringResource(R.string.page_background), popupNote) { onOpen(Page.Background) } }
-                        add { LinkRow(stringResource(R.string.page_widgets)) { onOpen(Page.Widgets) } }
-                        if (showFind(state)) add {
-                            val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
-                            LinkRow(stringResource(R.string.find_title), placeNote) { onOpen(Page.Find) }
-                        }
+                        if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote) { onOpen(Page.Find) } }
                     }
                     add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
                     add {
@@ -552,7 +551,7 @@ private fun ModeLabel(mode: ListeningMode, on: Boolean, tint: Color) {
 }
 
 // 与 iPhone 一致的顺序
-private val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
+internal val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
 
 @Composable
 private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Unit) {
@@ -707,11 +706,14 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
  */
 private fun showFind(state: UiState) = state.pairedDevice != null || !state.bluetoothOn
 
-/** 列表布局里连着耳机才能用的两页，断开后不显示 */
+/** 列表布局里连着耳机才有的几行，断开后不显示 */
 @Composable
 private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
         Rows(buildList {
+            add {
+                LinkRow(stringResource(R.string.battery_time), earTimesText(state.batteryTime), lines = 2) { onOpen(Page.Battery) }
+            }
             add { LinkRow(stringResource(R.string.page_audio)) { onOpen(Page.Audio) } }
             // 这一页的两组设置这个型号都没有时，入口也不放
             if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures)) { onOpen(Page.Gestures) } }
@@ -732,10 +734,10 @@ private fun DeviceTiles(state: UiState, stacked: Boolean, onOpen: (Page) -> Unit
     }
 }
 
-/** 左边「查找」一张大的，右边两张小的。连没连着都在 */
+/** 连着时左边一张大的「预计可用」，右边两张小的；没连着时只有两张小的并排 */
 @Composable
 private fun HomeTiles(
-    state: UiState, actions: PodsActions, stacked: Boolean, popupNote: String?, canRecordPlace: Boolean, onOpen: (Page) -> Unit,
+    state: UiState, stacked: Boolean, popupNote: String?, placeNote: String?, onOpen: (Page) -> Unit,
 ) {
     Row(
         Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3).height(IntrinsicSize.Min),
@@ -745,45 +747,19 @@ private fun HomeTiles(
         val popup: @Composable (Modifier) -> Unit = {
             IconTile(R.drawable.ic_tile_popup, stringResource(R.string.page_background), stacked, it, popupNote) { onOpen(Page.Background) }
         }
-        val widgets: @Composable (Modifier) -> Unit = {
-            IconTile(R.drawable.ic_tile_widgets, stringResource(R.string.page_widgets), stacked, it) { onOpen(Page.Widgets) }
+        val find: @Composable (Modifier) -> Unit = {
+            if (showFind(state)) IconTile(R.drawable.ic_tile_find, stringResource(R.string.find_title), stacked, it, placeNote) { onOpen(Page.Find) }
         }
-        if (showFind(state)) {
-            FindTile(state, actions, canRecordPlace, tile) { onOpen(Page.Find) }
+        if (state.aap.connection is AapConnection.Connected) {
+            BatteryTimeTile(state.batteryTime, stacked, tile) { onOpen(Page.Battery) }
             Column(tile, verticalArrangement = Arrangement.spacedBy(Ds.s3)) {
                 val half = Modifier.weight(1f).fillMaxWidth()
                 popup(half)
-                widgets(half)
+                find(half)
             }
         } else {
             popup(tile)
-            widgets(tile)
-        }
-    }
-}
-
-/** 「查找」的大卡片：不点进去也能看到上次使用的地点和时间 */
-@Composable
-private fun FindTile(state: UiState, actions: PodsActions, canRecordPlace: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    val place = state.place.takeIf { state.settings.recordPlace && canRecordPlace }
-    LaunchedEffect(place) { if (place != null && place.name == null) actions.resolvePlaceName() }
-    Tile(onClick, modifier) {
-        Column(Modifier.fillMaxSize().padding(Ds.s4), verticalArrangement = Arrangement.SpaceBetween) {
-            // 图案两边有留白，往左挪一点，和下面的字对齐
-            Icon(painterResource(R.drawable.ic_tile_find), null, Modifier.offset(x = (-4).dp).size(36.dp), tint = p.ink)
-            Column(Modifier.padding(top = Ds.s4)) {
-                Text(stringResource(R.string.find_title), style = Ds.Title, color = p.ink)
-                if (place != null) {
-                    val time = placeTime(ctx, place.at)
-                    // 还没查到地名时只写时间，说明是上次使用的时间
-                    if (place.name != null) Text(place.name, style = Ds.Foot, color = p.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(if (place.name != null) time else stringResource(R.string.place_time, time), style = Ds.Foot, color = p.ink2)
-                } else if (state.settings.recordPlace && !canRecordPlace) {
-                    Text(stringResource(R.string.place_off), style = Ds.Foot, color = p.ink2)
-                }
-            }
+            find(tile)
         }
     }
 }
