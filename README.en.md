@@ -88,7 +88,7 @@ After that, AirPords checks for updates when you open it. If there is one, you'l
 1. Pair and connect your AirPods in your phone's Bluetooth settings.
 2. Open AirPords and grant the **Nearby devices** permission.
 3. For the connection popup and the persistent battery notification, open **Popup & Notifications**. Allow **Display Over Other Apps** and **Autostart**, then remove battery restrictions for AirPords. On Xiaomi phones, look for **Battery Saver**. If the popup or battery still doesn't appear, turn on **Linked Start** on the same page.
-4. To see the battery or switch noise control modes from your home screen, open **Widgets** on the home page and tap the one you want.
+4. To see the battery or switch noise control modes from your home screen, open **Popup & Notifications → Widgets** and tap the one you want.
 
 ## FAQ
 

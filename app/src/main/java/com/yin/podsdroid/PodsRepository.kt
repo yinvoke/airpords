@@ -149,6 +149,8 @@ data class UiState(
     val knownCase: CaseIdentity? = null,
     /** 耳机上次断开时手机的位置 */
     val place: Place? = null,
+    /** 还能用多久；耳机没连着、还没给出电量时为 null */
+    val batteryTime: BatteryTime? = null,
     /** 苹果固件清单里的最新版本（没查到为 null） */
     val latestFirmware: String? = null,
     val settings: Settings = Settings(),
@@ -289,6 +291,11 @@ class PodsRepository(private val app: Application) {
     private val caseRinger = adapter?.let { CaseRinger(app, it, scope, ::log, diagnostics, prefs::lastCaseAddress, prefs::saveLastCaseAddress) }
     private val knownCase = MutableStateFlow<CaseIdentity?>(null)
     private val lastPlace = LastPlace(app, prefs, scope, ::log, diagnostics)
+    private val batteryTime = MutableStateFlow<BatteryTime?>(null)
+    private val batteryTimer = BatteryTimer(prefs::batteryUse, prefs::saveBatteryUse) { text, short ->
+        log("预计可用：$text")
+        short?.let(diagnostics::batteryTime)
+    }
 
     private val base = combine(btOn, pairedName, systemBattery, linked, support) { on, paired, sys, link, (old, known, noLocation) ->
         UiState(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, linked = link, oldSystem = old, knownLimited = known,
@@ -301,8 +308,8 @@ class PodsRepository(private val app: Application) {
     private var audioRequest: Job? = null
     private var audioCheck: Job? = null
     private var checkAudioFor: String? = null
-    private val find = combine(finding, caseRinger?.state ?: MutableStateFlow(CaseRing.Idle), knownCase, lastPlace.place) { f, ring, case, place ->
-        UiState(finding = f, caseRing = ring, knownCase = case, place = place)
+    private val find = combine(finding, caseRinger?.state ?: MutableStateFlow(CaseRing.Idle), knownCase, lastPlace.place, batteryTime) { f, ring, case, place, time ->
+        UiState(finding = f, caseRing = ring, knownCase = case, place = place, batteryTime = time)
     }
     private val extra = combine(find, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
         f.copy(latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
@@ -312,7 +319,7 @@ class PodsRepository(private val app: Application) {
         base, ble?.status ?: MutableStateFlow(null), aap.state, extra,
     ) { base, b, a, e ->
         base.copy(ble = visibleBroadcast(b, base.linked, a.connection), aap = a, finding = e.finding, caseRing = e.caseRing,
-            knownCase = e.knownCase, place = e.place, latestFirmware = e.latestFirmware, settings = e.settings,
+            knownCase = e.knownCase, place = e.place, batteryTime = e.batteryTime, latestFirmware = e.latestFirmware, settings = e.settings,
             appUpdate = e.appUpdate, checkingUpdate = e.checkingUpdate)
     }
         .stateIn(scope, SharingStarted.Eagerly, UiState())
@@ -404,6 +411,7 @@ class PodsRepository(private val app: Application) {
         scope.launch { rememberCase() }
         scope.launch { rememberCaseModel() }
         scope.launch { watchLowBattery() }
+        scope.launch { watchBatteryTime() }
         scope.launch { watchEar() }
         scope.launch { watchEvents() }
         head.start()
@@ -1131,6 +1139,20 @@ class PodsRepository(private val app: Application) {
                 }
             }
             wasConnected = connected
+        }
+    }
+
+    /** 算还能用多久。戴着时每分钟重算一次，电量没掉到下一格时间也会往下走 */
+    private suspend fun watchBatteryTime() {
+        state.distinctUntilChangedBy {
+            listOf(it.aap.connection, it.aap.info, it.aap.battery, it.aap.reportedMode, wornEars(it))
+        }.collectLatest { s ->
+            while (true) {
+                val time = batteryTimer.update(s, SystemClock.elapsedRealtime())
+                batteryTime.value = time
+                if (time?.counting != true) break
+                delay(60_000)
+            }
         }
     }
 

@@ -202,6 +202,9 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
         if (stage == EqStage.FAILED) markFailure()
     }
 
+    /** 预计可用时间：电量每到整十记一次，用完一次再记一次学到的比例，用来核对估得准不准 */
+    @Synchronized fun batteryTime(summary: String) = append(nowMs() - start, "BATTERY_TIME $summary")
+
     /** 上次运行是怎么结束的，见 [exitSummary] */
     @Synchronized fun previousExit(summary: String) = append(nowMs() - start, "PREVIOUS_EXIT $summary")
 

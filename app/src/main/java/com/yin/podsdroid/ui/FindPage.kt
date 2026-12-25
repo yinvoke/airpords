@@ -439,7 +439,7 @@ private fun granted(ctx: Context, permission: String) =
     ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
 
 /** 今天 18:32、昨天 09:05、12月20日 14:00 */
-internal fun placeTime(ctx: Context, at: Long): String {
+private fun placeTime(ctx: Context, at: Long): String {
     val day = DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS)
     return "$day ${DateUtils.formatDateTime(ctx, at, DateUtils.FORMAT_SHOW_TIME)}"
 }

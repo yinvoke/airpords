@@ -157,6 +157,15 @@ class Prefs(context: Context) {
         sp.edit().putString(K_CONTROLS + address, encodeControls(next)).apply()
     }
 
+    /** 某副耳机（按蓝牙地址）左耳或右耳的放电规律和这次的记录，见 [BudTimer] */
+    fun batteryUse(address: String, left: Boolean): String? = sp.getString(batteryUseKey(address, left), null)
+
+    fun saveBatteryUse(address: String, left: Boolean, value: String) {
+        sp.edit().putString(batteryUseKey(address, left), value).apply()
+    }
+
+    private fun batteryUseKey(address: String, left: Boolean) = K_BATTERY_USE + (if (left) "l_" else "r_") + address
+
     /** 上次查到的最新固件版本，以及查询时间（毫秒） */
     fun cachedFirmware(model: String): Pair<String?, Long> =
         sp.getString("fw_$model", null) to sp.getLong("fw_at_$model", 0)
@@ -223,6 +232,7 @@ class Prefs(context: Context) {
 
         private const val K_CONTROLS = "ctl_"
         private const val K_CASE = "case_"
+        private const val K_BATTERY_USE = "battery_use_"
         private const val K_RECORD_PLACE = "record_place"
         private const val K_HOME_LIST = "home_list"
         private const val K_HEAD = "head_gestures"

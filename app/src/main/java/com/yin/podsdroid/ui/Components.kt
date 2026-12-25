@@ -94,7 +94,7 @@ fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composabl
     )
 }
 
-private val TileIcon = 22.dp
+internal val TileIcon = 22.dp
 
 /**
  * 图标加名称的小卡片。note 只在有事要提醒时才有。
@@ -104,6 +104,12 @@ private val TileIcon = 22.dp
 fun IconTile(
     @DrawableRes icon: Int, title: String, stacked: Boolean, modifier: Modifier = Modifier, note: String? = null, onClick: () -> Unit,
 ) {
+    Tile(onClick, modifier) { TileHead(icon, title, stacked, note = note) }
+}
+
+/** 小卡片里的图标和名称 */
+@Composable
+internal fun TileHead(@DrawableRes icon: Int, title: String, stacked: Boolean, modifier: Modifier = Modifier, note: String? = null) {
     val p = LocalPalette.current
     val words: @Composable () -> Unit = {
         Column {
@@ -112,17 +118,15 @@ fun IconTile(
             if (note != null) Text(note, style = Ds.Foot, color = p.ink2)
         }
     }
-    Tile(onClick, modifier) {
-        val inside = Modifier.fillMaxWidth().heightIn(min = Ds.Tile).padding(start = Ds.s4, end = Ds.s3, top = Ds.s3, bottom = Ds.s3)
-        if (stacked) Column(inside, verticalArrangement = Arrangement.Center) {
-            Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
-            Spacer(Modifier.height(Ds.s2))
-            words()
-        } else Row(inside, verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
-            Spacer(Modifier.width(Ds.s2))
-            words()
-        }
+    val inside = modifier.fillMaxWidth().heightIn(min = Ds.Tile).padding(start = Ds.s4, end = Ds.s3, top = Ds.s3, bottom = Ds.s3)
+    if (stacked) Column(inside, verticalArrangement = Arrangement.Center) {
+        Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
+        Spacer(Modifier.height(Ds.s2))
+        words()
+    } else Row(inside, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
+        Spacer(Modifier.width(Ds.s2))
+        words()
     }
 }
 
@@ -257,14 +261,14 @@ fun ChoiceRow(title: String, options: List<Pair<Int, String>>, selected: Int, on
     }
 }
 
-/** 右边显示值和箭头，点了进下一级或弹对话框 */
+/** 右边显示值和箭头，点了进下一级或弹对话框。[lines] 是值最多占几行 */
 @Composable
-fun LinkRow(title: String, value: String? = null, onClick: () -> Unit) {
+fun LinkRow(title: String, value: String? = null, lines: Int = 1, onClick: () -> Unit) {
     val p = LocalPalette.current
     BaseRow(title, onClick = onClick) {
         if (value != null) {
             Text(
-                value, style = Ds.Body, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                value, style = Ds.Body, color = p.ink2, maxLines = lines, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End, modifier = Modifier.weight(1f),
             )
         }
