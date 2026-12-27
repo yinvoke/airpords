@@ -114,6 +114,9 @@ internal class Handshakes<T : Any> {
     }
 }
 
+internal fun earPreferenceOf(saved: Map<Int, Pair<Int, Int>>): Boolean? =
+    saved[Aap.Ctl.EAR_DETECTION]?.first?.takeIf { it in 1..2 }?.let { it == 1 }
+
 class ModeRequest(val mode: ListeningMode, val previous: ListeningMode? = null)
 class StrengthRequest(val value: Int)
 
@@ -125,6 +128,7 @@ data class AapState(
     val reportedStrength: Int? = null,
     val connection: AapConnection = AapConnection.Idle,
     val battery: AapMessage.Battery? = null,
+    val earPreference: Boolean? = null,
     val ear: AapMessage.EarDetection? = null,
     /** 主耳是不是左耳；耳机没报过为 null */
     val primaryLeft: Boolean? = null,
@@ -138,6 +142,19 @@ data class AapState(
     /** 耳机上报过才有：支持自定义均衡器 */
     val eq: AapMessage.Eq? = null,
 ) {
+    // 本机偏好只在耳机没有明确回报时使用，不能当作耳机确认。
+    val earEnabled get() = when (controls[Aap.Ctl.EAR_DETECTION]) {
+        1 -> true
+        2 -> false
+        else -> earPreference != false
+    }
+
+    internal fun withEarPreference(enabled: Boolean) = copy(
+        earPreference = enabled,
+        controls = controls - Aap.Ctl.EAR_DETECTION,
+        controls2 = controls2 - Aap.Ctl.EAR_DETECTION,
+    )
+
     val reportedMode get() = controls[Aap.Ctl.LISTENING_MODE]?.let(ListeningMode::of)
     // 中途回包保留在 controls 供诊断和超时回退使用，不能抢走最后一次点击的选中态。
     val displayMode get() = if (pendingMode != null) pendingMode.previous else reportedMode
@@ -396,11 +413,13 @@ class AapClient(
 
     private suspend fun onConnected(s: BluetoothSocket, name: String, address: String) {
         // 耳机不上报的几项设置先按上次写入的值显示；耳机报了的话以它为准
-        val saved = runCatching { recall(address) }.getOrDefault(emptyMap()).filterKeys { it in Aap.REMEMBERED }
+        val preferences = runCatching { recall(address) }.getOrDefault(emptyMap())
+        val saved = preferences.filterKeys { it in Aap.REMEMBERED }
         _state.update {
             if (socket !== s) return
             it.copy(
                 connection = AapConnection.Connected(name, address),
+                earPreference = earPreferenceOf(preferences),
                 controls = saved.mapValues { (_, v) -> v.first } + it.controls,
                 controls2 = saved.mapValues { (_, v) -> v.second } + it.controls2,
             )
@@ -642,6 +661,10 @@ class AapClient(
             it.requestMode(mode)
         }.pendingMode ?: return
         diagnostics.record(Event.MODE_REQUEST, mode.code)
+        if (mode == ListeningMode.ADAPTIVE) {
+            diagnostics.adaptiveContext(reported[Aap.Ctl.LISTENING_MODE_CONFIGS],
+                reported[Aap.Ctl.ALLOW_OFF_OPTION], _state.value.pendingStrength?.value)
+        }
         scope.launch(Dispatchers.IO) {
             val timeout = launch {
                 delay(CONFIRM_TIMEOUT_MS)
@@ -676,10 +699,20 @@ class AapClient(
             else diagnostics.record(Event.STRENGTH_WRITE_FAILED, value)
             return
         }
+        if (id == Aap.Ctl.EAR_DETECTION && value in 1..2) {
+            val connected = _state.value.connection as? AapConnection.Connected ?: return
+            if (socket !== s) return
+            remember(connected.address, checkNotNull(request))
+            _state.update {
+                if (socket !== s) return
+                it.withEarPreference(value == 1)
+            }
+        }
         manuallySet.add(id)
         scope.launch(Dispatchers.IO) {
-            // 滑块先更新显示，诊断摘要只取耳机实际回报的值。
-            _state.update {
+            // 人耳检测已在点击时更新偏好，不覆盖随后到达的真实回报。
+            if (socket !== s) return@launch
+            if (id != Aap.Ctl.EAR_DETECTION) _state.update {
                 if (socket !== s) return@launch
                 it.copy(controls = it.controls + (id to value), controls2 = it.controls2 + (id to value2),
                     pendingStrength = strength ?: it.pendingStrength)

@@ -331,6 +331,9 @@
     <string name="widget_small">2 × 2</string>
     <string name="widget_bar">3 × 1</string>
     <string name="widget_wide">4 × 2</string>
+    <string name="widget_pair_title">2×2 battery widget</string>
+    <string name="widget_pair_note">Applies to all 2×2 widgets for these headphones.</string>
+    <string name="widget_pair">Toggle</string>
     <string name="widget_style">Style</string>
     <string name="widget_style_solid">Solid</string>
     <string name="widget_style_glass">Glass</string>

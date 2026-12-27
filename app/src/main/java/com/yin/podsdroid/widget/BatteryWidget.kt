@@ -105,15 +105,34 @@ internal fun UiState.widgetContent(last: Prefs.LastDevice?): WidgetContent {
     )
 }
 
-/** 2×2 的切换键只在通透和降噪之间切：当前是降噪就切到通透，其他情况（包括关闭、自适应）都切到降噪 */
-internal fun toggleTarget(current: ListeningMode?): ListeningMode =
-    if (current == ListeningMode.ANC) ListeningMode.TRANSPARENCY else ListeningMode.ANC
+internal data class ModePair(val first: ListeningMode, val second: ListeningMode) {
+    val code get() = first.code * 256 + second.code
+    fun target(current: ListeningMode?) = if (current == first) second else first
+}
+
+private val defaultPair = ModePair(ListeningMode.ANC, ListeningMode.TRANSPARENCY)
+
+internal fun UiState.widgetPairs(): List<ModePair> {
+    val model = aap.info?.modelNumber
+    if (aap.connection !is AapConnection.Connected || limited || !AirPodsModels.supportsAnc(model)) return emptyList()
+    // 型号未知时等耳机至少报过模式，不能仅凭蓝牙连接就发控制指令。
+    if (AirPodsModels.nameOf(model) == null && aap.reportedMode == null) return emptyList()
+    val modes = buildList {
+        add(defaultPair.first)
+        add(defaultPair.second)
+        if (AirPodsModels.supportsAdaptive(model)) add(ListeningMode.ADAPTIVE)
+        if (aap.controls[Aap.Ctl.ALLOW_OFF_OPTION] == 1) add(ListeningMode.OFF)
+    }
+    return modes.flatMapIndexed { i, first -> modes.drop(i + 1).map { ModePair(first, it) } }
+}
+
+internal fun List<ModePair>.selectedPair(code: Int) = firstOrNull { it.code == code } ?: firstOrNull()
 
 /**
  * 桌面小组件：左耳、右耳、充电盒三个电量圆环。2×1 只有圆环；2×2 是田字格，右下一格没连上时写状态；
  * 4×2 是名字一行加三个大圆环。连上时不显示「已连接」（有电量就说明连着），没连上时才有一行状态。
  *
- * 连着并且耳机支持降噪时还能切换模式：2×2 右下角是通透 / 降噪切换键，4×2 换成带一排四个模式的布局，
+ * 连着并且耳机支持降噪时还能切换模式：2×2 右下角是可自选两个模式的切换键，4×2 换成带一排四个模式的布局，
  * 另有单独的「降噪模式」小组件：2×1（通透、自适应、降噪）和 3×1（再加「关闭」）。
  * 点按钮发广播给 [ModeTapReceiver]，由 App 去切，不在小组件里连耳机。
  *
@@ -198,7 +217,7 @@ object BatteryWidget {
         }
 
     internal const val ACTION_MODE = "com.yin.podsdroid.widget.MODE"
-    /** 要切到的模式（[ListeningMode.code]）；0 是 2×2 的通透 / 降噪切换键 */
+    /** 要切到的模式（[ListeningMode.code]）；0 是 2×2 的自选切换键 */
     private const val EXTRA_MODE = "mode"
 
     private val aapUuid: ParcelUuid = ParcelUuid.fromString(Aap.SERVICE_UUID)
@@ -316,7 +335,7 @@ object BatteryWidget {
                 if (status != null) v.setTextViewText(R.id.widget_status, status)
             }
             Size.SMALL -> {
-                // 右下那一格：连着、有电量、能切模式时是通透 / 降噪切换键；没连上时写一行状态；其余时候空着
+                // 右下那一格：连着、有电量、能切模式时是自选模式切换键；没连上时写一行状态；其余时候空着
                 val toggle = status == null && c.modes
                 v.setViewVisibility(R.id.widget_status, if (status != null) View.VISIBLE else View.GONE)
                 if (status != null) v.setTextViewText(R.id.widget_status, status)
@@ -418,7 +437,7 @@ object BatteryWidget {
     private fun arc(context: Context, level: Int): Int =
         context.resources.obtainTypedArray(R.array.widget_arcs).use { it.getResourceId(level.coerceIn(1, 100) - 1, 0) }
 
-    /** 2×2 右下角的切换键：ink 色的圆底 + 当前模式的图标，下面写模式名。点一下在通透和降噪之间切（[toggleTarget]） */
+    /** 2×2 右下角的切换键：ink 色的圆底 + 当前模式的图标，下面写模式名。点一下在选定的两个模式间切换 */
     private fun drawToggle(context: Context, v: RemoteViews, c: WidgetContent, style: Style) {
         val mode = c.mode
         val name = mode?.let { context.getString(it.labelRes) } ?: "—"
@@ -490,7 +509,7 @@ object BatteryWidget {
         return if (width <= max) sp else floor(sp * max / width * 2) / 2
     }
 
-    /** @param mode null 是 2×2 的通透 / 降噪切换键：点的时候再按当前模式决定切到哪个 */
+    /** @param mode null 是 2×2 的自选切换键：点的时候再按当前模式决定切到哪个 */
     private fun modeIntent(context: Context, mode: ListeningMode?): PendingIntent {
         val code = mode?.code ?: 0
         return PendingIntent.getBroadcast(
@@ -507,9 +526,16 @@ object BatteryWidget {
      */
     internal fun onModeTap(context: Context, intent: Intent) {
         val repo = (context.applicationContext as PodsApp).repoIfCreated
-        val c = repo?.state?.value?.widgetContent(null)
-        if (repo == null || c == null || !c.modes) return refreshAll(context)
-        repo.widgetModeTap(ListeningMode.of(intent.getIntExtra(EXTRA_MODE, 0)) ?: toggleTarget(c.mode))
+        val state = repo?.state?.value ?: return refreshAll(context)
+        val c = state.widgetContent(null)
+        if (!c.modes) return refreshAll(context)
+        val connection = state.aap.connection as? AapConnection.Connected ?: return
+        val code = intent.getIntExtra(EXTRA_MODE, -1)
+        val target = if (code == 0) {
+            val pair = state.widgetPairs().selectedPair(repo.prefs.widgetPair(connection.address)) ?: return refreshAll(context)
+            pair.target(c.mode)
+        } else ListeningMode.of(code) ?: return
+        repo.widgetModeTap(target, connection)
     }
 
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(

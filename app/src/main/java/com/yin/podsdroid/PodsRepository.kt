@@ -796,9 +796,11 @@ class PodsRepository(private val app: Application) {
         diagnostics.record(if (busy) Event.MODE_TAP_BUSY else Event.MODE_TAP_SELECTED, mode.code)
 
     /** 桌面小组件上点了模式：和主页的模式条同一套规则，正在显示的就是它时不再发给耳机 */
-    fun widgetModeTap(target: ListeningMode) {
-        val pending = state.value.aap.pendingMode?.mode
-        val shown = pending ?: state.value.aap.reportedMode
+    fun widgetModeTap(target: ListeningMode, connection: AapConnection.Connected) {
+        val current = aap.state.value
+        if (current.connection !== connection) return
+        val pending = current.pendingMode?.mode
+        val shown = pending ?: current.reportedMode
         log("小组件：切换到 $target")
         if (target == shown) onIgnoredModeTap(target, pending != null) else setListeningMode(shown, target, pending)
     }
@@ -1059,11 +1061,11 @@ class PodsRepository(private val app: Application) {
         }
     }
 
-    /** 摘下暂停、戴回续播，跟着耳机里的「自动人耳检测」开关走（耳机没报这个开关时按开着算） */
+    /** 摘下暂停、戴回续播，耳机没回报时沿用这副耳机的本机偏好 */
     private suspend fun watchEar() {
-        aap.state.distinctUntilChangedBy { it.ear to (it.connection is AapConnection.Connected) }.collect { s ->
+        aap.state.distinctUntilChangedBy { Triple(it.ear, it.connection, it.earEnabled) }.collect { s ->
             if (s.connection !is AapConnection.Connected) reactions.reset()
-            else reactions.onEar(s.ear, s.controls[Aap.Ctl.EAR_DETECTION] != 2)
+            else reactions.onEar(s.ear, s.earEnabled)
         }
     }
 

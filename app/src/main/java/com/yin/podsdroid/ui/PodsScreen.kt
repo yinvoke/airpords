@@ -623,7 +623,7 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
             if (s.onlyIfReported && s.id !in controls) continue
             if (s.feature != null && s.id !in controls && !AirPodsModels.supports(model, s.feature)) continue
             add {
-                val checked = controls[s.id]?.let { it == 1 } ?: s.default
+                val checked = if (s == earToggle) state.aap.earEnabled else controls[s.id]?.let { it == 1 } ?: s.default
                 ToggleRow(stringResource(s.title), checked, s.note?.let { stringResource(it) }) { onControl(s.id, if (it) 1 else 2, 0) }
             }
         }

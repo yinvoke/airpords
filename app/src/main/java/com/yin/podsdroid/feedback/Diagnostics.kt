@@ -209,6 +209,10 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
 
     @Synchronized fun record(action: ConnectAction) = append(nowMs() - start, action.name)
 
+    @Synchronized fun adaptiveContext(cycle: Int?, allowOff: Int?, pendingStrength: Int?) {
+        append(nowMs() - start, "ADAPTIVE_CONTEXT cycle=${cycle ?: "?"} allowOff=${allowOff ?: "?"} strengthPending=${pendingStrength ?: "-"}")
+    }
+
     @Synchronized fun modeTap(shown: ListeningMode?, target: ListeningMode, pending: ListeningMode?) {
         headUntil = 0L
         val replacing = pending?.let { " pending=${it.code}" }.orEmpty()

@@ -11,6 +11,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiagnosticsTest {
+    @Test fun adaptiveContextDistinguishesMissingReportsAndPendingStrength() {
+        val diagnostics = Diagnostics()
+        diagnostics.adaptiveContext(null, 2, 0)
+        assertTrue(diagnostics.snapshot().contains("ADAPTIVE_CONTEXT cycle=? allowOff=2 strengthPending=0"))
+    }
+
     @Test fun logsWrapWithoutReadersAndSnapshotsSurviveClear() = runBlocking {
         val buffer = LogBuffer()
         repeat(725) { buffer.append(it.toString()) }

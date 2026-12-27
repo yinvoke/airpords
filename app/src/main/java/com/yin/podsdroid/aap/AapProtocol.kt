@@ -377,6 +377,9 @@ object AirPodsModels {
 
     fun isPro(modelNumber: String?): Boolean = nameOf(modelNumber)?.contains("Pro") == true
     fun nameOf(modelNumber: String?): String? = modelNumber?.let { byModelNumber[it] }
+    fun supportsAdaptive(modelNumber: String?): Boolean =
+        nameOf(modelNumber) != null && supportsAnc(modelNumber) && modelNumber !in pro1 && modelNumber !in max1
+
     fun supportsAnc(modelNumber: String?): Boolean = modelNumber == null || modelNumber !in noAnc
 }
 

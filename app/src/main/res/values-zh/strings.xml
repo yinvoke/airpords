@@ -330,6 +330,9 @@
     <string name="widget_small">2 × 2</string>
     <string name="widget_bar">3 × 1</string>
     <string name="widget_wide">4 × 2</string>
+    <string name="widget_pair_title">2×2 电量小组件</string>
+    <string name="widget_pair_note">适用于这副耳机的所有 2×2 小组件。</string>
+    <string name="widget_pair">切换模式</string>
     <string name="widget_style">样式</string>
     <string name="widget_style_solid">纯色</string>
     <string name="widget_style_glass">玻璃</string>

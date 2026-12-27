@@ -54,6 +54,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
+import com.yin.podsdroid.aap.AapConnection
+import com.yin.podsdroid.widget.widgetPairs
+import com.yin.podsdroid.widget.selectedPair
 import com.yin.podsdroid.widget.WidgetContent
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.TransformOrigin
@@ -113,6 +116,24 @@ fun ColumnScope.WidgetsContent(state: UiState) {
             glass = it == 1
             prefs.setWidgetGlass(glass)
             BatteryWidget.refreshAll(ctx)
+        }
+    }
+
+    val address = (state.aap.connection as? AapConnection.Connected)?.address
+    val pairs = state.widgetPairs()
+    if (address != null && pairs.size > 1) {
+        var saved by remember(address, tick) { mutableIntStateOf(prefs.widgetPair(address)) }
+        Caption(stringResource(R.string.widget_pair_title), note = stringResource(R.string.widget_pair_note))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            ChoiceRow(
+                stringResource(R.string.widget_pair),
+                pairs.map { it.code to "${stringResource(it.first.labelRes)} ↔ ${stringResource(it.second.labelRes)}" },
+                selected = checkNotNull(pairs.selectedPair(saved)).code,
+            ) {
+                prefs.setWidgetPair(address, it)
+                saved = it
+                BatteryWidget.refreshAll(ctx)
+            }
         }
     }
 

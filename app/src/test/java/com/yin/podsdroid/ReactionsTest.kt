@@ -1,5 +1,8 @@
 package com.yin.podsdroid
 
+import com.yin.podsdroid.aap.Aap
+import com.yin.podsdroid.aap.AapState
+import com.yin.podsdroid.aap.earPreferenceOf
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.PodPlacement
 import com.yin.podsdroid.aap.PodPlacement.IN_CASE
@@ -54,6 +57,34 @@ class ReactionsTest {
 
     private fun ear(a: PodPlacement, b: PodPlacement, enabled: Boolean = true) =
         reactions.onEar(AapMessage.EarDetection(a, b), enabled)
+
+    @Test fun savedOffPreventsPauseUntilARealReportOverridesIt() {
+        val id = Aap.Ctl.EAR_DETECTION
+        val on = AapMessage.Control(id, 1, 0)
+        val disabled = AapState().reported(on).withEarPreference(false)
+        assertFalse(disabled.earEnabled)
+        assertFalse(id in disabled.controls)
+        val saved = Prefs.encodeControls(mapOf(id to (2 to 0)))
+        val restored = AapState(earPreference = earPreferenceOf(Prefs.decodeControls(saved)))
+        assertFalse(restored.earEnabled)
+        assertTrue(AapState().earEnabled)
+        ear(IN_EAR, IN_EAR, restored.earEnabled)
+        ear(IN_EAR, OUT_OF_EAR, restored.earEnabled)
+        assertTrue(media.calls.isEmpty())
+        val enabled = restored.reported(on)
+        ear(IN_EAR, IN_EAR, enabled.earEnabled)
+        ear(IN_EAR, OUT_OF_EAR, enabled.earEnabled)
+        assertEquals(listOf("pause"), media.calls)
+        assertFalse(enabled.reported(on.copy(value = 2)).earEnabled)
+    }
+
+    @Test fun disablingWhilePausedClearsResumeEvenWithoutAnEarEvent() {
+        ear(IN_EAR, IN_EAR)
+        ear(IN_EAR, OUT_OF_EAR)
+        ear(IN_EAR, OUT_OF_EAR, enabled = false)
+        ear(IN_EAR, IN_EAR)
+        assertEquals(listOf("pause"), media.calls)
+    }
 
     @Test fun removingOnePausesAndPuttingItBackResumes() {
         ear(IN_EAR, IN_EAR)

@@ -10,7 +10,8 @@ import com.yin.podsdroid.ble.BleStatus
 import com.yin.podsdroid.widget.BatteryWidget.Size
 import com.yin.podsdroid.widget.Reading
 import com.yin.podsdroid.widget.WidgetContent.Link
-import com.yin.podsdroid.widget.toggleTarget
+import com.yin.podsdroid.widget.widgetPairs
+import com.yin.podsdroid.widget.selectedPair
 import com.yin.podsdroid.widget.widgetContent
 import org.junit.Assert.*
 import org.junit.Test
@@ -125,6 +126,24 @@ class WidgetContentTest {
     private val connected = AapConnection.Connected("AirPods", "00:11")
     private fun modeControls(mode: ListeningMode) = mapOf(Aap.Ctl.LISTENING_MODE to mode.code)
 
+    @Test fun togglePairsAreDistinctAndCheckedAgainAgainstTheCurrentDevice() {
+        val state = UiState(aap = AapState(connection = connected, info = info("AirPods", "A3441")))
+        val pairs = state.widgetPairs()
+        assertEquals(3, pairs.size)
+        assertTrue(pairs.all { it.first != it.second })
+        val custom = pairs.single { it.first == ListeningMode.ANC && it.second == ListeningMode.ADAPTIVE }
+        assertEquals(ListeningMode.ADAPTIVE, pairs.selectedPair(custom.code)?.target(ListeningMode.ANC))
+        assertEquals(ListeningMode.ANC, custom.target(ListeningMode.ADAPTIVE))
+        assertEquals(pairs.first(), pairs.selectedPair(-1))
+        fun device(model: String) = state.copy(aap = state.aap.copy(info = info("AirPods", model))).widgetPairs()
+        assertEquals(pairs.first(), device("A2084").selectedPair(custom.code))
+        assertTrue(device("A3053").isEmpty())
+        assertTrue(device("unknown").isEmpty())
+        assertTrue(UiState(linked = true, oldSystem = true, aap = failed).widgetPairs().isEmpty())
+        val unlocked = state.copy(aap = state.aap.copy(controls = mapOf(Aap.Ctl.ALLOW_OFF_OPTION to 1)))
+        assertEquals(6, unlocked.widgetPairs().size)
+    }
+
     @Test fun modeButtonsFollowTheMainScreenRule() {
         // 连着、耳机支持降噪：显示模式按钮，选中耳机报的模式
         val anc = UiState(aap = AapState(connection = connected, info = info("y's airpods5", "A3441"), controls = modeControls(ListeningMode.ANC)))
@@ -145,6 +164,9 @@ class WidgetContentTest {
     }
 
     @Test fun toggleOnlyGoesBetweenTransparencyAndAnc() {
+        val pair = UiState(aap = AapState(connection = connected, info = info("AirPods", "A3441")))
+            .widgetPairs().selectedPair(0)!!
+        fun toggleTarget(mode: ListeningMode?) = pair.target(mode)
         assertEquals(ListeningMode.TRANSPARENCY, toggleTarget(ListeningMode.ANC))
         assertEquals(ListeningMode.ANC, toggleTarget(ListeningMode.TRANSPARENCY))
         // 在别处切到了关闭、自适应，或者还没读到：点一下回到降噪

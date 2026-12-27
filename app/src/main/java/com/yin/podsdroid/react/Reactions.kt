@@ -43,15 +43,11 @@ class Reactions(
         val count = ear?.let { listOf(it.primary, it.secondary).count { p -> p == PodPlacement.IN_EAR } }
         val before = worn
         worn = count
-        if (count == null) {
+        if (count == null || !enabled) {
             pausedAt = null
             return
         }
         if (before == null || count == before) return
-        if (!enabled) {
-            pausedAt = null
-            return
-        }
         if (count < before) {
             if (!media.isPlaying()) return
             media.pause()
