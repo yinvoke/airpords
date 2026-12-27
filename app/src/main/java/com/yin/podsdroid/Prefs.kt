@@ -95,7 +95,7 @@ class Prefs(context: Context) {
 
     @Synchronized
     fun forgetControls(address: String) {
-        sp.edit().remove(K_CONTROLS + address).remove(K_WIDGET_PAIR + address).apply()
+        sp.edit().remove(K_CONTROLS + address).apply()
     }
 
     /** 上次查到的最新固件版本，以及查询时间（毫秒） */
@@ -144,12 +144,6 @@ class Prefs(context: Context) {
         sp.edit().putString(K_LAST_NAME, device.name).putBoolean(K_LAST_PRO, device.pro).apply()
     }
 
-    /** 同一副耳机的所有 2×2 小组件共用一个切换组合。 */
-    fun widgetPair(address: String): Int = sp.getInt(K_WIDGET_PAIR + address, 0)
-    fun setWidgetPair(address: String, code: Int) {
-        sp.edit().putInt(K_WIDGET_PAIR + address, code).apply()
-    }
-
     /** 桌面小组件的样式：false 纯色，true 玻璃 */
     fun widgetGlass(): Boolean = sp.getBoolean(K_WIDGET_GLASS, false)
 
@@ -169,7 +163,6 @@ class Prefs(context: Context) {
             }.toMap()
 
         private const val K_CONTROLS = "ctl_"
-        private const val K_WIDGET_PAIR = "widget_pair_"
         private const val K_WIDGET_GLASS = "widget_glass"
         private const val K_LAST_NAME = "last_device_name"
         private const val K_LAST_PRO = "last_device_pro"
