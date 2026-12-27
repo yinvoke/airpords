@@ -16,7 +16,8 @@ enum class ConnectAction { CONNECT_TAP, MANUAL_RETRY, PULL_REFRESH }
 class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private companion object {
         const val MAX_EVENTS = 120
-        const val FAILURE_HISTORY = 18
+        // 留下选设备的依据和接下来最多四次 socket 尝试。
+        const val FAILURE_HISTORY = 26
         const val FOLLOW_UP = 5
         /** 每次连接的开头单独留一份：接通前几条、接通后到用户开始操作为止 */
         const val HEAD_BEFORE = 10
@@ -45,6 +46,7 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
         UPDATE_CHECK, UPDATE_AVAILABLE, UP_TO_DATE, NO_RELEASE, UPDATE_NETWORK, UPDATE_HTTP, UPDATE_RATE_LIMITED,
         STARTUP, FOREGROUND_CHECK, AUTO_RETRY, BT_OFF, BT_ON, CONNECT_PERMISSION_MISSING,
         A2DP_STATE, MATCH_UUID, MATCH_NAME, TARGET_NOT_PAIRED, CONNECT_SKIPPED,
+        CANDIDATES_LINKED, CANDIDATES_AUDIO, SELECTED_A2DP, SELECTED_PLAYING,
         PAIRED_MATCHES, ACL_CONNECTED, ACL_DISCONNECTED, LINK_UP, LINK_DOWN, LINK_UNKNOWN,
         ENCRYPTION_UNKNOWN, SOCKET_SECURE, SOCKET_INSECURE, SOCKET_CONSTRUCTOR,
         SOCKET_DENIED, SOCKET_IO_ERROR, SOCKET_OTHER_ERROR, READ_FAILED, FIRST_PACKET,
@@ -211,6 +213,14 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
 
     @Synchronized fun adaptiveContext(cycle: Int?, allowOff: Int?, pendingStrength: Int?) {
         append(nowMs() - start, "ADAPTIVE_CONTEXT cycle=${cycle ?: "?"} allowOff=${allowOff ?: "?"} strengthPending=${pendingStrength ?: "-"}")
+    }
+
+    /** 只保存固定类别和系统错误码，不把异常文本、设备名或地址写进反馈。 */
+    @Synchronized internal fun socketFailure(attempt: Int, error: Throwable) {
+        val failure = classifySocketFailure(error)
+        val code = failure.code?.let { " code=$it" }.orEmpty()
+        append(nowMs() - start, "${failure.event} $attempt reason=${failure.reason}$code")
+        record(Event.SOCKET_FAILED, attempt)
     }
 
     @Synchronized fun modeTap(shown: ListeningMode?, target: ListeningMode, pending: ListeningMode?) {

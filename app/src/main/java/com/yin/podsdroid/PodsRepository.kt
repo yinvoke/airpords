@@ -14,6 +14,7 @@ import com.yin.podsdroid.update.AppUpdate
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
+import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -271,6 +272,8 @@ class PodsRepository(private val app: Application) {
     private val checkingUpdate = MutableStateFlow(false)
     private var lastUpdateCheck = 0L
     private var updateJob: Job? = null
+    // 等待代理期间，旧设备断开仍要继续挑选其他耳机。新请求、关蓝牙、忽略或重置时才取消。
+    private var selectionJob: Job? = null
     private var audioRequest: Job? = null
     private var audioCheck: Job? = null
     private var checkAudioFor: String? = null
@@ -296,6 +299,7 @@ class PodsRepository(private val app: Application) {
                     if (on != btOn.value) diagnostics.record(if (on) Event.BT_ON else Event.BT_OFF)
                     btOn.value = on
                     if (on) { syncScan(report = true); connect(0) } else {
+                        selectionJob?.cancel()
                         cancelAudioRequests()
                         ble?.stop()
                         if (smartScan) ble?.clear()
@@ -590,6 +594,7 @@ class PodsRepository(private val app: Application) {
         delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean?)? = null,
         audioFirst: Boolean = true, byUser: Boolean = false,
     ) {
+        selectionJob?.cancel()
         if (!hasBluetoothPermission()) return diagnostics.record(Event.CONNECT_PERMISSION_MISSING)
         val a = adapter ?: return log("本机没有蓝牙")
         if (!a.isEnabled) {
@@ -617,46 +622,71 @@ class PodsRepository(private val app: Application) {
             log("没有找到已配对的 AirPods，请先在系统蓝牙设置里配对")
             return
         }
-        // 优先选当前已连接的那副
-        val device = target ?: candidates.keys.firstOrNull { deviceLink(it) == true } ?: candidates.keys.first()
-        diagnostics.record(candidates.getValue(device))
-        pairedName.value = displayName(device.name)
-        val newLink = currentDevice != device || linked.value != true
-        if (currentDevice != null && currentDevice != device) {
-            cancelAudioRequests()
-            diagnostics.record(Event.TARGET_CHANGED)
-            // 换了一副耳机：之前收到的广播读数不能算到新的这副头上
-            if (smartScan) ble?.clear()
+        fun connectSelected(device: BluetoothDevice, link: Boolean?, count: Int) {
+            diagnostics.record(candidates.getValue(device))
+            pairedName.value = displayName(device.name)
+            val newLink = currentDevice != device || linked.value != true
+            if (currentDevice != null && currentDevice != device) {
+                cancelAudioRequests()
+                diagnostics.record(Event.TARGET_CHANGED)
+                // 换了一副耳机：之前收到的广播读数不能算到新的这副头上
+                if (smartScan) ble?.clear()
+            }
+            currentDevice = device
+            systemBattery.value = readSystemBattery(device)
+            linked.value = link
+            diagnostics.record(when (link) {
+                true -> Event.LINK_UP
+                false -> Event.LINK_DOWN
+                null -> Event.LINK_UNKNOWN
+            })
+            // 隐藏接口不可用时不等同于断开。只有一副候选时允许尝试控制通道。
+            if (!shouldConnect(link, count, force)) {
+                diagnostics.record(Event.CONNECT_SKIPPED)
+                // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
+                log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
+                aap.disconnect()
+                return
+            }
+            if (simulateOldSystem) return aap.markUnavailable()
+            // 只对新到的耳机或用户主动发起的连接核对一次。控制通道自己恢复时不干预媒体音频。
+            if (force && audioFirst && (target == null || newLink)) {
+                cancelAudioRequests()
+                checkAudioFor = device.address
+                checkAudioIfReady()
+            }
+            // 手动连接、而系统明确说耳机没连着：先请系统把音频连上，控制通道等它连好再接
+            if (force && audioFirst && target == null && link == false) {
+                return requestAudio(a, device) { aap.connect(a, device, delayMs, byUser, ready) }
+            }
+            aap.connect(a, device, delayMs, byUser, ready)
         }
-        currentDevice = device
-        systemBattery.value = readSystemBattery(device)
-        val link = deviceLink(device)
-        linked.value = link
-        diagnostics.record(when (link) {
-            true -> Event.LINK_UP
-            false -> Event.LINK_DOWN
-            null -> Event.LINK_UNKNOWN
-        })
-        // 隐藏接口不可用时不等同于断开。只有一副候选时允许尝试控制通道。
-        if (!shouldConnect(link, candidates.size, force)) {
-            diagnostics.record(Event.CONNECT_SKIPPED)
-            // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
-            log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
-            aap.disconnect()
-            return
+
+        // 广播已指定设备或只有一副时沿用同步路径。多副才查询各自的 A2DP，代理超时也能继续。
+        if (target != null || candidates.size == 1) {
+            val device = target ?: candidates.keys.first()
+            return connectSelected(device, deviceLink(device), candidates.size)
         }
-        if (simulateOldSystem) return aap.markUnavailable()
-        // 只对新到的耳机或用户主动发起的连接核对一次。控制通道自己恢复时不干预媒体音频。
-        if (force && audioFirst && (target == null || newLink)) {
-            cancelAudioRequests()
-            checkAudioFor = device.address
-            checkAudioIfReady()
+        selectionJob = scope.launch {
+            val options = withAudioProxy(a) { proxy ->
+                if (!hasBluetoothPermission() || !a.isEnabled) return@launch
+                withContext(Dispatchers.IO) {
+                    val paired = runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet())
+                    candidates.keys.filter { it in paired }.map { device ->
+                        val audio = runCatching { proxy?.getConnectionState(device) }.getOrNull()
+                        val playing = runCatching { (proxy as? BluetoothA2dp)?.isA2dpPlaying(device) }.getOrNull()
+                        HeadsetOption(device, deviceLink(device), audio, playing)
+                    }
+                }
+            }
+            if (!hasBluetoothPermission() || !a.isEnabled) return@launch
+            val best = selectHeadset(options, currentDevice) ?: return@launch
+            diagnostics.record(Event.CANDIDATES_LINKED, options.count { it.linked == true })
+            diagnostics.record(Event.CANDIDATES_AUDIO, options.count { it.hasAudio })
+            diagnostics.record(Event.SELECTED_A2DP, best.audio ?: -1)
+            diagnostics.record(Event.SELECTED_PLAYING, best.playing?.let { if (it) 1 else 0 } ?: -1)
+            connectSelected(best.device, best.effectiveLink, options.size)
         }
-        // 手动连接、而系统明确说耳机没连着：先请系统把音频连上，控制通道等它连好再接
-        if (force && audioFirst && target == null && link == false) {
-            return requestAudio(a, device) { aap.connect(a, device, delayMs, byUser, ready) }
-        }
-        aap.connect(a, device, delayMs, byUser, ready)
     }
 
     /**
@@ -899,6 +929,7 @@ class PodsRepository(private val app: Application) {
     fun forgetDevice(): Boolean {
         diagnostics.record(Event.FORGET_REQUEST)
         val d = currentDevice
+        selectionJob?.cancel()
         cancelAudioRequests()
         stopFinding()
         aap.disconnect()
@@ -924,6 +955,7 @@ class PodsRepository(private val app: Application) {
 
     /** 恢复初始状态：清空 App 的全部数据和权限，系统随后会把 App 关掉 */
     fun resetApp() {
+        selectionJob?.cancel()
         cancelAudioRequests()
         aap.disconnect()
         app.getSystemService(ActivityManager::class.java).clearApplicationUserData()

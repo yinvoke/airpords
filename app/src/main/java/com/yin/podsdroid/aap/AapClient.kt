@@ -388,12 +388,7 @@ class AapClient(
                 pending = null
                 runCatching { candidate.close() }
                 if (gen != generation) return
-                diagnostics.record(when (e) {
-                    is SecurityException -> Event.SOCKET_DENIED
-                    is IOException -> Event.SOCKET_IO_ERROR
-                    else -> Event.SOCKET_OTHER_ERROR
-                }, attempt)
-                diagnostics.record(Event.SOCKET_FAILED, attempt)
+                diagnostics.socketFailure(attempt, e)
                 lastError = e
                 log("  connect 失败: ${e.rootMessage()}")
             }
