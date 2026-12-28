@@ -294,31 +294,37 @@
     <!-- FAQ -->
     <string name="faq_group_control">Connection and controls</string>
     <string name="faq_q1">Why does it keep saying “Not connected”?</string>
-    <string name="faq_a1">First pair and connect your AirPods in the system Bluetooth settings. Then open the case lid or put them in, go back to the main page and pull down to refresh.</string>
-    <string name="faq_q2">Why don\'t my AirPods connect to the phone automatically?</string>
-    <string name="faq_a2">If they\'ve also been used with a Mac, iPhone or iPad, a nearby Apple device most likely grabs them first. Tap Connect on the main page, or tap the AirPods in your phone\'s Bluetooth list, to pull them back to the phone.\nTo make them always connect to the phone, turn off that device\'s Bluetooth while you use the phone, or forget the AirPods in its Bluetooth settings.</string>
+    <string name="faq_a1">Pair and connect your AirPods in system Bluetooth settings first, then open the case lid or put them in, return to Home, and pull down to refresh.</string>
+    <string name="faq_q2">Why don\'t my AirPods connect to this phone automatically?</string>
+    <string name="faq_a2">If they\'ve also been used with a Mac, iPhone, or iPad, a nearby Apple device often grabs them first. Tap Connect on Home, or select your AirPods in Bluetooth settings to pull them back.\nTo keep them connecting to this phone, turn off Bluetooth on that Apple device while using your phone, or forget the AirPods there.</string>
     <string name="faq_q3">AirPods won\'t connect automatically on a Xiaomi phone?</string>
-    <string name="faq_a3">Try turning off Xiaomi\'s quick connect feature. On your phone, go to Settings &gt; Bluetooth &gt; Additional settings and turn off “Pair compatible devices”.</string>
-    <string name="faq_q4">Why does nothing happen when I switch noise control modes?</string>
-    <string name="faq_a4">Only one app can control the AirPods at a time. After you use your phone\'s own earbud controls or another AirPods app, that app takes over.\nTap Retry on the main page, or pull down to refresh, to control them in AirPords again.</string>
-    <string name="faq_group_battery">Battery and alerts</string>
+    <string name="faq_a3">Try turning off Xiaomi\'s quick connect feature in Settings &gt; Bluetooth &gt; Additional settings &gt; “Pair compatible devices” so it doesn\'t take over the connection.</string>
+    <string name="faq_q4">Why does switching noise control modes do nothing?</string>
+    <string name="faq_a4">Only one app can control your AirPods at a time. Using your phone\'s built-in earbud controls or another AirPods app takes over control.\nTap Retry on Home, or pull down to refresh, to switch control back to AirPords.</string>
+    <string name="faq_group_battery">Battery, health, and alerts</string>
     <string name="faq_q5">Why does the case battery show “—”?</string>
-    <string name="faq_a5">The case doesn\'t connect to the phone itself. The AirPods report its battery, and only while the lid is open with at least one AirPod inside. Seeing “—” while you\'re wearing both is normal.</string>
+    <string name="faq_a5">The case doesn\'t connect to your phone directly; the earbuds report its battery only when the lid is open and at least one earbud is inside. Seeing “—” while wearing both earbuds is normal.</string>
+    <string name="faq_q13">Why is there no Time left estimate at first?</string>
+    <string name="faq_a13">Battery estimation learns from your AirPods\' actual drain rate. A rough estimate appears after about 6% battery drop and gets more accurate after one or two full cycles.\nYou can check full-charge endurance by mode or toggle Battery Estimate in Battery Health.</string>
+    <string name="faq_q14">Is Usage Analysis data uploaded anywhere?</string>
+    <string name="faq_a14">No. Usage Analysis only records wearing duration and volume levels, never what you play. All data stays locally on your phone and entries older than 30 days are cleared automatically.\nYou can turn it off and clear local history at the bottom of Usage Analysis.</string>
     <string name="faq_q6">Why is there no popup when I put my AirPods in?</string>
-    <string name="faq_a6">The popup appears on top of other apps, so you need to allow Display Over Other Apps and Autostart in Popup &amp; Notifications. If it still doesn\'t appear, turn on Linked Start as well.\nIt doesn\'t appear while AirPords is open. When the phone is locked or the screen is off, a notification is used instead.</string>
-    <string name="faq_q7">Why did the battery notification disappear?</string>
-    <string name="faq_a7">Most likely the system killed AirPords. In Popup &amp; Notifications, allow Autostart, remove battery restrictions (called Battery Saver on Xiaomi), and lock AirPords in Recents. If it still disappears, turn on Linked Start as well.</string>
+    <string name="faq_a6">The popup draws over other apps, so enable Display Over Other Apps and Autostart in Popup &amp; Notifications. If it still doesn\'t show, turn on Linked Start as well.\nPopups are skipped while AirPords is open, and notifications are used when the screen is off or locked.</string>
+    <string name="faq_q7">Why did the battery notification or widgets stop updating?</string>
+    <string name="faq_a7">The system likely stopped AirPords in the background. In Popup &amp; Notifications, allow Autostart, remove battery restrictions (No restrictions on Xiaomi), and lock AirPords in Recents. Turn on Linked Start if it still gets killed.</string>
     <string name="faq_q8">My phone says unknown AirPods are traveling with me. What should I do?</string>
-    <string name="faq_a8">Once AirPods are linked to an Apple Account they join the Find My network and send out signals regularly when away from your Apple devices. Android treats that as an unknown tracker.\nCheck that the alert is about your own AirPods, then choose to ignore them. The “- Find My” after the name in the Bluetooth list has the same cause.</string>
-    <string name="faq_group_support">Features and support</string>
-    <string name="faq_q9">Which phones are supported?</string>
-    <string name="faq_a9">All features work on Android 17 or later. Most phones on earlier versions can only show the battery, and can\'t switch noise control modes or change AirPods settings.</string>
+    <string name="faq_a8">AirPods linked to an Apple Account broadcast Find My signals when away from your Apple devices, which Android flags as an unknown tracker.\nVerify the alert refers to your own AirPods and choose Ignore. The “- Find My” suffix in Bluetooth settings has the same cause.</string>
+    <string name="faq_group_support">Layout, features, and support</string>
+    <string name="faq_q15">How do I customize Home? Where did hidden features go?</string>
+    <string name="faq_a15">Go to More &gt; Customize Home to switch between Mixed, List, and Cards layouts, drag to reorder entries, or hide them from Home.\nEntries hidden from Home automatically appear in More instead, without duplicating across both pages.</string>
+    <string name="faq_q9">Which Android phones are supported?</string>
+    <string name="faq_a9">All features work on Android 17 and later. Earlier versions are limited by the system Bluetooth stack and mostly show battery levels only.</string>
     <string name="faq_q10">Why are some switches missing for me?</string>
-    <string name="faq_a10">Only settings your AirPods support are shown. Available options depend on the model and firmware version.</string>
+    <string name="faq_a10">Only settings supported by your AirPods model and firmware version are shown.</string>
     <string name="faq_q11">Why is there no Spatial Audio?</string>
-    <string name="faq_a11">Spatial Audio and head tracking are computed by the playback device. The AirPods have no switch for them, so they aren\'t available on Android.</string>
-    <string name="faq_q12">Can I update the AirPods firmware?</string>
-    <string name="faq_a12">No. Only Apple devices can update the firmware. Put the AirPods in the case, connect it to power, and leave it next to an iPhone, iPad or Mac that\'s online. They\'ll update automatically after a while.</string>
+    <string name="faq_a11">Spatial Audio and head tracking are computed on the playback device rather than toggled inside the earbuds, so they aren\'t available on Android.</string>
+    <string name="faq_q12">Can I update AirPods firmware on Android?</string>
+    <string name="faq_a12">No. Firmware updates require an Apple device. Place your AirPods in their charging case connected to power next to an online iPhone, iPad, or Mac to update automatically.</string>
 
     <!-- Support -->
     <string name="support_card_subtitle">Free, open source &amp; ad-free · Your support keeps updates going</string>
@@ -333,8 +339,8 @@
     <string name="alipay_code">Alipay tip code</string>
     <string name="alipay_hint">Tap Save to Photos or long-press the QR code, then open Scan in Alipay and pick it from your album.</string>
     <string name="save_to_gallery">Save to Photos</string>
-    <string name="saved_to_gallery_wechat">Saved to Photos — open Scan in WeChat to select it</string>
-    <string name="saved_to_gallery_alipay">Saved to Photos — open Scan in Alipay to select it</string>
+    <string name="saved_to_gallery_wechat">Saved to Photos. Open Scan in WeChat to select it.</string>
+    <string name="saved_to_gallery_alipay">Saved to Photos. Open Scan in Alipay to select it.</string>
     <string name="save_failed">Could not save image</string>
 
     <!-- Permission screen -->
