@@ -17,20 +17,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.Image
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.widget.Toast
 import android.view.HapticFeedbackConstants
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +61,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,7 +95,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.update.AppUpdate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** App 自己的版本号，如 0.4.0 */
 @Composable
@@ -116,6 +126,19 @@ fun ColumnScope.VersionContent(
     val result = state.appUpdate
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
+    var awaitingLatestToast by remember { mutableStateOf(false) }
+    var checkSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.checkingUpdate, result) {
+        if (state.checkingUpdate) {
+            if (awaitingLatestToast) checkSeen = true
+        } else if (awaitingLatestToast && checkSeen) {
+            awaitingLatestToast = false
+            checkSeen = false
+            if (result is AppUpdate.Result.UpToDate) {
+                Toast.makeText(ctx, R.string.already_latest_toast, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
     val overlay = remember(tick) { ConnectPopup.canShow(ctx) }
@@ -138,14 +161,7 @@ fun ColumnScope.VersionContent(
                     HomeLayout.CARDS -> R.string.home_layout_cards
                 },
             )
-            val hidden = s.hiddenHomeItems.size
-            val extra = when {
-                hidden > 0 -> stringResource(R.string.home_custom_hidden_count, hidden)
-                s.homeOrder != HomeItem.entries -> stringResource(R.string.home_custom_reordered)
-                else -> null
-            }
-            val summary = if (extra != null) "$layoutLabel · $extra" else layoutLabel
-            LinkRow(stringResource(R.string.page_home_custom), value = summary, icon = R.drawable.ic_tile_custom, onClick = onHomeCustom)
+            LinkRow(stringResource(R.string.page_home_custom), value = layoutLabel, icon = R.drawable.ic_tile_custom, onClick = onHomeCustom)
         }
         // 与首页互斥：未在首页显示的功能才收纳到「其他」里，两处不重复展示
         for (item in s.homeOrder) {
@@ -195,15 +211,14 @@ fun ColumnScope.VersionContent(
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(listOf(
             {
-                // 当前版本与检查更新合并一行：默认显示版本号，单击检查更新，快速五连击切换调试模式
+                // 当前版本与检查更新合并一行：默认与已是最新时显示原版本号，单击检查更新，快速五连击切换调试模式
                 val updateText = when {
                     state.checkingUpdate -> stringResource(R.string.checking)
                     else -> when (result) {
-                        is AppUpdate.Result.UpToDate -> stringResource(R.string.up_to_date)
+                        is AppUpdate.Result.UpToDate, null -> version
                         is AppUpdate.Result.Available -> stringResource(R.string.found_version, result.version)
                         AppUpdate.Result.NoRelease -> stringResource(R.string.no_release)
                         is AppUpdate.Result.Failed -> stringResource(R.string.check_failed)
-                        null -> version
                     }
                 }
                 UpdateLinkRow(stringResource(R.string.check_update), value = updateText) {
@@ -212,9 +227,13 @@ fun ColumnScope.VersionContent(
                     lastTap = now
                     if (taps >= 5) {
                         taps = 0
+                        awaitingLatestToast = false
+                        checkSeen = false
                         actions.debug(!debug)
                         Toast.makeText(ctx, if (debug) R.string.debug_off else R.string.debug_on, Toast.LENGTH_SHORT).show()
                     } else if (taps == 1) {
+                        awaitingLatestToast = true
+                        checkSeen = false
                         actions.checkUpdate()
                     }
                 }
@@ -845,14 +864,31 @@ fun ColumnScope.FaqContent() {
 
 // ───────────────────────── 支持作者 ─────────────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ColumnScope.SupportContent() {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val repoUrl = "https://github.com/${AppUpdate.REPO}"
     // 0 = 微信，1 = 支付宝
     var channel by rememberSaveable { mutableIntStateOf(0) }
+    var saving by remember { mutableStateOf(false) }
+
+    fun saveCurrent() {
+        if (saving) return
+        val alipay = channel == 1
+        val resId = if (alipay) R.drawable.reward_code_alipay else R.drawable.reward_code
+        val fileName = if (alipay) "AirPords_Alipay.jpg" else "AirPords_WeChat.jpg"
+        val okMsg = if (alipay) R.string.saved_to_gallery_alipay else R.string.saved_to_gallery_wechat
+        saving = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { saveDrawableToGallery(ctx, resId, fileName) }
+            saving = false
+            Toast.makeText(ctx, if (ok) okMsg else R.string.save_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Spacer(Modifier.height(Ds.s4))
     Text(
@@ -912,10 +948,9 @@ fun ColumnScope.SupportContent() {
                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
                 label = "tipChannel",
             ) { current ->
-                // 赞赏码本身是浅底，深色模式下也保持白底方便扫码
+                // 两张赞赏码均为 800×800 白底方图，深色模式下也保持白底方便扫码，支持长按保存到相册
                 val res = if (current == 1) R.drawable.reward_code_alipay else R.drawable.reward_code
                 val desc = stringResource(if (current == 1) R.string.alipay_code else R.string.wechat_code)
-                val ratio = if (current == 1) 2f / 3f else 1f
                 Image(
                     painterResource(res),
                     desc,
@@ -923,11 +958,60 @@ fun ColumnScope.SupportContent() {
                         .fillMaxWidth()
                         .clip(Ds.InnerShape)
                         .background(Color.White)
-                        .aspectRatio(ratio),
+                        .aspectRatio(1f)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                saveCurrent()
+                            },
+                        ),
                     contentScale = ContentScale.Fit,
+                )
+            }
+            Spacer(Modifier.height(Ds.s2))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(Ds.InnerShape)
+                    .background(p.ghost)
+                    .clickable(enabled = !saving) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        saveCurrent()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(R.string.save_to_gallery),
+                    style = Ds.FieldTitle,
+                    color = if (saving) p.ink2 else p.ink,
                 )
             }
         }
     }
     Hint(stringResource(if (channel == 1) R.string.alipay_hint else R.string.wechat_hint))
 }
+
+/** 把资源里的赞赏码原图写入系统相册 Pictures/AirPords（Android 12+ 无需存储权限） */
+private fun saveDrawableToGallery(ctx: Context, @DrawableRes resId: Int, fileName: String): Boolean = runCatching {
+    val resolver = ctx.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/AirPords")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    try {
+        resolver.openOutputStream(uri)?.use { out ->
+            ctx.resources.openRawResource(resId).use { input -> input.copyTo(out) }
+        } ?: error("openOutputStream returned null")
+        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+        resolver.update(uri, done, null, null)
+        true
+    } catch (t: Throwable) {
+        resolver.delete(uri, null, null)
+        throw t
+    }
+}.getOrDefault(false)

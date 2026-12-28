@@ -267,6 +267,7 @@
     <string name="check_update">Check for Updates</string>
     <string name="checking">Checking…</string>
     <string name="up_to_date">Up to date</string>
+    <string name="already_latest_toast">You\'re on the latest version.</string>
     <string name="found_version">New version %1$s</string>
     <string name="no_release">No releases yet</string>
     <string name="check_failed">Check failed</string>
@@ -320,7 +321,7 @@
     <string name="faq_a12">No. Only Apple devices can update the firmware. Put the AirPods in the case, connect it to power, and leave it next to an iPhone, iPad or Mac that\'s online. They\'ll update automatically after a while.</string>
 
     <!-- Support -->
-    <string name="support_card_subtitle">Free, open source &amp; ad-free · Buy me a coffee</string>
+    <string name="support_card_subtitle">Free, open source &amp; ad-free · Your support keeps updates going</string>
     <string name="support_intro">AirPords is free, open source and ad-free.\nIf you like it, give it a star on GitHub or buy the developer a coffee.</string>
     <string name="star_on_github">Star on GitHub</string>
     <string name="caption_tip">Tip the Developer</string>
@@ -328,9 +329,13 @@
     <string name="tip_alipay">Alipay</string>
     <string name="caption_wechat">WeChat Tip</string>
     <string name="wechat_code">WeChat tip code</string>
-    <string name="wechat_hint">Take a screenshot, then use Scan in WeChat and pick this image from your album.</string>
+    <string name="wechat_hint">Tap Save to Photos or long-press the QR code, then open Scan in WeChat and pick it from your album.</string>
     <string name="alipay_code">Alipay tip code</string>
-    <string name="alipay_hint">Take a screenshot, then use Scan in Alipay and pick this image from your album.</string>
+    <string name="alipay_hint">Tap Save to Photos or long-press the QR code, then open Scan in Alipay and pick it from your album.</string>
+    <string name="save_to_gallery">Save to Photos</string>
+    <string name="saved_to_gallery_wechat">Saved to Photos — open Scan in WeChat to select it</string>
+    <string name="saved_to_gallery_alipay">Saved to Photos — open Scan in Alipay to select it</string>
+    <string name="save_failed">Could not save image</string>
 
     <!-- Permission screen -->
     <string name="perm_title">Connect Your AirPods</string>
