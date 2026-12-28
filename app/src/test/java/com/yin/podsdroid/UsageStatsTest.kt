@@ -1,0 +1,179 @@
+package com.yin.podsdroid
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.time.LocalDate
+
+class UsageStatsTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test fun encodeDecodeRoundTripAndCorruptLinesIgnored() {
+        val d1 = DailyUsage(
+            date = LocalDate.of(2026, 12, 27),
+            wearSec = 5400,
+            sessions = 3,
+            hourlySec = IntArray(24) { if (it == 14) 3600 else if (it == 15) 1800 else 0 },
+            hourlyVolSum = IntArray(24) { if (it == 14) 55 * 3600 else 0 },
+            hourlyVolSec = IntArray(24) { if (it == 14) 3600 else 0 },
+            volSum = 55L * 3600,
+            volSamples = 3600,
+            volMax = 74,
+            volHighSec = 0,
+            volTiers = intArrayOf(3000, 600, 0),
+        )
+        assertEquals(d1, DailyUsage.decode(DailyUsage.encode(d1)))
+        assertNull(DailyUsage.decode(""))
+        assertNull(DailyUsage.decode("v1|bad|line"))
+        assertNull(DailyUsage.decode("v2|not-a-date|1|1|0|0|0|0|0,0,0|0|0|0"))
+    }
+
+    @Test fun storePrunesOlderThan30Days() {
+        val file = temp.newFile("usage_stats.txt")
+        val store = UsageStore(file)
+        val today = LocalDate.of(2026, 12, 28)
+        val days = mapOf(
+            today.minusDays(35) to DailyUsage(today.minusDays(35), wearSec = 600),
+            today.minusDays(29) to DailyUsage(today.minusDays(29), wearSec = 1200),
+            today to DailyUsage(today, wearSec = 1800),
+        )
+        store.save(days, today)
+        val loaded = store.load()
+        assertEquals(2, loaded.size)
+        assertNull(loaded[today.minusDays(35)])
+        assertEquals(1200, loaded[today.minusDays(29)]?.wearSec)
+        assertEquals(1800, loaded[today]?.wearSec)
+
+        store.clear()
+        assertTrue(store.load().isEmpty())
+    }
+
+    @Test fun trackerRecordsDurationSessionsAndVolumeTiers() {
+        val tracker = UsageTracker()
+        val day = LocalDate.of(2026, 12, 28)
+        // 开始佩戴：计入 1 次会话
+        assertFalse(tracker.record(nowMs = 1_000, date = day, hour = 14, active = true))
+        // 30 秒播放 50% 音量（舒适）
+        assertFalse(tracker.record(nowMs = 31_000, date = day, hour = 14, active = true, playingAudio = true, volumePercent = 50))
+        // 再 30 秒播放 85% 音量（偏高）-> 满 60 秒触发落盘
+        assertTrue(tracker.record(nowMs = 61_000, date = day, hour = 14, active = true, playingAudio = true, volumePercent = 85))
+        // 摘下 1 分钟再戴上（< 2 分钟）：不算新会话
+        tracker.record(nowMs = 70_000, date = day, hour = 14, active = false)
+        tracker.record(nowMs = 130_000, date = day, hour = 14, active = true)
+        // 摘下 3 分钟再戴上（>= 2 分钟）：算第 2 次会话
+        tracker.record(nowMs = 140_000, date = day, hour = 14, active = false)
+        tracker.record(nowMs = 320_000, date = day, hour = 15, active = true)
+        tracker.record(nowMs = 350_000, date = day, hour = 15, active = true, playingAudio = false)
+
+        val snap = tracker.snapshot(day)
+        val d = snap.days[day]!!
+        assertEquals(90, d.wearSec)
+        assertEquals(2, d.sessions)
+        assertEquals(60, d.hourlySec[14])
+        assertEquals(30, d.hourlySec[15])
+        assertEquals(68, d.avgVolume)
+        assertEquals(68, d.hourlyAvgVolume(14))
+        assertNull(d.hourlyAvgVolume(15))
+        assertEquals(85, d.volMax)
+        assertEquals(30, d.volHighSec)
+        assertEquals(listOf(30, 0, 30), d.volTiers.toList())
+    }
+
+    @Test fun summarizeHandlesDayWeekMonthAndNoMonthComparison() {
+        val today = LocalDate.of(2026, 12, 28)
+        val days = buildMap {
+            // 昨天 1 小时，今天 2 小时 -> 日环比 +100%
+            put(today.minusDays(1), DailyUsage(today.minusDays(1), wearSec = 3600, sessions = 2))
+            put(today, DailyUsage(today, wearSec = 7200, sessions = 3, volSum = 50L * 1800, volSamples = 1800, volMax = 65, volTiers = intArrayOf(1800, 0, 0)))
+            // 上周也有数据 -> 周环比非空
+            put(today.minusDays(8), DailyUsage(today.minusDays(8), wearSec = 5400, sessions = 2))
+        }
+        val snap = UsageSnapshot(days = days, today = today)
+
+        val daySum = summarizeUsage(snap, UsagePeriod.DAY, currentHour = 16)
+        assertEquals(7200, daySum.totalWearSec)
+        assertEquals(100, daySum.deltaPercent)
+        assertEquals(24, daySum.bars.size)
+        assertEquals(HealthAdvice.GOOD, daySum.advice)
+
+        val weekSum = summarizeUsage(snap, UsagePeriod.WEEK)
+        assertEquals(7, weekSum.bars.size)
+        assertNotNull(weekSum.deltaPercent)
+
+        // 30 天保留窗口不做月度环比
+        val monthSum = summarizeUsage(snap, UsagePeriod.MONTH)
+        assertEquals(30, monthSum.bars.size)
+        assertNull(monthSum.previousWearSec)
+        assertNull(monthSum.deltaPercent)
+    }
+
+    @Test fun healthAdviceReflectsLoudAndLongUsage() {
+        val today = LocalDate.of(2026, 12, 28)
+        // 仅佩戴未播放音频（没有音量数据）时保持记录中，不误报「音量在 60% 以内」
+        val noVol = summarizeUsage(
+            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 45, sessions = 1)), today = today),
+            UsagePeriod.DAY,
+        )
+        assertEquals(HealthAdvice.PENDING, noVol.advice)
+
+        // 仅高音量
+        val loud = summarizeUsage(
+            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 3600, volSum = 84L * 1800, volSamples = 1800, volMax = 92, volHighSec = 1200, volTiers = intArrayOf(0, 600, 1200))), today = today),
+            UsagePeriod.DAY,
+        )
+        assertEquals(HealthAdvice.LOUD, loud.advice)
+
+        // 仅佩戴偏久（5 小时，音量舒适）
+        val longUse = summarizeUsage(
+            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 5 * 3600, volSum = 48L * 3600, volSamples = 3600, volMax = 55, volTiers = intArrayOf(3600, 0, 0))), today = today),
+            UsagePeriod.DAY,
+        )
+        assertEquals(HealthAdvice.LONG, longUse.advice)
+
+        // 两者兼有
+        val both = summarizeUsage(
+            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 5 * 3600, volSum = 85L * 3600, volSamples = 3600, volMax = 95, volHighSec = 2400, volTiers = intArrayOf(0, 1200, 2400))), today = today),
+            UsagePeriod.DAY,
+        )
+        assertEquals(HealthAdvice.BOTH, both.advice)
+    }
+
+    @Test fun fullChargeInfoReadsLearnedCurve() {
+        // 先跑一次真实学习生成编码后的放电曲线
+        val saved = mutableMapOf<Boolean, String>()
+        val timer = BatteryTimer({ _, l -> saved[l] }, { _, l, v -> saved[l] = v }) { _, _ -> }
+        val inEar = com.yin.podsdroid.aap.AapMessage.EarDetection(
+            com.yin.podsdroid.aap.PodPlacement.IN_EAR,
+            com.yin.podsdroid.aap.PodPlacement.IN_EAR,
+        )
+        fun s(level: Int, charging: Boolean = false) = UiState(
+            aap = com.yin.podsdroid.aap.AapState(
+                connection = com.yin.podsdroid.aap.AapConnection.Connected("AirPods", "AA:BB"),
+                ear = inEar,
+                primaryLeft = true,
+                battery = com.yin.podsdroid.aap.AapMessage.Battery(
+                    com.yin.podsdroid.aap.PodBattery(level, charging),
+                    com.yin.podsdroid.aap.PodBattery(level, charging),
+                    null,
+                ),
+                controls = mapOf(com.yin.podsdroid.aap.Aap.Ctl.LISTENING_MODE to 2),
+                info = com.yin.podsdroid.aap.AapMessage.DeviceInfo("AirPods", "A3441", null, null, null, null, null, null, null, null, null),
+            ),
+        )
+        var now = 0L
+        for (l in 100 downTo 60) { timer.update(s(l), now); now += 180_000 }
+        timer.update(s(60, charging = true), now)
+
+        val info = fullChargeInfo("A3441", saved[true], saved[false])
+        assertNotNull(info)
+        assertTrue(info!!.hasLearned)
+        assertEquals(300, info.officialAncMin)
+        assertTrue(info.leftAncMin!! in 270..330)
+        assertTrue(info.leftByMode!![0] > info.leftByMode[1])
+    }
+}

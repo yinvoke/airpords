@@ -432,4 +432,70 @@
     <string name="widget_step_hold">Touch and hold an empty spot on the home screen, then open your phone\'s widget list.</string>
     <string name="widget_step_find">Find %1$s and drag a widget onto the home screen.</string>
     <string name="widget_hint">Widgets show the battery and noise control mode the app has read. If the system stops the app, they stop updating. Tap a widget on the home screen to reconnect.</string>
+
+    <!-- Usage Analysis -->
+    <string name="page_usage">Usage Analysis</string>
+    <string name="usage_period_day">Day</string>
+    <string name="usage_period_week">7 Days</string>
+    <string name="usage_period_month">30 Days</string>
+    <string name="usage_health_caption">Hearing Health</string>
+    <string name="usage_battery_caption">Battery Health · Full Charge</string>
+    <string name="usage_card_time">Listening Time</string>
+    <string name="usage_card_volume">Avg Volume</string>
+    <string name="usage_vs_yesterday">vs yesterday</string>
+    <string name="usage_vs_prev_week">vs prev wk</string>
+    <string name="usage_sessions_count">Sessions %1$d</string>
+    <string name="usage_daily_avg_inline">Avg %1$s</string>
+    <string name="usage_peak_inline">Peak %1$d%%</string>
+    <string name="usage_high_vol_inline">Loud %1$s</string>
+    <string name="usage_vol_avg_short">Avg %1$d%%</string>
+    <string name="usage_vol_safe">Safe</string>
+    <string name="usage_vol_mod">Moderate</string>
+    <string name="usage_vol_loud">Loud</string>
+    <string name="usage_vol_limit" formatted="false">80% limit</string>
+    <string name="usage_avg_line">Avg %1$s</string>
+    <string name="usage_tab_time">Time</string>
+    <string name="usage_tab_volume">Volume</string>
+    <string name="usage_trend_day">Hourly Usage</string>
+    <string name="usage_trend_week">7-Day Trend</string>
+    <string name="usage_trend_month">30-Day Trend</string>
+    <string name="usage_vol_day">Hourly Volume</string>
+    <string name="usage_vol_week">7-Day Avg Volume</string>
+    <string name="usage_vol_month">30-Day Avg Volume</string>
+    <string name="usage_tap_bar_hint">Tap a bar to inspect</string>
+    <string name="usage_tap_curve_hint">Tap the curve to inspect</string>
+    <string name="usage_today_short">Today</string>
+    <string name="usage_hour_slot">Today %1$02d:00–%2$02d:00</string>
+    <string name="usage_unit_hr">hr</string>
+    <string name="usage_unit_min">min</string>
+    <string name="usage_under_1_min">&lt;1 min</string>
+    <string name="usage_empty_short">Waiting for data</string>
+    <string name="usage_empty_title">Waiting for listening data</string>
+    <string name="usage_empty_body">Daily listening time is tracked automatically while worn and kept only on this device.</string>
+    <string name="usage_vol_empty_short">No playback yet</string>
+    <string name="usage_vol_empty_title">No playback yet</string>
+    <string name="usage_vol_empty_body">Volume levels and safe-range breakdowns are recorded automatically while audio plays.</string>
+    <string name="usage_advice_title">Hearing Guidance</string>
+    <string name="usage_advice_pending_tag">Collecting</string>
+    <string name="usage_advice_good_tag">Healthy</string>
+    <string name="usage_advice_mild_tag">Long use</string>
+    <string name="usage_advice_warn_tag">Attention</string>
+    <string name="usage_advice_pending">Once wearing and playback data are recorded, guidance tailored to your volume and listening time will appear here.</string>
+    <string name="usage_advice_good" formatted="false">Average volume stays under 60% and listening time is well paced. Keeping volume under 60% with regular breaks protects long-term hearing.</string>
+    <string name="usage_advice_long">Daily listening time is on the longer side (over 4 hours). Take a 5–10 minute break every hour to let your ears rest.</string>
+    <string name="usage_advice_loud" formatted="false">Listening volume is elevated or spends significant time above 80%. Use ANC in noisy places so you can listen comfortably below 60%.</string>
+    <string name="usage_advice_both" formatted="false">Both listening volume and daily duration are elevated. Lowering volume toward 60% and taking short hourly breaks will reduce ear fatigue.</string>
+    <string name="usage_full_modes_title">Full charge by mode</string>
+    <string name="usage_full_empty_title">Learning battery life</string>
+    <string name="usage_full_empty_body">After about one full discharge cycle, full-charge endurance per mode will appear here automatically.</string>
+    <string name="usage_storage_title">Stored Locally Only</string>
+    <string name="usage_storage_meta_one_day">1 day stored · 30-day retention</string>
+    <string name="usage_storage_meta_days">%1$d days stored · 30-day retention</string>
+    <string name="usage_storage_meta_empty">30-day rolling retention</string>
+    <string name="usage_storage_body">Listening time, volume ranges, and battery estimates stay in this app\'s private local storage and are never uploaded. No media content is tracked; entries older than 30 days are trimmed automatically.</string>
+    <string name="usage_storage_foot">Cleared on uninstall or app reset</string>
+    <string name="usage_clear_action">Clear data</string>
+    <string name="usage_clear_title">Clear usage data?</string>
+    <string name="usage_clear_body">Removes saved daily listening time and volume history on this device. Learned battery endurance is kept.</string>
+    <string name="usage_clear_confirm">Clear</string>
 </resources>

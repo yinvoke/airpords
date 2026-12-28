@@ -79,7 +79,7 @@ internal fun earTimeText(time: EarTime?): String = when (time) {
 
 /** [minutes] 是 [com.yin.podsdroid.shownMinutes] 取整过的 */
 @Composable
-private fun minutesText(minutes: Int): String = when {
+internal fun minutesText(minutes: Int): String = when {
     minutes == 0 -> stringResource(R.string.time_under_10)
     minutes < 60 -> stringResource(R.string.time_minutes, minutes)
     // 1 小时以上都是半小时的整数倍

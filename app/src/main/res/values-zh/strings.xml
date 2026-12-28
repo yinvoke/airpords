@@ -431,4 +431,70 @@
     <string name="widget_step_hold">长按桌面空白处，打开手机的小部件列表。</string>
     <string name="widget_step_find">找到「%1$s」，把想要的小组件拖到桌面上。</string>
     <string name="widget_hint">小组件显示的是 App 读到的电量和降噪模式。App 被系统清掉后不再更新，点一下桌面上的小组件就会重新连接。</string>
+
+    <!-- 使用分析 -->
+    <string name="page_usage">使用分析</string>
+    <string name="usage_period_day">今日</string>
+    <string name="usage_period_week">近 7 天</string>
+    <string name="usage_period_month">近 30 天</string>
+    <string name="usage_health_caption">听力健康</string>
+    <string name="usage_battery_caption">电池健康 · 满电续航</string>
+    <string name="usage_card_time">使用时长</string>
+    <string name="usage_card_volume">平均音量</string>
+    <string name="usage_vs_yesterday">较昨日</string>
+    <string name="usage_vs_prev_week">较上周</string>
+    <string name="usage_sessions_count">佩戴 %1$d 次</string>
+    <string name="usage_daily_avg_inline">日均 %1$s</string>
+    <string name="usage_peak_inline">峰值 %1$d%%</string>
+    <string name="usage_high_vol_inline">高音量 %1$s</string>
+    <string name="usage_vol_avg_short">均音量 %1$d%%</string>
+    <string name="usage_vol_safe">舒适</string>
+    <string name="usage_vol_mod">适中</string>
+    <string name="usage_vol_loud">偏高</string>
+    <string name="usage_vol_limit" formatted="false">80% 警戒线</string>
+    <string name="usage_avg_line">日均 %1$s</string>
+    <string name="usage_tab_time">时长</string>
+    <string name="usage_tab_volume">音量</string>
+    <string name="usage_trend_day">今日分时使用</string>
+    <string name="usage_trend_week">近 7 天使用趋势</string>
+    <string name="usage_trend_month">近 30 天使用趋势</string>
+    <string name="usage_vol_day">今日分时音量</string>
+    <string name="usage_vol_week">近 7 天平均音量</string>
+    <string name="usage_vol_month">近 30 天平均音量</string>
+    <string name="usage_tap_bar_hint">点柱子看详情</string>
+    <string name="usage_tap_curve_hint">点曲线看单日详情</string>
+    <string name="usage_today_short">今日</string>
+    <string name="usage_hour_slot">今天 %1$02d:00–%2$02d:00</string>
+    <string name="usage_unit_hr">小时</string>
+    <string name="usage_unit_min">分钟</string>
+    <string name="usage_under_1_min">&lt;1 分钟</string>
+    <string name="usage_empty_short">等待佩戴记录</string>
+    <string name="usage_empty_title">等待佩戴记录</string>
+    <string name="usage_empty_body">戴上耳机后将自动统计每日使用时长，仅保存在本机。</string>
+    <string name="usage_vol_empty_short">等待播放记录</string>
+    <string name="usage_vol_empty_title">等待播放记录</string>
+    <string name="usage_vol_empty_body">通过耳机播放音频时，将自动记录音量大小与安全区间分布。</string>
+    <string name="usage_advice_title">护耳建议</string>
+    <string name="usage_advice_pending_tag">记录中</string>
+    <string name="usage_advice_good_tag">状态良好</string>
+    <string name="usage_advice_mild_tag">轻微偏久</string>
+    <string name="usage_advice_warn_tag">建议调整</string>
+    <string name="usage_advice_pending">积累佩戴与播放记录后，这里会结合你的音量与时长给出护耳建议。</string>
+    <string name="usage_advice_good" formatted="false">平均音量控制在 60% 以内，佩戴时长也比较适中。继续保持「音量不超过 60%、单次不超过 60 分钟」的习惯，对听力很友好。</string>
+    <string name="usage_advice_long">日均佩戴时间较长（超过 4 小时）。建议每连续聆听约 1 小时摘下耳机让耳道透气休息 5–10 分钟。</string>
+    <string name="usage_advice_loud" formatted="false">当前音量偏高或存在较多 80% 以上高音量播放。建议在嘈杂环境开启降噪并把音量调低至 60% 以下，避免损伤听力。</string>
+    <string name="usage_advice_both" formatted="false">音量偏高且佩戴时间较长，双重负荷较易引起听觉疲劳。建议先将音量降至 60% 以内，并每小时短暂摘下休息。</string>
+    <string name="usage_full_modes_title">各模式满电预计续航</string>
+    <string name="usage_full_empty_title">满电续航学习中</string>
+    <string name="usage_full_empty_body">完整使用耳机约一次后，将自动算出左右耳及各模式的满电续航。</string>
+    <string name="usage_storage_title">数据仅存于本机</string>
+    <string name="usage_storage_meta_one_day">已记录 1 天 · 保留近 30 天</string>
+    <string name="usage_storage_meta_days">已记录 %1$d 天 · 保留近 30 天</string>
+    <string name="usage_storage_meta_empty">自动保留近 30 天</string>
+    <string name="usage_storage_body">使用时长、音量与满电续航数据均仅保存在本机应用私有目录，不会上传任何服务器；不记录具体播放内容，超过 30 天的旧记录会自动清理。</string>
+    <string name="usage_storage_foot">卸载或「恢复初始状态」会一并清除</string>
+    <string name="usage_clear_action">清空使用记录</string>
+    <string name="usage_clear_title">清空使用记录？</string>
+    <string name="usage_clear_body">将清除本机保存的每日使用时长与音量统计，已学到的耳机满电续航不受影响。</string>
+    <string name="usage_clear_confirm">清空</string>
 </resources>

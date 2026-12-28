@@ -25,6 +25,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -80,6 +82,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -297,6 +300,11 @@ class PodsRepository(private val app: Application) {
         log("预计可用：$text")
         short?.let(diagnostics::batteryTime)
     }
+    private val usageStore = UsageStore(File(app.noBackupFilesDir, "usage_stats.txt"))
+    private val usageTracker = UsageTracker(usageStore.load())
+    private val _usage = MutableStateFlow(usageTracker.snapshot(LocalDate.now()))
+    /** 使用分析快照。与日志一样不放进 [UiState]，采样时不触发主页、弹窗和通知重画 */
+    val usage: StateFlow<UsageSnapshot> get() = _usage
 
     private val base = combine(btOn, pairedName, systemBattery, linked, support) { on, paired, sys, link, (old, known, noLocation) ->
         UiState(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, linked = link, oldSystem = old, knownLimited = known,
@@ -416,6 +424,7 @@ class PodsRepository(private val app: Application) {
         scope.launch { rememberCaseModel() }
         scope.launch { watchLowBattery() }
         scope.launch { watchBatteryTime() }
+        scope.launch { watchUsage() }
         scope.launch { watchEar() }
         scope.launch { watchEvents() }
         head.start()
@@ -507,6 +516,13 @@ class PodsRepository(private val app: Application) {
     }
 
     fun setBatteryTime(on: Boolean) = prefs.setBatteryTime(on)
+
+    /** 清空本机保存的使用分析历史记录（不影响已学到的满电续航曲线） */
+    fun clearUsage() {
+        usageTracker.clear()
+        _usage.value = usageTracker.snapshot(LocalDate.now())
+        scope.launch(Dispatchers.IO) { usageStore.clear() }
+    }
 
     private fun currentVersion() =
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
@@ -1196,6 +1212,95 @@ class PodsRepository(private val app: Application) {
                 batteryTime.value = time
                 if (time?.counting != true) break
                 delay(60_000)
+            }
+        }
+    }
+
+    /** 记录每日使用时长、聆听模式、听歌音量与满电续航。未佩戴且未播放时休眠，不耗电 */
+    private suspend fun watchUsage() {
+        val am = app.getSystemService(AudioManager::class.java)
+        val btTypes = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+        )
+        fun readAudio(): Pair<Boolean, Int?> {
+            if (finding.value) return false to null
+            val playing = runCatching {
+                am.isMusicActive && am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in btTypes }
+            }.getOrDefault(false)
+            if (!playing) return false to null
+            val pct = runCatching {
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                if (max <= 0) null else (am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max).toInt().coerceIn(0, 100)
+            }.getOrNull()
+            return true to pct
+        }
+        fun resolveFullCharge(s: UiState): FullChargeInfo? {
+            val connAddr = (s.aap.connection as? AapConnection.Connected)?.address
+            val connModel = s.aap.info?.modelNumber
+            if (connAddr != null) prefs.saveLastHeadset(connAddr, connModel)
+            val saved = prefs.lastHeadset()
+            val addr = connAddr ?: saved?.first ?: prefs.savedBatteryUseAddress()
+            val model = connModel ?: saved?.second ?: addr?.let { prefs.caseIdentity(it)?.model }
+            return fullChargeInfo(
+                model = model,
+                leftSaved = addr?.let { prefs.batteryUse(it, true) },
+                rightSaved = addr?.let { prefs.batteryUse(it, false) },
+            )
+        }
+        fun flush(today: LocalDate) {
+            val snap = usageTracker.snapshot(today)
+            _usage.value = snap
+            scope.launch(Dispatchers.IO) { usageStore.save(snap.days, today) }
+        }
+
+        // 启动时立刻加载已学到的满电续航，断开状态进入「使用分析」也能看到
+        val bootToday = LocalDate.now()
+        usageTracker.updateFullCharge(resolveFullCharge(state.value))
+        _usage.value = usageTracker.snapshot(bootToday)
+
+        state.distinctUntilChangedBy {
+            listOf(
+                it.aap.connection,
+                it.aap.info?.modelNumber,
+                wornEars(it),
+                it.limited,
+                it.batteryTime?.left?.full,
+                it.batteryTime?.right?.full,
+            )
+        }.collectLatest { s ->
+            val connected = s.aap.connection is AapConnection.Connected
+            val worn = connected && wornEars(s).any { it == true }
+            val full = resolveFullCharge(s)
+            if (!worn && !s.limited) {
+                val today = LocalDate.now()
+                val shouldFlush = usageTracker.record(
+                    nowMs = SystemClock.elapsedRealtime(),
+                    date = today,
+                    hour = LocalTime.now().hour,
+                    active = false,
+                    fullCharge = full,
+                )
+                if (shouldFlush) flush(today) else _usage.value = usageTracker.snapshot(today)
+                return@collectLatest
+            }
+            while (true) {
+                val today = LocalDate.now()
+                val (playing, vol) = readAudio()
+                val active = worn || playing
+                val shouldFlush = usageTracker.record(
+                    nowMs = SystemClock.elapsedRealtime(),
+                    date = today,
+                    hour = LocalTime.now().hour,
+                    active = active,
+                    playingAudio = playing,
+                    volumePercent = vol,
+                    fullCharge = full,
+                )
+                if (shouldFlush) flush(today) else _usage.value = usageTracker.snapshot(today)
+                delay(15_000)
             }
         }
     }

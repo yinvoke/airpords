@@ -48,7 +48,7 @@ fun appVersion(): String {
 /** 「其他」：常见问题、问题反馈、主页布局、语言、当前版本（连点五次开关调试模式）、检查更新、更新日志、项目主页 */
 @Composable
 fun ColumnScope.VersionContent(
-    state: UiState, actions: PodsActions, onFeedback: () -> Unit, onFaq: () -> Unit,
+    state: UiState, actions: PodsActions, onUsage: () -> Unit, onFeedback: () -> Unit, onFaq: () -> Unit,
 ) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -66,6 +66,7 @@ fun ColumnScope.VersionContent(
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
+            add { LinkRow(stringResource(R.string.page_usage), onClick = onUsage) }
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
             add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
             add {
