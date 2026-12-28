@@ -497,6 +497,7 @@
     <string name="usage_off">已关闭</string>
     <string name="usage_disable_action">关闭使用分析</string>
     <string name="usage_enable_action">开启使用分析</string>
+    <string name="usage_turn_on">重新开启</string>
     <string name="usage_disable_title">关闭使用分析？</string>
     <string name="usage_disable_body">关闭后将不再记录相关使用数据，届时将无法提供使用分析功能，关闭后本地历史使用数据将一并清除。</string>
     <string name="usage_disable_confirm">确认关闭</string>

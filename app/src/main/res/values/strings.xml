@@ -496,8 +496,9 @@
     <string name="usage_clear_body">Removes saved daily listening time and volume history on this phone. Learned battery endurance is kept.</string>
     <string name="usage_clear_confirm">Clear</string>
     <string name="usage_off">Off</string>
-    <string name="usage_disable_action">Turn off analysis</string>
-    <string name="usage_enable_action">Turn on analysis</string>
+    <string name="usage_disable_action">Turn Off Usage Analysis</string>
+    <string name="usage_enable_action">Turn On Usage Analysis</string>
+    <string name="usage_turn_on">Turn On</string>
     <string name="usage_disable_title">Turn off Usage Analysis?</string>
     <string name="usage_disable_body">Once turned off, usage data will no longer be recorded, Usage Analysis will be unavailable, and local historical usage data will be cleared.</string>
     <string name="usage_disable_confirm">Turn Off</string>
