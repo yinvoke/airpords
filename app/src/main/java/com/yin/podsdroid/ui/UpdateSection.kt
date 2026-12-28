@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -34,20 +35,28 @@ import com.yin.podsdroid.update.AppUpdate.Result
 
 /** 大字号时把检查结果放在下一行，保留完整的状态和版本号。 */
 @Composable
-internal fun UpdateLinkRow(title: String, value: String?, onClick: () -> Unit) {
+internal fun UpdateLinkRow(
+    title: String,
+    value: String?,
+    iconVector: ImageVector? = null,
+    iconWell: Boolean = false,
+    onClick: () -> Unit,
+) {
     if (value == null) {
-        LinkRow(title, onClick = onClick)
+        LinkRow(title, iconVector = iconVector, iconWell = iconWell, onClick = onClick)
         return
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val measurer = rememberTextMeasurer()
-        val available = maxWidth - Ds.s5 * 2 - Ds.s3 - Ds.s1 - 16.dp
+        val leading = if (iconVector != null) (if (iconWell) 30.dp else 20.dp) + Ds.s3 else 0.dp
+        val startPad = if (iconVector != null && iconWell) Ds.s4 else Ds.s5
+        val available = maxWidth - startPad - Ds.s5 - leading - Ds.s3 - Ds.s1 - 16.dp
         val needed = measurer.measure(title, Ds.Body).size.width + measurer.measure(value, Ds.Body).size.width
         if (needed > with(LocalDensity.current) { available.roundToPx() }) {
-            BaseRow(title, onClick, note = value) {
+            BaseRow(title, onClick, note = value, iconVector = iconVector, iconWell = iconWell) {
                 Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = LocalPalette.current.ink3)
             }
-        } else LinkRow(title, value, onClick = onClick)
+        } else LinkRow(title, value, iconVector = iconVector, iconWell = iconWell, onClick = onClick)
     }
 }
 

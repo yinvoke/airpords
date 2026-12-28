@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,10 +51,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,8 +81,8 @@ fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composabl
     Box(
         modifier
             .shadow(
-                if (p.dark) 0.dp else 20.dp, Ds.InnerShape, clip = false,
-                ambientColor = Color(0x66000000), spotColor = Color(0x66000000),
+                if (p.dark) 0.dp else 14.dp, Ds.InnerShape, clip = false,
+                ambientColor = Color(0x55000000), spotColor = Color(0x55000000),
             )
             .clip(Ds.InnerShape)
             .background(p.surface)
@@ -94,49 +92,34 @@ fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composabl
     )
 }
 
-internal val TileIcon = 22.dp
-
-/**
- * 图标加名称的小卡片。note 只在有事要提醒时才有。
- * @param stacked 图标放在名称上面；一行放不下时用，见 [tilesStacked]
- */
+/** 纵排功能小卡：左上浅灰圆形图标托、右上淡箭头、左下标题 */
 @Composable
 fun IconTile(
-    @DrawableRes icon: Int, title: String, stacked: Boolean, modifier: Modifier = Modifier, note: String? = null, onClick: () -> Unit,
+    @DrawableRes icon: Int,
+    title: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
-    Tile(onClick, modifier) { TileHead(icon, title, stacked, note = note) }
-}
-
-/** 小卡片里的图标和名称 */
-@Composable
-internal fun TileHead(@DrawableRes icon: Int, title: String, stacked: Boolean, modifier: Modifier = Modifier, note: String? = null) {
     val p = LocalPalette.current
-    val words: @Composable () -> Unit = {
-        Column {
-            // 竖着放还放不下的长单词，断开时带上连字符
-            Text(title, style = if (stacked) Ds.FieldTitle.copy(hyphens = Hyphens.Auto) else Ds.FieldTitle, color = p.ink)
-            if (note != null) Text(note, style = Ds.Foot, color = p.ink2)
+    Tile(onClick, modifier) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .heightIn(min = 88.dp)
+                .padding(start = Ds.s4, end = 14.dp, top = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.size(34.dp).background(p.ghost, Ds.FullShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), null, Modifier.size(19.dp), tint = p.ink)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = p.ink3)
+            }
+            Spacer(Modifier.height(Ds.s3))
+            Text(title, style = Ds.FieldTitle.copy(hyphens = Hyphens.Auto), color = p.ink)
         }
     }
-    val inside = modifier.fillMaxWidth().heightIn(min = Ds.Tile).padding(start = Ds.s4, end = Ds.s3, top = Ds.s3, bottom = Ds.s3)
-    if (stacked) Column(inside, verticalArrangement = Arrangement.Center) {
-        Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
-        Spacer(Modifier.height(Ds.s2))
-        words()
-    } else Row(inside, verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(icon), null, Modifier.size(TileIcon), tint = p.ink)
-        Spacer(Modifier.width(Ds.s2))
-        words()
-    }
-}
-
-/** 两张并排的小卡片里，只要有一个名称的单词会从中间断开（中文是整个名称放不进一行），就全部改成竖着放 */
-@Composable
-fun tilesStacked(titles: List<String>): Boolean {
-    val measurer = rememberTextMeasurer()
-    val width = (LocalConfiguration.current.screenWidthDp.dp - Ds.Margin * 2 - Ds.s3) / 2 - Ds.s4 - TileIcon - Ds.s2 - Ds.s3
-    val room = with(LocalDensity.current) { width.toPx() }
-    return titles.any { title -> title.split(' ').any { measurer.measure(it, Ds.FieldTitle).size.width > room } }
 }
 
 /** 卡片上方的小标题。note 是标题下面一行小字说明，比标题小一号、不加粗，和标题分得开 */
@@ -186,18 +169,33 @@ fun BaseRow(
     /** 标题下面的一段说明；有说明时行会变高，说明自动换行 */
     note: String? = null,
     @DrawableRes icon: Int? = null,
+    iconVector: ImageVector? = null,
+    /** 图标外面包一层浅灰圆形底托 */
+    iconWell: Boolean = false,
     trailing: @Composable RowScope.() -> Unit,
 ) {
+    val p = LocalPalette.current
+    val hasIcon = icon != null || iconVector != null
     Row(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = Ds.Row)
-            .padding(horizontal = Ds.s5),
+            .padding(start = if (hasIcon && iconWell) Ds.s4 else Ds.s5, end = Ds.s5),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = titleColor)
+        if (hasIcon) {
+            val drawIcon: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { sz ->
+                if (icon != null) Icon(painterResource(icon), null, Modifier.size(sz), tint = titleColor)
+                else if (iconVector != null) Icon(iconVector, null, Modifier.size(sz), tint = titleColor)
+            }
+            if (iconWell) {
+                Box(Modifier.size(30.dp).background(p.ghost, Ds.FullShape), contentAlignment = Alignment.Center) {
+                    drawIcon(18.dp)
+                }
+            } else {
+                drawIcon(20.dp)
+            }
             Spacer(Modifier.width(Ds.s3))
         }
         if (note != null) {
@@ -273,10 +271,12 @@ fun LinkRow(
     value: String? = null,
     lines: Int = 1,
     @DrawableRes icon: Int? = null,
+    iconVector: ImageVector? = null,
+    iconWell: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
-    BaseRow(title, icon = icon, onClick = onClick) {
+    BaseRow(title, icon = icon, iconVector = iconVector, iconWell = iconWell, onClick = onClick) {
         if (value != null) {
             Text(
                 value, style = Ds.Body, color = p.ink2, maxLines = lines, overflow = TextOverflow.Ellipsis,

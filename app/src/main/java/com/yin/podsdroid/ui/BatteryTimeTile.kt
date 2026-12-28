@@ -103,8 +103,8 @@ internal fun BatteryTimeCapsule(state: UiState, modifier: Modifier = Modifier, o
             .fillMaxWidth()
             .heightIn(min = Ds.Touch)
             .shadow(
-                if (p.dark) 0.dp else 20.dp, Ds.FullShape, clip = false,
-                ambientColor = Color(0x66000000), spotColor = Color(0x66000000),
+                if (p.dark) 0.dp else 14.dp, Ds.FullShape, clip = false,
+                ambientColor = Color(0x55000000), spotColor = Color(0x55000000),
             )
             .clip(Ds.FullShape)
             .background(p.surface)
@@ -112,12 +112,12 @@ internal fun BatteryTimeCapsule(state: UiState, modifier: Modifier = Modifier, o
             .padding(horizontal = Ds.s4, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_tile_time), null, Modifier.size(18.dp), tint = p.ink)
+        Icon(painterResource(R.drawable.ic_tile_time), null, Modifier.size(17.dp), tint = p.ink2)
         Spacer(Modifier.width(Ds.s2))
         Text(
             stringResource(R.string.battery_time),
-            style = Ds.FieldTitle.copy(fontSize = 14.sp),
-            color = p.ink,
+            style = Ds.Detail,
+            color = p.ink2,
             maxLines = 1,
         )
         Spacer(Modifier.width(Ds.s3))
@@ -125,7 +125,7 @@ internal fun BatteryTimeCapsule(state: UiState, modifier: Modifier = Modifier, o
             Text(
                 stringResource(R.string.time_needs_use),
                 modifier = Modifier.weight(1f),
-                style = Ds.Label,
+                style = Ds.Label.copy(fontWeight = FontWeight.Normal),
                 color = p.ink2,
                 textAlign = TextAlign.End,
                 maxLines = 1,
@@ -135,7 +135,7 @@ internal fun BatteryTimeCapsule(state: UiState, modifier: Modifier = Modifier, o
             Text(
                 capsuleSummaryText(time?.left?.time, leftLevel, time?.right?.time, rightLevel),
                 modifier = Modifier.weight(1f),
-                style = Ds.Label.copy(fontSize = 13.5.sp, fontFeatureSettings = "tnum"),
+                style = Ds.Detail.copy(fontSize = 13.5.sp, fontFeatureSettings = "tnum"),
                 textAlign = TextAlign.End,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -160,15 +160,13 @@ private fun capsuleSummaryText(
     val rText = earTimeText(right)
     val lColor = capsuleValueColor(left, leftLevel)
     val rColor = capsuleValueColor(right, rightLevel)
-    val lBold = left is EarTime.Left || left == EarTime.Charging
-    val rBold = right is EarTime.Left || right == EarTime.Charging
     return buildAnnotatedString {
-        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Medium)) { append("$lShort\u00a0") }
-        withStyle(SpanStyle(color = lColor, fontWeight = if (lBold) FontWeight.SemiBold else FontWeight.Medium)) {
+        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Normal)) { append("$lShort\u00a0") }
+        withStyle(SpanStyle(color = lColor, fontWeight = FontWeight.Normal)) {
             append(lText.replace(' ', '\u00a0'))
         }
-        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Medium)) { append(" · $rShort\u00a0") }
-        withStyle(SpanStyle(color = rColor, fontWeight = if (rBold) FontWeight.SemiBold else FontWeight.Medium)) {
+        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Normal)) { append(" · $rShort\u00a0") }
+        withStyle(SpanStyle(color = rColor, fontWeight = FontWeight.Normal)) {
             append(rText.replace(' ', '\u00a0'))
         }
     }
