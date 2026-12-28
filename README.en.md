@@ -29,6 +29,16 @@ Free, open source, no ads, no root
   </tr>
 </table>
 
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="design/readme/screenshots/en/battery.jpg" width="210" alt="Time left: per-ear remaining time, depletion timeline, and endurance by mode"><br>Time left</td>
+    <td align="center"><img src="design/readme/screenshots/en/usage.jpg" width="210" alt="Usage Analysis: listening time, volume distribution, and hearing guidance"><br>Usage Analysis</td>
+    <td align="center"><img src="design/readme/screenshots/en/home_custom.jpg" width="210" alt="Customize Home: switch home layout and drag to reorder entries"><br>Customize Home</td>
+  </tr>
+</table>
+</div>
+
 > [!IMPORTANT]
 > **Full features require Android 17 or later.** Android 12 to 16 can install the app but cannot open the AirPods control channel, so it only shows the battery level the system can read. Noise control modes and AirPods settings are unavailable.
 
@@ -70,7 +80,6 @@ AirPods models support different settings. The app only shows the ones yours sup
 <br>
 <table>
   <tr>
-    <td align="center"><img src="design/readme/screenshots/en/battery.jpg" width="210" alt="Time left: per-ear remaining time, depletion timeline, and endurance by mode"><br>Time left</td>
     <td align="center"><img src="design/readme/screenshots/en/audio.jpg" width="210" alt="Audio: Personalized Volume, Conversation Awareness, equalizer and microphone"><br>Audio</td>
     <td align="center"><img src="design/readme/screenshots/en/gestures.jpg" width="210" alt="Controls and gestures: the modes the stem cycles through, and call controls"><br>Controls &amp; Gestures</td>
   </tr>

@@ -29,6 +29,16 @@
   </tr>
 </table>
 
+<div align="center">
+<table>
+  <tr>
+    <td align="center"><img src="design/readme/screenshots/battery.jpg" width="210" alt="预计可用：双耳剩余时间、分格耗尽条和各模式可用对照"><br>预计可用</td>
+    <td align="center"><img src="design/readme/screenshots/usage.jpg" width="210" alt="使用分析：佩戴时长、音量区间分布和护耳建议"><br>使用分析</td>
+    <td align="center"><img src="design/readme/screenshots/home_custom.jpg" width="210" alt="自定义主页：切换主页布局并拖拽调整功能顺序"><br>自定义主页</td>
+  </tr>
+</table>
+</div>
+
 > [!IMPORTANT]
 > **完整功能需要 Android 17 或更高版本。** Android 12 到 16 也能安装，但打不开 AirPods 的控制通道，App 只显示系统能读到的电量，不能切换降噪模式和修改耳机设置。
 
@@ -70,7 +80,6 @@
 <br>
 <table>
   <tr>
-    <td align="center"><img src="design/readme/screenshots/battery.jpg" width="210" alt="预计可用：双耳剩余时间、分格耗尽条和各模式可用对照"><br>预计可用</td>
     <td align="center"><img src="design/readme/screenshots/audio.jpg" width="210" alt="音频与路径：个性化音量、对话感知、均衡器和麦克风"><br>音频与路径</td>
     <td align="center"><img src="design/readme/screenshots/gestures.jpg" width="210" alt="控制与手势：按住耳柄切换的模式和通话控制"><br>控制与手势</td>
   </tr>
