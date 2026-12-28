@@ -142,13 +142,6 @@ fun ColumnScope.VersionContent(
                     onChange = actions.smartScan,
                 )
             }
-            if (!state.oldSystem) add {
-                ToggleRow(
-                    stringResource(R.string.battery_estimate), state.settings.batteryTime,
-                    note = stringResource(R.string.battery_estimate_note),
-                    onChange = actions.batteryTime,
-                )
-            }
         })
     }
     ResetSection(actions.reset)

@@ -27,13 +27,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yin.podsdroid.FullChargeInfo
 import com.yin.podsdroid.R
+import com.yin.podsdroid.UiState
 import com.yin.podsdroid.UsageSnapshot
 import com.yin.podsdroid.aap.ListeningMode
 import kotlinx.coroutines.flow.StateFlow
 
-/** 「电池健康」页：展示左右耳各模式的满电预计续航 */
+/** 「电池健康」页：展示左右耳各模式的满电预计续航，并提供主页「电量预估」开关 */
 @Composable
-fun ColumnScope.BatteryHealthContent(usageFlow: StateFlow<UsageSnapshot>) {
+fun ColumnScope.BatteryHealthContent(
+    state: UiState,
+    usageFlow: StateFlow<UsageSnapshot>,
+    onBatteryTime: (Boolean) -> Unit,
+) {
     val snapshot by usageFlow.collectAsStateWithLifecycle()
     val fullCharge = snapshot.fullCharge
     val p = LocalPalette.current
@@ -79,6 +84,18 @@ fun ColumnScope.BatteryHealthContent(usageFlow: StateFlow<UsageSnapshot>) {
         }
         FullChargeTablePanel(fullCharge)
         Hint(stringResource(R.string.battery_health_hint))
+    }
+
+    if (!state.oldSystem) {
+        Spacer(Modifier.height(Ds.s5))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            ToggleRow(
+                stringResource(R.string.battery_estimate),
+                state.settings.batteryTime,
+                note = stringResource(R.string.battery_estimate_note),
+                onChange = onBatteryTime,
+            )
+        }
     }
 }
 
