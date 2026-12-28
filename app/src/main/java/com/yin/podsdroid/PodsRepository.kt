@@ -506,6 +506,8 @@ class PodsRepository(private val app: Application) {
         syncScan()
     }
 
+    fun setBatteryTime(on: Boolean) = prefs.setBatteryTime(on)
+
     private fun currentVersion() =
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
 
@@ -1011,7 +1013,7 @@ class PodsRepository(private val app: Application) {
                 val shown = visibleBroadcast(broadcast, linked.value, state.connection)
                 appendLine("Battery sources L/R/C=${batterySources(state.battery, shown)} system=${systemBattery.value ?: "?"}")
                 if (this@PodsRepository.state.value.limited) appendLine("Limited mode=true")
-                appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert} smartScan=$smartScan")
+                appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert} smartScan=$smartScan batteryTime=${settings.batteryTime}")
                 append("System overlay=${status { ConnectPopup.canShow(app) }} notifications=${status { Notifications.canPost(app) }}")
                 append(" batteryExempt=${status { KeepAlive.isIgnoringBatteryOptimizations(app) }} autoStart=${status { KeepAlive.isAutoStartAllowed(app) }}")
                 append(" autoWake=${status { AutoWake.isOn(app, currentDevice?.address) }}")
@@ -1186,7 +1188,8 @@ class PodsRepository(private val app: Application) {
     /** 算还能用多久。戴着时每分钟重算一次，电量没掉到下一格时间也会往下走 */
     private suspend fun watchBatteryTime() {
         state.distinctUntilChangedBy {
-            listOf(it.aap.connection, it.aap.info, it.aap.battery, it.aap.reportedMode, wornEars(it))
+            if (!it.settings.batteryTime) listOf(false)
+            else listOf(true, it.aap.connection, it.aap.info, it.aap.battery, it.aap.reportedMode, wornEars(it))
         }.collectLatest { s ->
             while (true) {
                 val time = batteryTimer.update(s, SystemClock.elapsedRealtime())

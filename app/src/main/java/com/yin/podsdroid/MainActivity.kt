@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
             debug = repo::setDebug,
             hideRecents = { on -> repo.setHideRecents(on); applyHideRecents(on) },
             smartScan = repo::setSmartScan,
+            batteryTime = repo::setBatteryTime,
             homeList = repo::setHomeList,
             headGestures = repo::setHeadGestures,
             practiceHead = repo::practiceHead,

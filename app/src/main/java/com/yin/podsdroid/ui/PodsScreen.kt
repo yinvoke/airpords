@@ -148,6 +148,8 @@ class PodsActions(
     val hideRecents: (Boolean) -> Unit,
     /** 省电扫描（实验性） */
     val smartScan: (Boolean) -> Unit,
+    /** 电量预估（实验性） */
+    val batteryTime: (Boolean) -> Unit,
     /** 主页用列表（true）还是卡片（false） */
     val homeList: (Boolean) -> Unit,
     /** 来电时用头部姿势；打开前要先拿到电话权限 */
@@ -195,6 +197,8 @@ fun PodsScreen(
     LaunchedEffect(page) { if (page != Page.Find) { actions.find(false); actions.ringCase(false) } }
     val debug = state.settings.debug
     LaunchedEffect(debug) { if (!debug && page == Page.Logs) page = Page.Main }
+    val batteryTimeOn = state.settings.batteryTime
+    LaunchedEffect(batteryTimeOn) { if (!batteryTimeOn && page == Page.Battery) page = Page.Main }
 
     Box(Modifier.fillMaxSize().background(p.background)) {
         AnimatedContent(page, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "page") { current ->
@@ -270,9 +274,10 @@ private fun MainPage(
         val canRecordPlace = remember(tick) { LastPlace.canRecord(ctx) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
             val list = state.settings.homeList
+            val showBatteryTime = connected && state.settings.batteryTime
             Header(state, onAbout = { onOpen(Page.About) }.takeIf { connected })
-            Stage(state, tightBottom = connected)
-            if (connected) {
+            Stage(state, tightBottom = showBatteryTime)
+            if (showBatteryTime) {
                 BatteryTimeCapsule(state) { onOpen(Page.Battery) }
             }
             // 提示可以关掉；但定位关着、读不到电量时还要靠它告诉用户去打开定位
@@ -284,7 +289,7 @@ private fun MainPage(
                 }
             } else if (!connected) StatusPanel(state, actions.reconnect)
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
-                ModeDock(state, actions, topPadding = Ds.s4) { onOpen(Page.Feedback) }
+                ModeDock(state, actions, topPadding = if (showBatteryTime) Ds.s4 else Ds.s6) { onOpen(Page.Feedback) }
             }
             // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
             val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }

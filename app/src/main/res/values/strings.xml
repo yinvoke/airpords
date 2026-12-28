@@ -356,6 +356,8 @@
     <string name="compat_scan">Compatibility Mode</string>
     <string name="compat_scan_locked">This option can\'t be turned off. The app won\'t work properly without it</string>
     <string name="smart_scan_note">Reduces battery use by optimizing how the app communicates with your AirPods. Turn this off if anything looks wrong</string>
+    <string name="battery_estimate">Battery Estimate</string>
+    <string name="battery_estimate_note">Estimates remaining listening time from your usage. Turn off to hide it from the home screen</string>
     <string name="lock_title">Lock in Recents</string>
     <string name="got_it">Got It</string>
     <string name="lock_steps_xiaomi">1. Swipe up from the bottom of the screen and hold to open Recents\n2. Press and hold the AirPords card\n3. Tap the lock icon. A small lock on the card means it worked</string>
