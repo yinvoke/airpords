@@ -435,11 +435,12 @@
 
     <!-- Usage Analysis -->
     <string name="page_usage">Usage Analysis</string>
+    <string name="page_battery_health">Battery Health</string>
+    <string name="battery_health_hint">Estimated from actual discharge patterns during daily use. Accuracy improves over time.</string>
     <string name="usage_period_day">Day</string>
     <string name="usage_period_week">7 Days</string>
     <string name="usage_period_month">30 Days</string>
     <string name="usage_health_caption">Hearing Health</string>
-    <string name="usage_battery_caption">Battery Health · Full Charge</string>
     <string name="usage_card_time">Listening Time</string>
     <string name="usage_card_volume">Avg Volume</string>
     <string name="usage_vs_yesterday">vs yesterday</string>

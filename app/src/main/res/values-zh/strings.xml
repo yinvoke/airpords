@@ -434,11 +434,12 @@
 
     <!-- 使用分析 -->
     <string name="page_usage">使用分析</string>
+    <string name="page_battery_health">电池健康</string>
+    <string name="battery_health_hint">根据日常佩戴中的实际耗电规律估算，使用越久越贴近真实续航</string>
     <string name="usage_period_day">今日</string>
     <string name="usage_period_week">近 7 天</string>
     <string name="usage_period_month">近 30 天</string>
     <string name="usage_health_caption">听力健康</string>
-    <string name="usage_battery_caption">电池健康 · 满电续航</string>
     <string name="usage_card_time">使用时长</string>
     <string name="usage_card_volume">平均音量</string>
     <string name="usage_vs_yesterday">较昨日</string>
