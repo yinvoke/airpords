@@ -28,6 +28,8 @@ import android.widget.Toast
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -831,11 +834,14 @@ private val faq = listOf(
     ),
     R.string.faq_group_battery to listOf(
         R.string.faq_q5 to R.string.faq_a5,
+        R.string.faq_q13 to R.string.faq_a13,
+        R.string.faq_q14 to R.string.faq_a14,
         R.string.faq_q6 to R.string.faq_a6,
         R.string.faq_q7 to R.string.faq_a7,
         R.string.faq_q8 to R.string.faq_a8,
     ),
     R.string.faq_group_support to listOf(
+        R.string.faq_q15 to R.string.faq_a15,
         R.string.faq_q9 to R.string.faq_a9,
         R.string.faq_q10 to R.string.faq_a10,
         R.string.faq_q11 to R.string.faq_a11,
@@ -846,15 +852,38 @@ private val faq = listOf(
 @Composable
 fun ColumnScope.FaqContent() {
     val p = LocalPalette.current
+    var expanded by rememberSaveable { mutableStateOf<Int?>(null) }
     faq.forEach { (group, items) ->
         Caption(stringResource(group))
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
             Rows(items.map { (q, a) ->
                 {
-                    Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4)) {
-                        Text(stringResource(q), style = Ds.Title, color = p.ink)
-                        Spacer(Modifier.height(Ds.s2))
-                        Text(stringResource(a), style = Ds.Body, color = p.ink2)
+                    val open = expanded == q
+                    val angle by animateFloatAsState(if (open) 180f else 0f, label = "faqArrow")
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = if (open) null else q }
+                            .padding(horizontal = Ds.s5, vertical = Ds.s4),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(q), Modifier.weight(1f), style = Ds.FieldTitle, color = p.ink)
+                            Spacer(Modifier.width(Ds.s3))
+                            Icon(
+                                Icons.Rounded.KeyboardArrowDown,
+                                null,
+                                Modifier.size(20.dp).graphicsLayer { rotationZ = angle },
+                                tint = p.ink3,
+                            )
+                        }
+                        AnimatedVisibility(open) {
+                            Text(
+                                stringResource(a),
+                                modifier = Modifier.padding(top = Ds.s2),
+                                style = Ds.Detail,
+                                color = p.ink2,
+                            )
+                        }
                     }
                 }
             })
