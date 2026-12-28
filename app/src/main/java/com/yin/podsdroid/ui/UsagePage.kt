@@ -162,12 +162,16 @@ fun ColumnScope.UsageContent(
         onSelectBar = { idx -> selectedBar = if (selectedBar == idx) null else idx },
     )
 
-    // 2. 本地存储告知与管理操作
+    // 2. 本地存储告知与清除记录
     LocalStorageNotice(
         recordedDays = snapshot.recordedDays,
-        enabled = enabled,
         onClear = { confirmClear = true },
-        onToggle = { if (enabled) confirmDisable = true else onToggleEnabled(true) },
+    )
+
+    // 3. 底部醒目按钮：关闭 / 开启使用分析
+    UsageToggleButton(
+        enabled = enabled,
+        onClick = { if (enabled) confirmDisable = true else onToggleEnabled(true) },
     )
 }
 
@@ -192,7 +196,7 @@ private fun UsagePausedBanner(onEnable: () -> Unit) {
                     .clickable(onClick = onEnable)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Text(stringResource(R.string.usage_enable_action), style = Ds.Foot.copy(fontWeight = FontWeight.SemiBold), color = p.onInk, maxLines = 1)
+                Text(stringResource(R.string.usage_turn_on), style = Ds.Foot.copy(fontWeight = FontWeight.SemiBold), color = p.onInk, maxLines = 1)
             }
         }
     }
@@ -900,9 +904,7 @@ private fun EmptyNoteBlock(title: String, body: String, modifier: Modifier = Mod
 @Composable
 private fun LocalStorageNotice(
     recordedDays: Int,
-    enabled: Boolean,
     onClear: () -> Unit,
-    onToggle: () -> Unit,
 ) {
     val p = LocalPalette.current
     Column(
@@ -924,24 +926,38 @@ private fun LocalStorageNotice(
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
         Spacer(Modifier.height(9.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.usage_clear_action),
                 Modifier.clickable(enabled = recordedDays > 0, onClick = onClear).padding(vertical = 2.dp),
                 style = Ds.Foot.copy(fontWeight = FontWeight.Medium),
                 color = if (recordedDays > 0) p.ink2 else p.ink3,
             )
-            Text(
-                stringResource(if (enabled) R.string.usage_disable_action else R.string.usage_enable_action),
-                Modifier.clickable(onClick = onToggle).padding(vertical = 2.dp),
-                style = Ds.Foot.copy(fontWeight = FontWeight.Medium),
-                color = if (enabled) p.ink2 else p.ink,
-            )
         }
+    }
+}
+
+@Composable
+private fun UsageToggleButton(enabled: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val bg = if (enabled) p.danger else p.ink
+    val fg = if (enabled) Color.White else p.onInk
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Ds.Margin)
+            .padding(top = Ds.s4)
+            .height(Ds.Row)
+            .clip(Ds.FullShape)
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            stringResource(if (enabled) R.string.usage_disable_action else R.string.usage_enable_action),
+            style = Ds.Title,
+            color = fg,
+        )
     }
 }
 
