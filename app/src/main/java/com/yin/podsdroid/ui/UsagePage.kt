@@ -911,7 +911,7 @@ private fun LocalStorageNotice(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = Ds.Margin)
-            .padding(top = 18.dp)
+            .padding(top = 56.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(p.ghost)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -940,24 +940,15 @@ private fun LocalStorageNotice(
 @Composable
 private fun UsageToggleButton(enabled: Boolean, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val bg = if (enabled) p.danger else p.ink
-    val fg = if (enabled) Color.White else p.onInk
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Ds.Margin)
-            .padding(top = Ds.s4)
-            .height(Ds.Row)
-            .clip(Ds.FullShape)
-            .background(bg)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            stringResource(if (enabled) R.string.usage_disable_action else R.string.usage_enable_action),
-            style = Ds.Title,
-            color = fg,
-        )
+    Spacer(Modifier.height(Ds.s5))
+    Panel(Modifier.padding(horizontal = Ds.Margin)) {
+        Rows(listOf {
+            BaseRow(
+                stringResource(if (enabled) R.string.usage_disable_action else R.string.usage_enable_action),
+                onClick = onClick,
+                titleColor = if (enabled) p.danger else p.ink,
+            ) {}
+        })
     }
 }
 
