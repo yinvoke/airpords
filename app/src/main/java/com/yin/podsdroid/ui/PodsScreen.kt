@@ -271,8 +271,8 @@ private fun MainPage(
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
             val list = state.settings.homeList
             Header(state, onAbout = { onOpen(Page.About) }.takeIf { connected })
-            Stage(state, tightBottom = connected && !list)
-            if (connected && !list) {
+            Stage(state, tightBottom = connected)
+            if (connected) {
                 BatteryTimeCapsule(state) { onOpen(Page.Battery) }
             }
             // 提示可以关掉；但定位关着、读不到电量时还要靠它告诉用户去打开定位
@@ -284,13 +284,13 @@ private fun MainPage(
                 }
             } else if (!connected) StatusPanel(state, actions.reconnect)
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
-                ModeDock(state, actions, topPadding = if (list) Ds.s6 else Ds.s4) { onOpen(Page.Feedback) }
+                ModeDock(state, actions, topPadding = Ds.s4) { onOpen(Page.Feedback) }
             }
             // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
             val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
             val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
             if (list) {
-                if (connected) DeviceRows(state, onOpen)
+                HomeRows(state, popupNote, placeNote, onOpen)
             } else {
                 val stacked = tilesStacked(listOf(R.string.page_audio, R.string.page_gestures, R.string.page_background, R.string.find_title).map { stringResource(it) })
                 if (connected) DeviceTiles(state, stacked, onOpen)
@@ -298,11 +298,6 @@ private fun MainPage(
             }
             Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
                 Rows(buildList {
-                    // 列表布局：一直都在的入口全放这一张，不再切开
-                    if (list) {
-                        add { LinkRow(stringResource(R.string.page_background), popupNote) { onOpen(Page.Background) } }
-                        if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote) { onOpen(Page.Find) } }
-                    }
                     add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
                     add {
                         UpdateLinkRow(
@@ -718,17 +713,24 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
  */
 private fun showFind(state: UiState) = state.pairedDevice != null || !state.bluetoothOn
 
-/** 列表布局里连着耳机才有的几行，断开后不显示 */
+/** 列表布局里的主要功能入口：连着时是四行，断开后只留弹窗与通知、查找，和卡片布局一一对应 */
 @Composable
-private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
-    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
+private fun HomeRows(
+    state: UiState,
+    popupNote: String?,
+    placeNote: String?,
+    onOpen: (Page) -> Unit,
+) {
+    val connected = state.aap.connection is AapConnection.Connected
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s5)) {
         Rows(buildList {
-            add {
-                LinkRow(stringResource(R.string.battery_time), earTimesText(state.batteryTime), lines = 2) { onOpen(Page.Battery) }
+            if (connected) {
+                add { LinkRow(stringResource(R.string.page_audio), icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) } }
+                // 这一页的两组设置这个型号都没有时，入口也不放
+                if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures), icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) } }
             }
-            add { LinkRow(stringResource(R.string.page_audio)) { onOpen(Page.Audio) } }
-            // 这一页的两组设置这个型号都没有时，入口也不放
-            if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures)) { onOpen(Page.Gestures) } }
+            add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup) { onOpen(Page.Background) } }
+            if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find) { onOpen(Page.Find) } }
         })
     }
 }

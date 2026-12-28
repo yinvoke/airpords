@@ -177,7 +177,7 @@ fun RowLine() {
     Box(Modifier.fillMaxWidth().padding(horizontal = Ds.s5).height(1.dp).background(LocalPalette.current.line))
 }
 
-/** 一行的基本样式：左标题，右边放任意内容 */
+/** 一行的基本样式：左图标（可选）与标题，右边放任意内容 */
 @Composable
 fun BaseRow(
     title: String,
@@ -185,6 +185,7 @@ fun BaseRow(
     titleColor: Color = LocalPalette.current.ink,
     /** 标题下面的一段说明；有说明时行会变高，说明自动换行 */
     note: String? = null,
+    @DrawableRes icon: Int? = null,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -195,6 +196,10 @@ fun BaseRow(
             .padding(horizontal = Ds.s5),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, Modifier.size(20.dp), tint = titleColor)
+            Spacer(Modifier.width(Ds.s3))
+        }
         if (note != null) {
             Column(Modifier.weight(1f).padding(vertical = Ds.s3)) {
                 Text(title, style = Ds.Body, color = titleColor)
@@ -263,9 +268,15 @@ fun ChoiceRow(title: String, options: List<Pair<Int, String>>, selected: Int, on
 
 /** 右边显示值和箭头，点了进下一级或弹对话框。[lines] 是值最多占几行 */
 @Composable
-fun LinkRow(title: String, value: String? = null, lines: Int = 1, onClick: () -> Unit) {
+fun LinkRow(
+    title: String,
+    value: String? = null,
+    lines: Int = 1,
+    @DrawableRes icon: Int? = null,
+    onClick: () -> Unit,
+) {
     val p = LocalPalette.current
-    BaseRow(title, onClick = onClick) {
+    BaseRow(title, icon = icon, onClick = onClick) {
         if (value != null) {
             Text(
                 value, style = Ds.Body, color = p.ink2, maxLines = lines, overflow = TextOverflow.Ellipsis,
