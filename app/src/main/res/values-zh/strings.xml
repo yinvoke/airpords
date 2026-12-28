@@ -68,6 +68,8 @@
     <string name="system_record">系统记录</string>
     <string name="left">左耳</string>
     <string name="right">右耳</string>
+    <string name="left_short">左</string>
+    <string name="right_short">右</string>
     <string name="case_label">充电盒</string>
 
     <!-- Status panel -->
@@ -369,6 +371,13 @@
     <string name="time_minutes">%1$d 分钟</string>
     <string name="time_under_10">&lt;10 分钟</string>
     <string name="time_not_worn">未佩戴</string>
+    <string name="time_estimating">评估中</string>
+    <string name="time_estimating_sub">还需使用一会儿</string>
+    <string name="time_until">可用至 %1$s</string>
+    <string name="time_depletion">预计耗尽时间</string>
+    <string name="time_rough_badge">初步预估</string>
+    <string name="time_current_badge">当前</string>
+    <string name="time_learning_note">继续佩戴耳机一段时间，记录到足够的电量变化后，这里会自动显示预计剩余时长与各模式对照。</string>
     <string name="time_pair">左 %1$s · 右 %2$s</string>
     <string name="time_needs_use">使用一段时间后可预估</string>
     <string name="time_rough_hint">使用一段时间后，预估会逐渐变准</string>
@@ -376,6 +385,7 @@
     <string name="time_full">充满电</string>
     <string name="time_per_ten" formatted="false">每用 10%</string>
     <string name="caption_by_mode">各模式可用</string>
+    <string name="caption_full_by_mode">充满电预计续航</string>
     <string name="caption_battery_life">续航情况</string>
     <string name="ch_status">耳机电量</string>
     <string name="ch_status_desc">耳机连接期间持续显示电量</string>

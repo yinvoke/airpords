@@ -69,6 +69,8 @@
     <string name="system_record">From system</string>
     <string name="left">Left</string>
     <string name="right">Right</string>
+    <string name="left_short">L</string>
+    <string name="right_short">R</string>
     <string name="case_label">Case</string>
 
     <!-- Status panel -->
@@ -370,6 +372,13 @@
     <string name="time_minutes">%1$d min</string>
     <string name="time_under_10">&lt;10 min</string>
     <string name="time_not_worn">Not worn</string>
+    <string name="time_estimating">Learning</string>
+    <string name="time_estimating_sub">Needs more use</string>
+    <string name="time_until">Until %1$s</string>
+    <string name="time_depletion">Depletion timeline</string>
+    <string name="time_rough_badge">Rough</string>
+    <string name="time_current_badge">Now</string>
+    <string name="time_learning_note">Keep wearing your AirPods for a little while. Once enough battery drop is observed, remaining time and mode comparisons will appear here.</string>
     <string name="time_pair">L %1$s · R %2$s</string>
     <string name="time_needs_use">Available after some use</string>
     <string name="time_rough_hint">Gets more accurate the more you use them</string>
@@ -377,6 +386,7 @@
     <string name="time_full">Full charge</string>
     <string name="time_per_ten" formatted="false">Per 10%</string>
     <string name="caption_by_mode">In each mode</string>
+    <string name="caption_full_by_mode">Full charge by mode</string>
     <string name="caption_battery_life">Battery life</string>
     <string name="ch_status">AirPods Battery</string>
     <string name="ch_status_desc">Shows the battery level while your AirPods are connected</string>

@@ -112,7 +112,7 @@ class BatteryTimeTest {
         fun drain(from: Int, to: Int, start: Long) = t.use(from, to, start, 120_000)
         var now = drain(100, 95, 0)
         val waiting = t.update(state(95, 95), now - 1)!!
-        assertTrue(waiting.needsUse && waiting.left.byMode == null && waiting.left.full == null)
+        assertTrue(waiting.needsUse && waiting.left.byMode == null && waiting.left.full == null && waiting.left.fullByMode == null)
         now = drain(94, 91, now)
         val shown = t.update(state(90, 90), now)!!
         assertTrue("$shown", left(shown) in 180..240 && shown.left.rough && !shown.needsUse)
@@ -146,6 +146,9 @@ class BatteryTimeTest {
         assertEquals(EarTime.Charging, charging.time)
         assertNull(charging.byMode)
         assertTrue("$charging", charging.full!! in 270..330)
+        // 充满电各模式续航：关闭模式比降噪更长，当前模式与 full 一致
+        assertEquals(charging.full, charging.fullByMode!![1])
+        assertTrue("${charging.fullByMode}", charging.fullByMode[0] > charging.fullByMode[1])
         assertTrue(left(t.update(state(100, 100), now + 1)) in 270..330)
         // App 重新打开后也还在
         assertTrue(left(timer().update(state(100, 100), 0)) in 270..330)

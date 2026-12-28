@@ -269,8 +269,12 @@ private fun MainPage(
         val overlay = remember(tick) { ConnectPopup.canShow(ctx) }
         val canRecordPlace = remember(tick) { LastPlace.canRecord(ctx) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
+            val list = state.settings.homeList
             Header(state, onAbout = { onOpen(Page.About) }.takeIf { connected })
-            Stage(state)
+            Stage(state, tightBottom = connected && !list)
+            if (connected && !list) {
+                BatteryTimeCapsule(state) { onOpen(Page.Battery) }
+            }
             // 提示可以关掉；但定位关着、读不到电量时还要靠它告诉用户去打开定位
             val needLocation = state.locationOff && state.ble == null
             if (state.limited) {
@@ -280,12 +284,11 @@ private fun MainPage(
                 }
             } else if (!connected) StatusPanel(state, actions.reconnect)
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
-                ModeDock(state, actions) { onOpen(Page.Feedback) }
+                ModeDock(state, actions, topPadding = if (list) Ds.s6 else Ds.s4) { onOpen(Page.Feedback) }
             }
             // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
             val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
             val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
-            val list = state.settings.homeList
             if (list) {
                 if (connected) DeviceRows(state, onOpen)
             } else {
@@ -373,7 +376,7 @@ private data class PodView(val level: Int?, val charging: Boolean, val sub: Stri
 
 /** 展台 + 三项电量。主页和连接弹窗共用 */
 @Composable
-fun Stage(state: UiState, inCard: Boolean = false) {
+fun Stage(state: UiState, inCard: Boolean = false, tightBottom: Boolean = false) {
     val aapBat = state.aap.battery
     val ble = state.ble
     val ear = state.aap.ear
@@ -411,7 +414,11 @@ fun Stage(state: UiState, inCard: Boolean = false) {
 
     val pro = AirPodsModels.isPro(state.aap.info?.modelNumber)
     val content: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Ds.s2, vertical = Ds.s6)) {
+        Row(
+            Modifier.fillMaxWidth().padding(
+                start = Ds.s2, end = Ds.s2, top = Ds.s6, bottom = if (tightBottom) Ds.s3 else Ds.s6,
+            ),
+        ) {
             if (noData && sys != null) {
                 Readout(stringResource(R.string.pods), PodView(sys, false, stringResource(R.string.system_record)), if (pro) R.drawable.ic_pods_pro_pair else R.drawable.ic_pods_pair, Modifier.weight(1f))
             } else {
@@ -554,7 +561,12 @@ private fun ModeLabel(mode: ListeningMode, on: Boolean, tint: Color) {
 internal val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
 
 @Composable
-private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Unit) {
+private fun ModeDock(
+    state: UiState,
+    actions: PodsActions,
+    topPadding: androidx.compose.ui.unit.Dp = Ds.s6,
+    onFeedback: () -> Unit,
+) {
     val p = LocalPalette.current
     val view = LocalView.current
     val controls = state.aap.controls
@@ -574,7 +586,7 @@ private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Uni
         requested = null
     }
 
-    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = topPadding)) {
         BoxWithConstraints(Modifier.padding(Ds.s2).fillMaxWidth().height(72.dp)) {
             val seg = maxWidth / modeOrder.size
             val index = modeOrder.indexOf(current)
@@ -734,33 +746,18 @@ private fun DeviceTiles(state: UiState, stacked: Boolean, onOpen: (Page) -> Unit
     }
 }
 
-/** 连着时左边一张大的「预计可用」，右边两张小的；没连着时只有两张小的并排 */
+/** 卡片布局里的第二行：弹窗与通知、查找并排，和上面一行构成规整的 2×2 */
 @Composable
 private fun HomeTiles(
     state: UiState, stacked: Boolean, popupNote: String?, placeNote: String?, onOpen: (Page) -> Unit,
 ) {
     Row(
-        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3).height(IntrinsicSize.Min),
+        Modifier.padding(horizontal = Ds.Margin).padding(top = if (state.aap.connection is AapConnection.Connected) Ds.s3 else Ds.s6).height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(Ds.s3),
     ) {
         val tile = Modifier.weight(1f).fillMaxHeight()
-        val popup: @Composable (Modifier) -> Unit = {
-            IconTile(R.drawable.ic_tile_popup, stringResource(R.string.page_background), stacked, it, popupNote) { onOpen(Page.Background) }
-        }
-        val find: @Composable (Modifier) -> Unit = {
-            if (showFind(state)) IconTile(R.drawable.ic_tile_find, stringResource(R.string.find_title), stacked, it, placeNote) { onOpen(Page.Find) }
-        }
-        if (state.aap.connection is AapConnection.Connected) {
-            BatteryTimeTile(state.batteryTime, stacked, tile) { onOpen(Page.Battery) }
-            Column(tile, verticalArrangement = Arrangement.spacedBy(Ds.s3)) {
-                val half = Modifier.weight(1f).fillMaxWidth()
-                popup(half)
-                find(half)
-            }
-        } else {
-            popup(tile)
-            find(tile)
-        }
+        IconTile(R.drawable.ic_tile_popup, stringResource(R.string.page_background), stacked, tile, popupNote) { onOpen(Page.Background) }
+        if (showFind(state)) IconTile(R.drawable.ic_tile_find, stringResource(R.string.find_title), stacked, tile, placeNote) { onOpen(Page.Find) }
     }
 }
 

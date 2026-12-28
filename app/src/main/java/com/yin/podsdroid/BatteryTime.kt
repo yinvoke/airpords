@@ -28,6 +28,8 @@ data class EarBattery(
     val byMode: List<Int>? = null,
     /** 充满后照现在的模式能用几分钟；还没学会为 null */
     val full: Int? = null,
+    /** 充满后换成每个模式各能用几分钟，顺序同 [ListeningMode]；还没学会为 null */
+    val fullByMode: List<Int>? = null,
     /** 这次每掉 10% 平均用了几分钟；掉得还太少为 null */
     val perTen: Int? = null,
     /** 用得还少，以后会越来越准 */
@@ -413,6 +415,7 @@ internal class BatteryTimer(
             val b = if (i == 0) battery.left else battery.right
             if (bud.update(b?.let { BudNow(it.level, it.charging, worn[i] == true) }, mode)) save(address, i == 0, bud.encode())
             shown[i] = if (bud.active) bud.left(mode)?.let { shownMinutes(it / 60, shown[i]) } else null
+            val fullNow = bud.full(mode)?.let { shownMinutes(it / 60, null) }
             EarBattery(
                 time = when {
                     bud.active -> shown[i]?.let { EarTime.Left(it) } ?: EarTime.Learning
@@ -422,7 +425,8 @@ internal class BatteryTimer(
                 },
                 // 现在这个模式和主页显示的一致
                 byMode = shown[i]?.let { now -> List(DischargeCurve.MODES) { m -> if (m == mode) now else shownMinutes(bud.left(m)!! / 60, null) } },
-                full = bud.full(mode)?.let { shownMinutes(it / 60, null) },
+                full = fullNow,
+                fullByMode = fullNow?.let { now -> List(DischargeCurve.MODES) { m -> if (m == mode) now else shownMinutes(bud.full(m)!! / 60, null) } },
                 perTen = bud.perTen()?.let { (it / 60).roundToInt() },
                 rough = bud.rough,
             )
