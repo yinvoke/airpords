@@ -260,12 +260,10 @@
     <string name="language">语言 / Language</string>
     <string name="language_system">跟随系统</string>
     <string name="no_browser">没有找到可以打开链接的浏览器</string>
-    <string name="current_version">当前版本</string>
     <string name="debug_off">已关闭调试模式</string>
     <string name="debug_on">已打开调试模式</string>
     <string name="check_update">检查更新</string>
     <string name="checking">正在检查…</string>
-    <string name="up_to_date">已是最新版本</string>
     <string name="already_latest_toast">当前版本已是最新版本</string>
     <string name="found_version">发现新版本 %1$s</string>
     <string name="no_release">暂无已发布的版本</string>
@@ -304,7 +302,7 @@
     <string name="faq_q5">为什么充电盒电量显示「—」？</string>
     <string name="faq_a5">充电盒本身不直连手机，电量由耳机代为上报：只有盒盖打开、且至少有一只耳机在盒内时才会显示。双耳佩戴时显示「—」属于正常现象。</string>
     <string name="faq_q13">为什么「预计可用」一开始没有时间？</string>
-    <string name="faq_a13">电量预估会根据你这副耳机的实际耗电速度学习，约消耗 6% 电量后给出初步估算，完整使用约一两次后会越来越准。\n在「电池健康」中可以查看各模式满电预计续航，也可以随时开关「电量预估」。</string>
+    <string name="faq_a13" formatted="false">电量预估会根据你这副耳机的实际耗电速度学习，约消耗 6% 电量后给出初步估算，完整使用约一两次后会越来越准。\n在「电池健康」中可以查看各模式满电预计续航，也可以随时开关「电量预估」。</string>
     <string name="faq_q14">「使用分析」的数据会上传吗？</string>
     <string name="faq_a14">不会。使用分析只记录佩戴时长和音量大小，不记录具体播放内容，所有数据仅保存在手机本地，超过 30 天的旧记录会自动清理。\n不需要时可在「使用分析」页底部关闭，同时清空本地历史记录。</string>
     <string name="faq_q6">为什么戴上耳机没有弹窗？</string>
@@ -332,7 +330,6 @@
     <string name="caption_tip">赞赏支持</string>
     <string name="tip_wechat">微信</string>
     <string name="tip_alipay">支付宝</string>
-    <string name="caption_wechat">微信赞赏</string>
     <string name="wechat_code">微信赞赏码</string>
     <string name="wechat_hint">点击「保存到相册」或长按二维码保存，再打开微信「扫一扫」从相册选取即可。</string>
     <string name="alipay_code">支付宝收款码</string>
@@ -368,7 +365,6 @@
     <string name="app_lock">应用锁定</string>
     <string name="how_to">查看方法</string>
     <string name="hide_recents">在最近任务中隐藏</string>
-    <string name="caption_experimental">实验性功能</string>
     <string name="smart_scan">电量优化</string>
     <string name="compat_scan">兼容模式</string>
     <string name="compat_scan_locked">该选项不支持关闭，关闭后将无法正常使用</string>
@@ -389,23 +385,19 @@
     <string name="battery_time">预计可用</string>
     <string name="time_hours">%1$s 小时</string>
     <string name="time_minutes">%1$d 分钟</string>
-    <string name="time_under_10">&lt;10 分钟</string>
+    <string name="time_both_under_half_hour">双耳均小于半小时</string>
+    <string name="time_under_half_hour">小于半小时</string>
     <string name="time_not_worn">未佩戴</string>
     <string name="time_estimating">评估中</string>
     <string name="time_estimating_sub">还需使用一会儿</string>
-    <string name="time_until">可用至 %1$s</string>
-    <string name="time_depletion">预计耗尽时间</string>
+    <string name="time_battery_level">剩余电量</string>
     <string name="time_rough_badge">初步预估</string>
     <string name="time_current_badge">当前</string>
     <string name="time_learning_note">继续佩戴耳机一段时间，记录到足够的电量变化后，这里会自动显示预计剩余时长与各模式对照。</string>
-    <string name="time_pair">左 %1$s · 右 %2$s</string>
     <string name="time_needs_use">使用一段时间后可预估</string>
     <string name="time_rough_hint">使用一段时间后，预估会逐渐变准</string>
-    <string name="battery_percent">电量 %1$d%%</string>
     <string name="time_full">充满电</string>
-    <string name="time_per_ten" formatted="false">每用 10%</string>
     <string name="caption_by_mode">各模式可用</string>
-    <string name="caption_battery_life">续航情况</string>
     <string name="ch_status">耳机电量</string>
     <string name="ch_status_desc">耳机连接期间持续显示电量</string>
     <string name="ch_connected">连接提示</string>
@@ -463,15 +455,15 @@
     <string name="usage_vs_yesterday">较昨日</string>
     <string name="usage_vs_prev_week">较上周</string>
     <string name="usage_sessions_count">佩戴 %1$d 次</string>
-    <string name="usage_daily_avg_inline">日均 %1$s</string>
+    <string name="usage_daily_avg_inline">使用日均 %1$s</string>
     <string name="usage_peak_inline">峰值 %1$d%%</string>
     <string name="usage_high_vol_inline">高音量 %1$s</string>
     <string name="usage_vol_avg_short">均音量 %1$d%%</string>
-    <string name="usage_vol_safe">舒适</string>
+    <string name="usage_vol_safe">较低</string>
     <string name="usage_vol_mod">适中</string>
     <string name="usage_vol_loud">偏高</string>
     <string name="usage_vol_limit" formatted="false">80% 警戒线</string>
-    <string name="usage_avg_line">日均 %1$s</string>
+    <string name="usage_avg_line">使用日均 %1$s</string>
     <string name="usage_tab_time">时长</string>
     <string name="usage_tab_volume">音量</string>
     <string name="usage_trend_day">今日分时使用</string>
@@ -492,17 +484,17 @@
     <string name="usage_empty_body">戴上耳机后将自动统计每日使用时长，仅保存在本机。</string>
     <string name="usage_vol_empty_short">等待播放记录</string>
     <string name="usage_vol_empty_title">等待播放记录</string>
-    <string name="usage_vol_empty_body">通过耳机播放音频时，将自动记录音量大小与安全区间分布。</string>
-    <string name="usage_advice_title">护耳建议</string>
+    <string name="usage_vol_empty_body">通过耳机播放音频时，将自动记录音量大小与音量区间分布。</string>
+    <string name="usage_advice_title">健康建议</string>
     <string name="usage_advice_pending_tag">记录中</string>
-    <string name="usage_advice_good_tag">状态良好</string>
+    <string name="usage_advice_good_tag">较低音量</string>
     <string name="usage_advice_mild_tag">轻微偏久</string>
     <string name="usage_advice_warn_tag">建议调整</string>
-    <string name="usage_advice_pending">积累佩戴与播放记录后，这里会结合你的音量与时长给出护耳建议。</string>
-    <string name="usage_advice_good" formatted="false">平均音量控制在 60% 以内，佩戴时长也比较适中。继续保持「音量不超过 60%、单次不超过 60 分钟」的习惯，对听力很友好。</string>
-    <string name="usage_advice_long">日均佩戴时间较长（超过 4 小时）。建议每连续聆听约 1 小时摘下耳机让耳道透气休息 5–10 分钟。</string>
-    <string name="usage_advice_loud" formatted="false">当前音量偏高或存在较多 80% 以上高音量播放。建议在嘈杂环境开启降噪并把音量调低至 60% 以下，避免损伤听力。</string>
-    <string name="usage_advice_both" formatted="false">音量偏高且佩戴时间较长，双重负荷较易引起听觉疲劳。建议先将音量降至 60% 以内，并每小时短暂摘下休息。</string>
+    <string name="usage_advice_pending">积累佩戴与播放记录后，这里会结合你的音量与时长给出健康建议。</string>
+    <string name="usage_advice_good" formatted="false">平均音量低于 60%。系统音量百分比不代表实际声压，聆听时记得定期休息。</string>
+    <string name="usage_advice_long">使用日均佩戴时长达到 4 小时或以上，建议定期摘下耳机休息。</string>
+    <string name="usage_advice_loud">平均音量较高或高音量播放时间较长，建议调低音量。</string>
+    <string name="usage_advice_both">高音量播放和较长的佩戴时间同时出现，建议调低音量并定期休息。</string>
     <string name="usage_full_modes_title">各模式满电预计续航</string>
     <string name="usage_full_empty_title">满电续航学习中</string>
     <string name="usage_full_empty_body">完整使用耳机约一次后，将自动算出左右耳及各模式的满电续航。</string>
@@ -521,13 +513,11 @@
     <string name="usage_paused_title">使用分析已关闭</string>
     <string name="usage_paused_body">当前不会记录耳机使用时长与音量信息，本地历史使用数据已清除。</string>
     <string name="usage_disabled_point_1">按日、周、月查看使用时长与趋势</string>
-    <string name="usage_disabled_point_2">分析音量区间分布并给出护耳建议</string>
+    <string name="usage_disabled_point_2">分析音量区间分布并给出健康建议</string>
     <string name="usage_disabled_point_3">仅保存在手机本地，不上传且 30 天自动清理</string>
 
     <!-- Home customization -->
     <string name="page_home_custom">自定义主页</string>
-    <string name="home_custom_hidden_count">隐藏 %1$d 项</string>
-    <string name="home_custom_reordered">已调整</string>
     <string name="theme_mode">深色模式</string>
     <string name="theme_system">跟随系统</string>
     <string name="theme_light">浅色模式</string>
@@ -538,4 +528,12 @@
     <string name="home_custom_drag">拖拽排序</string>
     <string name="home_custom_hint">首页与「其他」不重复展示同一功能。「音频与路径」「控制与手势」和「其他」固定留在首页。</string>
     <string name="home_custom_reset">恢复默认</string>
+    <string name="usage_advice_moderate" formatted="false">平均音量在 60% 至 79% 之间。可以试着调低音量，聆听时定期休息。</string>
+    <string name="usage_clear_failed">未能清除使用记录，请重试。</string>
+    <string name="usage_full_unsupported">兼容模式下无法学习满电续航。</string>
+    <string name="usage_full_disabled">开启电量预估后，佩戴耳机时会学习满电续航。</string>
+    <string name="home_custom_cards_note">长按卡片拖动排序。轻点可在主页和「其他」之间移动。</string>
+    <string name="usage_short_hour">小时</string>
+    <string name="usage_short_minute">分</string>
+    <string name="usage_duration_hm">%1$d 小时 %2$d 分</string>
 </resources>

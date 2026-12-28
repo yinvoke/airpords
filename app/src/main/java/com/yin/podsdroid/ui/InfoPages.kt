@@ -41,6 +41,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -92,6 +93,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -366,7 +368,7 @@ fun ColumnScope.HomeCustomContent(
         }
     }
 
-    Caption(stringResource(R.string.home_custom_entries), note = stringResource(R.string.home_custom_entries_note))
+    Caption(stringResource(R.string.home_custom_entries), note = stringResource(if (settings.homeLayout == HomeLayout.CARDS) R.string.home_custom_cards_note else R.string.home_custom_entries_note))
     if (settings.homeLayout == HomeLayout.CARDS) {
         HomeCustomCardGrid(settings, onToggle, onMove)
     } else {
@@ -521,7 +523,7 @@ private fun HomeCustomCardGrid(
     var dragY by remember { mutableFloatStateOf(0f) }
 
     val gap = Ds.s3
-    val cardHeight = 96.dp
+    val cardHeight = with(density) { 72.dp + 44.sp.toDp() }
     val rowsCount = (order.size + 1) / 2
     val totalHeight = cardHeight * rowsCount + gap * (rowsCount - 1).coerceAtLeast(0)
 
@@ -571,7 +573,7 @@ private fun HomeCustomCardGrid(
                             onToggle(item, !visible)
                         }
                         .pointerInput(item) {
-                            detectDragGestures(
+                            detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     dragging = item
                                     dragX = 0f
@@ -586,7 +588,7 @@ private fun HomeCustomCardGrid(
                                     dragY += dragAmount.y
                                     val cur = latestOrder
                                     val curIdx = cur.indexOf(item)
-                                    if (curIdx < 0) return@detectDragGestures
+                                    if (curIdx < 0) return@detectDragGesturesAfterLongPress
                                     val curCol = curIdx % 2
                                     val curRow = curIdx / 2
                                     val dCol = (dragX / stepXPx).roundToInt()
@@ -623,7 +625,7 @@ private fun HomeCustomCardGrid(
                                 Modifier.weight(1f),
                                 style = Ds.FieldTitle,
                                 color = if (visible) p.ink else p.ink2,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.width(Ds.s1))
@@ -1023,6 +1025,8 @@ fun ColumnScope.SupportContent() {
 }
 
 /** 把资源里的赞赏码原图写入系统相册 Pictures/AirPords（Android 12+ 无需存储权限） */
+// 两张赞赏码均为 drawable-nodpi 下的原始 JPEG，导出时必须保留原字节。
+@android.annotation.SuppressLint("ResourceType")
 private fun saveDrawableToGallery(ctx: Context, @DrawableRes resId: Int, fileName: String): Boolean = runCatching {
     val resolver = ctx.contentResolver
     val values = ContentValues().apply {

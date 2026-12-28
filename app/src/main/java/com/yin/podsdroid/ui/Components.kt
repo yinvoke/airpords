@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -196,10 +197,12 @@ fun BaseRow(
         }
         if (note != null) {
             Column(Modifier.weight(1f).padding(vertical = Ds.s3)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(title, style = Ds.Body, color = titleColor)
                     if (badge != null) {
-                        Spacer(Modifier.width(6.dp))
                         Box(Modifier.clip(Ds.FullShape).background(p.ghost).padding(horizontal = 7.dp, vertical = 1.5.dp)) {
                             Text(badge, style = Ds.Foot.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium), color = p.ink2)
                         }

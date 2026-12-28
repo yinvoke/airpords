@@ -32,8 +32,8 @@ Free, open source, no ads, no root
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="design/readme/screenshots/en/battery.jpg" width="210" alt="Time left: per-ear remaining time, depletion timeline, and endurance by mode"><br>Time left</td>
-    <td align="center"><img src="design/readme/screenshots/en/usage.jpg" width="210" alt="Usage Analysis: listening time, volume distribution, and hearing guidance"><br>Usage Analysis</td>
+    <td align="center"><img src="design/readme/screenshots/en/battery.jpg" width="210" alt="Time left: per-ear remaining time, battery levels, and endurance by mode"><br>Time left</td>
+    <td align="center"><img src="design/readme/screenshots/en/usage.jpg" width="210" alt="Usage Analysis: listening time, volume distribution, and health guidance"><br>Usage Analysis</td>
     <td align="center"><img src="design/readme/screenshots/en/home_custom.jpg" width="210" alt="Customize Home: switch home layout and drag to reorder entries"><br>Customize Home</td>
   </tr>
 </table>
@@ -62,7 +62,7 @@ Free, open source, no ads, no root
     <td width="50%" valign="top"><b>Connection popup</b><br>The name and battery levels appear at the top of the screen as soon as the earbuds connect.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>Usage Analysis</b><br>View daily, 7-day, and 30-day listening time and volume ranges with hearing guidance. Stored locally only, auto-cleared after 30 days, and easy to turn off anytime.</td>
+    <td width="50%" valign="top"><b>Usage Analysis</b><br>View daily, 7-day, and 30-day listening time and volume ranges with health guidance. Stored locally only, auto-cleared after 30 days, and easy to turn off anytime.</td>
     <td width="50%" valign="top"><b>Battery Health</b><br>Learns full-charge endurance for each listening mode from real use, with a toggle for the home screen Battery Estimate.</td>
   </tr>
   <tr>

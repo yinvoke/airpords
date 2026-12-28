@@ -32,8 +32,8 @@
 <div align="center">
 <table>
   <tr>
-    <td align="center"><img src="design/readme/screenshots/battery.jpg" width="210" alt="预计可用：双耳剩余时间、分格耗尽条和各模式可用对照"><br>预计可用</td>
-    <td align="center"><img src="design/readme/screenshots/usage.jpg" width="210" alt="使用分析：佩戴时长、音量区间分布和护耳建议"><br>使用分析</td>
+    <td align="center"><img src="design/readme/screenshots/battery.jpg" width="210" alt="预计可用：双耳剩余时间、分格电量条和各模式可用对照"><br>预计可用</td>
+    <td align="center"><img src="design/readme/screenshots/usage.jpg" width="210" alt="使用分析：佩戴时长、音量区间分布和健康建议"><br>使用分析</td>
     <td align="center"><img src="design/readme/screenshots/home_custom.jpg" width="210" alt="自定义主页：切换主页布局并拖拽调整功能顺序"><br>自定义主页</td>
   </tr>
 </table>
@@ -62,7 +62,7 @@
     <td width="50%" valign="top"><b>连接弹窗</b><br>耳机一连上手机，屏幕顶部就弹出名称和电量。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>使用分析</b><br>按日、7 天和 30 天查看佩戴时长与音量区间分布，给出护耳建议。数据仅存于手机本地，30 天自动清理，随时可关闭并清空。</td>
+    <td width="50%" valign="top"><b>使用分析</b><br>按日、7 天和 30 天查看佩戴时长与音量区间分布，给出健康建议。数据仅存于手机本地，30 天自动清理，随时可关闭并清空。</td>
     <td width="50%" valign="top"><b>电池健康</b><br>根据实际使用记录学习各模式的满电预计续航，并可在此随时开关主页「电量预估」。</td>
   </tr>
   <tr>

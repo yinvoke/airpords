@@ -45,6 +45,7 @@ fun ColumnScope.BatteryHealthContent(
 
     Spacer(Modifier.height(Ds.s3))
     if (fullCharge == null || !fullCharge.hasLearned) {
+        val unavailable = state.oldSystem || !state.settings.batteryTime
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
             Column(
                 Modifier
@@ -54,9 +55,13 @@ fun ColumnScope.BatteryHealthContent(
                     .background(p.ghost)
                     .padding(horizontal = 15.dp, vertical = 13.dp),
             ) {
-                Text(stringResource(R.string.usage_full_empty_title), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink)
+                Text(stringResource(if (unavailable) R.string.time_full else R.string.usage_full_empty_title), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink)
                 Spacer(Modifier.height(3.dp))
-                Text(stringResource(R.string.usage_full_empty_body), style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 18.sp), color = p.ink2)
+                Text(stringResource(when {
+                    state.oldSystem -> R.string.usage_full_unsupported
+                    !state.settings.batteryTime -> R.string.usage_full_disabled
+                    else -> R.string.usage_full_empty_body
+                }), style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 18.sp), color = p.ink2)
             }
         }
     } else {

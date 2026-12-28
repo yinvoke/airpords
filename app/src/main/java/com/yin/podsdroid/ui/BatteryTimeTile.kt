@@ -1,6 +1,5 @@
 package com.yin.podsdroid.ui
 
-import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,11 +23,6 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +33,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -63,11 +56,9 @@ import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
-import kotlinx.coroutines.delay
-import java.util.Date
 import kotlin.math.roundToInt
 
-/** 「3.5 小时」「40 分钟」，算不出来时写原因；null 是刚连上、还没读到。要用一段时间才能预估的另外提示，见 [BatteryTime.needsUse] */
+/** 「3.5 小时」「小于半小时」，算不出来时写原因；null 是刚连上、还没读到。要用一段时间才能预估的另外提示，见 [BatteryTime.needsUse] */
 @Composable
 internal fun earTimeText(time: EarTime?): String = when (time) {
     null -> "—"
@@ -80,7 +71,7 @@ internal fun earTimeText(time: EarTime?): String = when (time) {
 /** [minutes] 是 [com.yin.podsdroid.shownMinutes] 取整过的 */
 @Composable
 internal fun minutesText(minutes: Int): String = when {
-    minutes == 0 -> stringResource(R.string.time_under_10)
+    minutes < 30 -> stringResource(R.string.time_under_half_hour)
     minutes < 60 -> stringResource(R.string.time_minutes, minutes)
     // 1 小时以上都是半小时的整数倍
     else -> stringResource(R.string.time_hours, if (minutes % 60 == 0) "${minutes / 60}" else "${minutes / 60}.5")
@@ -154,6 +145,9 @@ private fun capsuleSummaryText(
     rightLevel: Int?,
 ): AnnotatedString {
     val p = LocalPalette.current
+    if (left is EarTime.Left && right is EarTime.Left && left.minutes < 30 && right.minutes < 30) {
+        return AnnotatedString(stringResource(R.string.time_both_under_half_hour), spanStyle = SpanStyle(color = p.ink))
+    }
     val lShort = stringResource(R.string.left_short)
     val rShort = stringResource(R.string.right_short)
     val lText = earTimeText(left)
@@ -194,7 +188,7 @@ private fun EarTimeValue(
 ) {
     val p = LocalPalette.current
     val text = earTimeText(time)
-    if (time !is EarTime.Left) return Text(text, modifier, style = words, color = wordsColor)
+    if (time !is EarTime.Left || time.minutes < 30) return Text(text, modifier, style = words, color = wordsColor)
     val unit = text.indexOfLast { it.isDigit() } + 1
     Text(
         buildAnnotatedString {
@@ -207,11 +201,10 @@ private fun EarTimeValue(
 
 // ───────────────────────── 「预计可用」二级页 ─────────────────────────
 
-/** 顶部双耳剩余与分格耗尽条一体卡，下方展示「各模式可用」紧凑静态对照表 */
+/** 顶部双耳剩余与分格电量条一体卡，下方展示「各模式可用」紧凑静态对照表 */
 @Composable
 internal fun BatteryTimeContent(state: UiState) {
     val p = LocalPalette.current
-    val ctx = LocalContext.current
     val time = state.batteryTime
     val battery = state.aap.battery
     val leftLevel = battery?.left?.level ?: state.ble?.left
@@ -219,17 +212,6 @@ internal fun BatteryTimeContent(state: UiState) {
     val leftCharging = battery?.left?.charging ?: state.ble?.leftCharging ?: false
     val rightCharging = battery?.right?.charging ?: state.ble?.rightCharging ?: false
     val supportsAnc = AirPodsModels.supportsAnc(state.aap.info?.modelNumber)
-
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(time?.counting) {
-        nowMs = System.currentTimeMillis()
-        while (time?.counting == true) {
-            delay(60_000)
-            nowMs = System.currentTimeMillis()
-        }
-    }
-    val timeFormat = remember(ctx) { DateFormat.getTimeFormat(ctx) }
-    fun clockUntil(minutes: Int) = timeFormat.format(Date(nowMs + minutes * 60_000L))
 
     val left = time?.left
     val right = time?.right
@@ -246,7 +228,6 @@ internal fun BatteryTimeContent(state: UiState) {
                 time = left?.time,
                 level = leftLevel,
                 charging = leftCharging,
-                clockUntil = ::clockUntil,
                 modifier = Modifier.weight(1f),
             )
             Box(Modifier.fillMaxHeight().width(1.dp).background(p.line))
@@ -255,7 +236,6 @@ internal fun BatteryTimeContent(state: UiState) {
                 time = right?.time,
                 level = rightLevel,
                 charging = rightCharging,
-                clockUntil = ::clockUntil,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -263,7 +243,7 @@ internal fun BatteryTimeContent(state: UiState) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
             Column(Modifier.padding(start = Ds.s5, end = Ds.s5, top = Ds.s4, bottom = Ds.s5)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.time_depletion), Modifier.weight(1f), style = Ds.Label, color = p.ink2)
+                    Text(stringResource(R.string.time_battery_level), Modifier.weight(1f), style = Ds.Label, color = p.ink2)
                     if (isRough) {
                         Box(
                             Modifier
@@ -307,8 +287,8 @@ internal fun BatteryTimeContent(state: UiState) {
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                        EarDepletionTrack(stringResource(R.string.left_short), left, leftLevel, ::clockUntil)
-                        EarDepletionTrack(stringResource(R.string.right_short), right, rightLevel, ::clockUntil)
+                        EarDepletionTrack(stringResource(R.string.left_short), left, leftLevel)
+                        EarDepletionTrack(stringResource(R.string.right_short), right, rightLevel)
                     }
                 }
             }
@@ -339,14 +319,12 @@ private fun EarHeroCell(
     time: EarTime?,
     level: Int?,
     charging: Boolean,
-    clockUntil: (Int) -> String,
     modifier: Modifier,
 ) {
     val p = LocalPalette.current
     val lvlTone = levelColor(level, charging)
     val wordColor = if (time == EarTime.Charging) p.on else p.ink2
     val sub = when (time) {
-        is EarTime.Left -> stringResource(R.string.time_until, clockUntil(time.minutes))
         EarTime.Learning -> stringResource(R.string.time_estimating_sub)
         else -> null
     }
@@ -396,7 +374,6 @@ private fun EarDepletionTrack(
     shortLabel: String,
     ear: EarBattery?,
     level: Int?,
-    clockUntil: (Int) -> String,
 ) {
     val p = LocalPalette.current
     when (val t = ear?.time) {
@@ -414,7 +391,7 @@ private fun EarDepletionTrack(
                 shortLabel = shortLabel,
                 filled = filled,
                 activeColor = color,
-                endText = clockUntil(t.minutes),
+                endText = minutesText(t.minutes),
                 endMuted = false,
             )
         }
@@ -501,7 +478,9 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
     )
     val badgeRoom = if (lines.any { it.now }) widest(listOf(currentBadge), CurrentPillStyle) + 18.dp else 0.dp
     val room = LocalConfiguration.current.screenWidthDp.dp - Ds.Margin * 2 - 36.dp - columns[0] - columns[1] - badgeRoom
-    val icons = widest(lines.map { it.title }, CompactTitleStrong) + CompactIcon + 9.dp <= room
+    val titleWidth = widest(lines.map { it.title }, CompactTitleStrong)
+    val icons = titleWidth + CompactIcon + 9.dp <= room
+    val stacked = titleWidth > room
 
     shown.forEach { (caption, rows) ->
         Row(
@@ -510,7 +489,7 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
         ) {
             Text(caption, Modifier.weight(1f), style = Ds.Foot.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = p.ink2)
             ears.forEachIndexed { i, ear ->
-                Text(
+                if (!stacked) Text(
                     ear,
                     Modifier.width(columns[i]),
                     style = Ds.Foot.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
@@ -526,6 +505,18 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
                     val titleStyle = if (line.now) CompactTitleStrong else CompactTitle
                     val valStyle = if (line.now) CompactValueStrong else CompactValue
                     val valueColor = if (line.now) p.ink else p.ink2
+                    if (stacked) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                            Text(line.title, style = titleStyle, color = valueColor)
+                            listOf(line.left, line.right).forEachIndexed { i, value ->
+                                Row(Modifier.fillMaxWidth()) {
+                                    Text(ears[i], Modifier.weight(1f), style = Ds.Foot, color = p.ink2)
+                                    Text(value ?: "—", style = valStyle, color = valueColor)
+                                }
+                            }
+                        }
+                        return@forEachIndexed
+                    }
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 18.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,

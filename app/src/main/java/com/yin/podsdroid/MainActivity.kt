@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
             dismissLimited = repo.prefs::dismissLimitedHint,
             checkUpdate = { repo.checkAppUpdate() },
             usageAnalysis = repo::setUsageAnalysis,
-            clearUsage = repo::clearUsage,
+            clearUsage = { repo.clearUsage() },
             reset = repo::resetApp,
         )
         setContent {
