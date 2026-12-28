@@ -236,7 +236,9 @@ class ParserTest {
         assertEquals(page, r.downloadUrl)
         assertEquals("https://github.com/yinvoke/airpords/releases/download/v0.5.2/AirPords-0.5.2.apk", AppUpdate.apkUrl(r.version, page))
         assertEquals(AppUpdate.Result.UpToDate("0.5.2"), AppUpdate.fromRedirect(page, "0.5.2"))
-        // 测试包的版本号带 -alpha，和同号的正式版算一样新
+        // 新旧调试后缀都不参与版本比较，即使提交 ID 是纯数字。
+        assertFalse(AppUpdate.isNewer("0.5.2-1234567", "0.5.2"))
+        assertTrue(AppUpdate.isNewer("0.5.3", "0.5.2-557038a"))
         assertEquals(AppUpdate.Result.UpToDate("0.5.2"), AppUpdate.fromRedirect(page, "0.5.2-alpha"))
         assertEquals(AppUpdate.Result.NoRelease, AppUpdate.fromRedirect("https://github.com/yinvoke/airpords/releases", "0.5.1"))
         assertEquals(null, AppUpdate.fromRedirect("https://example.com/login", "0.5.1"))

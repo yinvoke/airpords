@@ -24,6 +24,14 @@ require(feedbackUrl.isEmpty() || feedbackUrl.matches(Regex("https://[a-zA-Z0-9.-
     "airpordsFeedbackUrl must be an HTTPS endpoint ending in /v1/feedback"
 }
 
+// 用当前工作区的 HEAD 标记调试包。源码压缩包没有 Git 元数据，避免误读父目录的仓库。
+val debugCommit = if (rootProject.file(".git").exists()) {
+    providers.exec {
+        workingDir(rootProject.projectDir)
+        commandLine("git", "rev-parse", "--short=7", "HEAD")
+    }.standardOutput.asText.get().trim()
+} else "unknown"
+
 android {
     namespace = "com.yin.podsdroid"
     compileSdk = 36
@@ -56,7 +64,7 @@ android {
         debug {
             // 调试包和正式包的签名不同，装不到正式版上面；换个包名就能和正式版并存，用来在发版前真机试一遍
             applicationIdSuffix = ".alpha"
-            versionNameSuffix = "-alpha"
+            versionNameSuffix = "-$debugCommit"
         }
         release {
             isMinifyEnabled = true
