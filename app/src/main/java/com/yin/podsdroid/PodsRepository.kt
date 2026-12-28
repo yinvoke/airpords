@@ -273,7 +273,7 @@ class PodsRepository(private val app: Application) {
     private var lastUpdateCheck = 0L
     private var updateJob: Job? = null
     // 等待代理期间，旧设备断开仍要继续挑选其他耳机。新请求、关蓝牙、忽略或重置时才取消。
-    private var selectionJob: Job? = null
+    private val selection = HeadsetSelection(scope)
     private var audioRequest: Job? = null
     private var audioCheck: Job? = null
     private var checkAudioFor: String? = null
@@ -299,7 +299,7 @@ class PodsRepository(private val app: Application) {
                     if (on != btOn.value) diagnostics.record(if (on) Event.BT_ON else Event.BT_OFF)
                     btOn.value = on
                     if (on) { syncScan(report = true); connect(0) } else {
-                        selectionJob?.cancel()
+                        selection.cancel()
                         cancelAudioRequests()
                         ble?.stop()
                         if (smartScan) ble?.clear()
@@ -502,12 +502,14 @@ class PodsRepository(private val app: Application) {
      * 这不是一次新的连接，悄悄把控制通道接回去，不弹窗。
      * @return 耳机确实连着手机
      */
-    fun onCompanionRebound(): Boolean {
+    suspend fun onCompanionRebound(): Boolean {
         if (!hasBluetoothPermission()) return false
         diagnostics.record(Event.COMPANION_REBOUND)
         popupShown = true
         if (!started) start() else if (aap.state.value.connection is AapConnection.Idle) connect(0)
-        return isHeadsetLinked()
+        return selection.awaitLinked {
+            hasBluetoothPermission() && btOn.value && currentDevice?.let { deviceLink(it) ?: linked.value } == true
+        }
     }
 
     /** 「关联启动」登记的是哪一副：当前这副，没有的话取第一副已配对的 AirPods。要有蓝牙权限 */
@@ -594,15 +596,17 @@ class PodsRepository(private val app: Application) {
         delayMs: Long, force: Boolean = false, target: BluetoothDevice? = null, ready: (() -> Boolean?)? = null,
         audioFirst: Boolean = true, byUser: Boolean = false,
     ) {
-        selectionJob?.cancel()
         if (!hasBluetoothPermission()) return diagnostics.record(Event.CONNECT_PERMISSION_MISSING)
         val a = adapter ?: return log("本机没有蓝牙")
         if (!a.isEnabled) {
             diagnostics.record(Event.BT_OFF)
             return log("蓝牙未开启")
         }
+        if (selection.shouldReuse(target != null, force)) return
         diagnostics.record(Event.A2DP_STATE, audioProfileState())
-        val candidates = a.bondedDevices.orEmpty().mapNotNull { device ->
+        val paired = runCatching { a.bondedDevices }.getOrNull()
+            ?: return diagnostics.record(Event.PAIRING_QUERY_FAILED)
+        val candidates = paired.mapNotNull { device ->
             matchAirPods(device)?.let { device to it }
         }.toMap()
         diagnostics.record(Event.PAIRED_MATCHES, candidates.size)
@@ -611,7 +615,8 @@ class PodsRepository(private val app: Application) {
             // 广播早于配对列表刷新时，不要把强制连接误发给另一副耳机。
             if (candidates.isNotEmpty()) return
         }
-        if (candidates.isEmpty()) {
+        fun noCandidates() {
+            selection.cancel()
             cancelAudioRequests()
             diagnostics.forgetHeadset()
             currentDevice = null
@@ -620,8 +625,9 @@ class PodsRepository(private val app: Application) {
             linked.value = null
             if (smartScan) ble?.clear()
             log("没有找到已配对的 AirPods，请先在系统蓝牙设置里配对")
-            return
         }
+        if (candidates.isEmpty()) return noCandidates()
+
         fun connectSelected(device: BluetoothDevice, link: Boolean?, count: Int) {
             diagnostics.record(candidates.getValue(device))
             pairedName.value = displayName(device.name)
@@ -662,25 +668,29 @@ class PodsRepository(private val app: Application) {
             aap.connect(a, device, delayMs, byUser, ready)
         }
 
-        // 广播已指定设备或只有一副时沿用同步路径。多副才查询各自的 A2DP，代理超时也能继续。
-        if (target != null || candidates.size == 1) {
-            val device = target ?: candidates.keys.first()
-            return connectSelected(device, deviceLink(device), candidates.size)
-        }
-        selectionJob = scope.launch {
+        selection.select(candidates.keys, target, force, direct = { device ->
+            connectSelected(device, deviceLink(device), candidates.size)
+        }) {
             val options = withAudioProxy(a) { proxy ->
-                if (!hasBluetoothPermission() || !a.isEnabled) return@launch
+                if (!hasBluetoothPermission() || !a.isEnabled) return@select
                 withContext(Dispatchers.IO) {
-                    val paired = runCatching { a.bondedDevices.orEmpty() }.getOrDefault(emptySet())
-                    candidates.keys.filter { it in paired }.map { device ->
+                    recheckPaired(candidates.keys, { a.bondedDevices }) { device ->
+                        diagnostics.record(Event.PAIRING_RECHECK)
+                        runCatching { device.bondState == BluetoothDevice.BOND_BONDED }.getOrNull()
+                    }?.map { device ->
                         val audio = runCatching { proxy?.getConnectionState(device) }.getOrNull()
                         val playing = runCatching { (proxy as? BluetoothA2dp)?.isA2dpPlaying(device) }.getOrNull()
                         HeadsetOption(device, deviceLink(device), audio, playing)
                     }
                 }
             }
-            if (!hasBluetoothPermission() || !a.isEnabled) return@launch
-            val best = selectHeadset(options, currentDevice) ?: return@launch
+            if (!hasBluetoothPermission() || !a.isEnabled) return@select
+            if (options == null) return@select diagnostics.record(Event.PAIRING_QUERY_FAILED)
+            val best = selectHeadset(options, currentDevice) ?: run {
+                diagnostics.record(Event.CONNECT_SKIPPED)
+                noCandidates()
+                return@select
+            }
             diagnostics.record(Event.CANDIDATES_LINKED, options.count { it.linked == true })
             diagnostics.record(Event.CANDIDATES_AUDIO, options.count { it.hasAudio })
             diagnostics.record(Event.SELECTED_A2DP, best.audio ?: -1)
@@ -929,7 +939,7 @@ class PodsRepository(private val app: Application) {
     fun forgetDevice(): Boolean {
         diagnostics.record(Event.FORGET_REQUEST)
         val d = currentDevice
-        selectionJob?.cancel()
+        selection.cancel()
         cancelAudioRequests()
         stopFinding()
         aap.disconnect()
@@ -955,7 +965,7 @@ class PodsRepository(private val app: Application) {
 
     /** 恢复初始状态：清空 App 的全部数据和权限，系统随后会把 App 关掉 */
     fun resetApp() {
-        selectionJob?.cancel()
+        selection.cancel()
         cancelAudioRequests()
         aap.disconnect()
         app.getSystemService(ActivityManager::class.java).clearApplicationUserData()
