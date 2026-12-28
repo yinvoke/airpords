@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import android.os.SystemClock
 import com.yin.podsdroid.HomeItem
+import com.yin.podsdroid.HomeLayout
 import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.R
 import android.view.HapticFeedbackConstants
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Battery5Bar
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -156,8 +158,8 @@ class PodsActions(
     val smartScan: (Boolean) -> Unit,
     /** 电量预估（实验性） */
     val batteryTime: (Boolean) -> Unit,
-    /** 主页用列表（true）还是卡片（false） */
-    val homeList: (Boolean) -> Unit,
+    /** 主页布局样式（卡片+列表 / 列表 / 纯卡片） */
+    val homeLayout: (HomeLayout) -> Unit,
     /** 首页某个功能入口是否显示 */
     val homeItemVisible: (HomeItem, Boolean) -> Unit = { _, _ -> },
     /** 调整首页可自定义入口的顺序 */
@@ -206,7 +208,7 @@ fun PodsScreen(
         Page.Faq, Page.HomeCustom, Page.Support -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
-        Page.Widgets -> Page.Background
+        Page.Widgets -> returnOf(HomeItem.WIDGETS)
         Page.Background -> returnOf(HomeItem.POPUP)
         Page.Find -> returnOf(HomeItem.FIND)
         Page.Usage -> returnOf(HomeItem.USAGE)
@@ -235,16 +237,17 @@ fun PodsScreen(
                 Page.Head -> HeadPage(state.settings, head, actions) { page = Page.Gestures }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
-                Page.Background -> SubPage(stringResource(R.string.page_background), { page = returnOf(HomeItem.POPUP) }) { BackgroundContent(state, actions) { page = Page.Widgets } }
+                Page.Background -> SubPage(stringResource(R.string.page_background), { page = returnOf(HomeItem.POPUP) }) { BackgroundContent(state, actions) }
                 Page.Battery -> SubPage(stringResource(R.string.battery_time), back) { BatteryTimeContent(state) }
                 Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
-                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Background }) { WidgetsContent(state) }
+                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = returnOf(HomeItem.WIDGETS) }) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), { page = Page.Version }) { SupportContent() }
                 Page.Version -> SubPage(stringResource(R.string.page_other), back) {
                     val openItem: (HomeItem) -> Unit = { item ->
                         page = when (item) {
                             HomeItem.POPUP -> Page.Background
+                            HomeItem.WIDGETS -> Page.Widgets
                             HomeItem.FIND -> Page.Find
                             HomeItem.USAGE -> Page.Usage
                             HomeItem.BATTERY_HEALTH -> Page.BatteryHealth
@@ -253,7 +256,7 @@ fun PodsScreen(
                     VersionContent(state, actions, { page = Page.Support }, { page = Page.HomeCustom }, openItem, openFeedback) { page = Page.Faq }
                 }
                 Page.HomeCustom -> SubPage(stringResource(R.string.page_home_custom), { page = Page.Version }) {
-                    HomeCustomContent(state.settings, actions.homeList, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
+                    HomeCustomContent(state.settings, actions.homeLayout, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
                 }
                 Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = returnOf(HomeItem.USAGE) }) {
                     UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
@@ -314,7 +317,7 @@ private fun MainPage(
         val overlay = remember(tick) { ConnectPopup.canShow(ctx) }
         val canRecordPlace = remember(tick) { LastPlace.canRecord(ctx) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
-            val list = state.settings.homeList
+            val layout = state.settings.homeLayout
             val showBatteryTime = connected && state.settings.batteryTime
             Header(state, onAbout = { onOpen(Page.About) }.takeIf { connected })
             Stage(state, tightBottom = showBatteryTime)
@@ -335,12 +338,16 @@ private fun MainPage(
             // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
             val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
             val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
-            if (list) {
-                if (connected) DeviceRows(state, onOpen)
-                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
-            } else {
-                if (connected) DeviceTiles(state, onOpen)
-                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
+            when (layout) {
+                HomeLayout.MIXED -> {
+                    if (connected) DeviceTiles(state, onOpen)
+                    HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
+                }
+                HomeLayout.LIST -> {
+                    if (connected) DeviceRows(state, onOpen)
+                    HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
+                }
+                HomeLayout.CARDS -> HomeCardGrid(state, popupNote, placeNote, onOpen)
             }
         }
     }
@@ -758,7 +765,7 @@ private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
     }
 }
 
-/** 卡片布局里的硬件控制双卡：音频与路径、控制与手势并排纵卡 */
+/** 卡片+列表布局里的硬件控制双卡：音频与路径、控制与手势并排纵卡 */
 @Composable
 private fun DeviceTiles(state: UiState, onOpen: (Page) -> Unit) {
     Row(
@@ -766,8 +773,64 @@ private fun DeviceTiles(state: UiState, onOpen: (Page) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Ds.s3),
     ) {
         val tile = Modifier.weight(1f).fillMaxHeight()
-        IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), tile) { onOpen(Page.Audio) }
-        if (hasGestures(state)) IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), tile) { onOpen(Page.Gestures) }
+        IconTile(stringResource(R.string.page_audio), tile, icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) }
+        if (hasGestures(state)) IconTile(stringResource(R.string.page_gestures), tile, icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) }
+    }
+}
+
+/** 纯卡片布局：全部入口以 2 列纵卡网格展示，遵循用户自定义显隐与顺序，末尾固定保留「其他」 */
+@Composable
+private fun HomeCardGrid(
+    state: UiState,
+    popupNote: String?,
+    placeNote: String?,
+    onOpen: (Page) -> Unit,
+) {
+    val connected = state.aap.connection is AapConnection.Connected
+    val s = state.settings
+    val tiles = buildList<@Composable (Modifier) -> Unit> {
+        if (connected) {
+            add { m -> IconTile(stringResource(R.string.page_audio), m, icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) } }
+            if (hasGestures(state)) add { m -> IconTile(stringResource(R.string.page_gestures), m, icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) } }
+        }
+        for (item in s.homeOrder) {
+            if (!s.showOnHome(item)) continue
+            when (item) {
+                HomeItem.POPUP -> add { m -> IconTile(stringResource(R.string.page_background), m, icon = R.drawable.ic_tile_popup, note = popupNote) { onOpen(Page.Background) } }
+                HomeItem.WIDGETS -> add { m -> IconTile(stringResource(R.string.page_widgets), m, iconVector = Icons.Outlined.Widgets) { onOpen(Page.Widgets) } }
+                HomeItem.FIND -> if (showFind(state)) add { m -> IconTile(stringResource(R.string.find_title), m, icon = R.drawable.ic_tile_find, note = placeNote) { onOpen(Page.Find) } }
+                HomeItem.USAGE -> add { m ->
+                    IconTile(
+                        stringResource(R.string.page_usage),
+                        m,
+                        iconVector = Icons.Rounded.BarChart,
+                        note = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
+                    ) { onOpen(Page.Usage) }
+                }
+                HomeItem.BATTERY_HEALTH -> add { m -> IconTile(stringResource(R.string.page_battery_health), m, iconVector = Icons.Outlined.Battery5Bar) { onOpen(Page.BatteryHealth) } }
+            }
+        }
+        add { m ->
+            IconTile(
+                stringResource(R.string.page_other),
+                m,
+                iconVector = Icons.Rounded.MoreHoriz,
+                note = state.newAppVersion?.let { stringResource(R.string.app_update_available) },
+            ) { onOpen(Page.Version) }
+        }
+        if (s.debug) add { m -> IconTile(stringResource(R.string.page_logs), m, iconVector = Icons.Rounded.Terminal) { onOpen(Page.Logs) } }
+    }
+    val topGap = if (!connected && !state.limited) Ds.s3 else Ds.s5
+    Column(
+        Modifier.padding(horizontal = Ds.Margin).padding(top = topGap),
+        verticalArrangement = Arrangement.spacedBy(Ds.s3),
+    ) {
+        tiles.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Ds.s3)) {
+                val cell = Modifier.weight(1f).fillMaxHeight()
+                pair.forEach { draw -> draw(cell) }
+            }
+        }
     }
 }
 
@@ -793,6 +856,7 @@ private fun HomeUtilityPanel(
                 if (!s.showOnHome(item)) continue
                 when (item) {
                     HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup) { onOpen(Page.Background) } }
+                    HomeItem.WIDGETS -> add { LinkRow(stringResource(R.string.page_widgets), iconVector = Icons.Outlined.Widgets) { onOpen(Page.Widgets) } }
                     HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find) { onOpen(Page.Find) } }
                     HomeItem.USAGE -> add {
                         LinkRow(

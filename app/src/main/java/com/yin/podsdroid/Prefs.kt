@@ -7,9 +7,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** 主页布局样式 */
+enum class HomeLayout(val key: String) {
+    /** 硬件双卡 + 下方列表（默认） */
+    MIXED("mixed"),
+    /** 纯列表 */
+    LIST("list"),
+    /** 纯卡片 2 列网格 */
+    CARDS("cards"),
+}
+
 /** 首页底部卡片中可自定义显示与顺序的功能入口（「音频与路径」「控制与手势」与「其他」固定保留） */
 enum class HomeItem(val key: String) {
     POPUP("popup"),
+    WIDGETS("widgets"),
     FIND("find"),
     USAGE("usage"),
     BATTERY_HEALTH("battery_health"),
@@ -36,8 +47,8 @@ data class Settings(
     val limitedHintDismissed: Boolean = false,
     /** 耳机连上和断开时记下手机的位置，见 [LastPlace] */
     val recordPlace: Boolean = false,
-    /** 主页的布局：true 是一行一行的列表，false 是大小卡片 */
-    val homeList: Boolean = false,
+    /** 主页的布局样式：卡片+列表（默认）、列表、纯卡片 */
+    val homeLayout: HomeLayout = HomeLayout.MIXED,
     /** 首页可自定义功能的显示顺序 */
     val homeOrder: List<HomeItem> = HomeItem.entries,
     /** 首页被用户隐藏的功能入口，默认为空（全部显示） */
@@ -48,7 +59,7 @@ data class Settings(
     val headLearned: Boolean = false,
 ) {
     fun showOnHome(item: HomeItem): Boolean = item !in hiddenHomeItems
-    val isHomeCustomDefault: Boolean get() = hiddenHomeItems.isEmpty() && homeOrder == HomeItem.entries
+    val isHomeCustomDefault: Boolean get() = homeLayout == HomeLayout.MIXED && hiddenHomeItems.isEmpty() && homeOrder == HomeItem.entries
 }
 
 /** 保存在本机的少量设置和缓存 */
@@ -57,7 +68,8 @@ class Prefs(context: Context) {
 
     private val _settings = MutableStateFlow(
         Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, true),
-            sp.getBoolean(K_BATTERY_TIME, true), sp.getBoolean(K_USAGE_ANALYSIS, true), sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false), sp.getBoolean(K_HOME_LIST, false),
+            sp.getBoolean(K_BATTERY_TIME, true), sp.getBoolean(K_USAGE_ANALYSIS, true), sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false),
+            decodeHomeLayout(sp.getString(K_HOME_LAYOUT, null), sp.getBoolean(K_HOME_LIST, false)),
             decodeHomeOrder(sp.getString(K_HOME_ORDER, null)),
             decodeHiddenHome(sp.getString(K_HIDDEN_HOME, null)),
             sp.getBoolean(K_HEAD, false), sp.getBoolean(K_HEAD_LEARNED, false)),
@@ -128,9 +140,9 @@ class Prefs(context: Context) {
         _settings.value = _settings.value.copy(recordPlace = on)
     }
 
-    fun setHomeList(on: Boolean) {
-        sp.edit().putBoolean(K_HOME_LIST, on).apply()
-        _settings.value = _settings.value.copy(homeList = on)
+    fun setHomeLayout(layout: HomeLayout) {
+        sp.edit().putString(K_HOME_LAYOUT, layout.key).putBoolean(K_HOME_LIST, layout == HomeLayout.LIST).apply()
+        _settings.value = _settings.value.copy(homeLayout = layout)
     }
 
     fun setHomeItemVisible(item: HomeItem, visible: Boolean) {
@@ -150,8 +162,8 @@ class Prefs(context: Context) {
     }
 
     fun resetHomeItems() {
-        sp.edit().putBoolean(K_HOME_LIST, false).remove(K_HIDDEN_HOME).remove(K_HOME_ORDER).apply()
-        _settings.value = _settings.value.copy(homeList = false, hiddenHomeItems = emptySet(), homeOrder = HomeItem.entries)
+        sp.edit().remove(K_HOME_LAYOUT).putBoolean(K_HOME_LIST, false).remove(K_HIDDEN_HOME).remove(K_HOME_ORDER).apply()
+        _settings.value = _settings.value.copy(homeLayout = HomeLayout.MIXED, hiddenHomeItems = emptySet(), homeOrder = HomeItem.entries)
     }
 
     fun setHeadGestures(on: Boolean) {
@@ -300,6 +312,10 @@ class Prefs(context: Context) {
                 if (n.size == 3) n[0] to (n[1] to n[2]) else null
             }.toMap()
 
+        internal fun decodeHomeLayout(raw: String?, legacyList: Boolean): HomeLayout =
+            HomeLayout.entries.firstOrNull { it.key == raw }
+                ?: if (legacyList) HomeLayout.LIST else HomeLayout.MIXED
+
         internal fun encodeHomeOrder(items: List<HomeItem>): String =
             items.joinToString(",") { it.key }
 
@@ -321,6 +337,7 @@ class Prefs(context: Context) {
         private const val K_BATTERY_USE = "battery_use_"
         private const val K_RECORD_PLACE = "record_place"
         private const val K_HOME_LIST = "home_list"
+        private const val K_HOME_LAYOUT = "home_layout"
         private const val K_HOME_ORDER = "home_item_order"
         private const val K_HIDDEN_HOME = "hidden_home_items"
         private const val K_HEAD = "head_gestures"

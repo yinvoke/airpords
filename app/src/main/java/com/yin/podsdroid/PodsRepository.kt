@@ -1072,7 +1072,7 @@ class PodsRepository(private val app: Application) {
     fun setDebug(on: Boolean) = prefs.setDebug(on)
     fun setHideRecents(on: Boolean) = prefs.setHideRecents(on)
 
-    fun setHomeList(on: Boolean) = prefs.setHomeList(on)
+    fun setHomeLayout(layout: HomeLayout) = prefs.setHomeLayout(layout)
     fun setHomeItemVisible(item: HomeItem, visible: Boolean) = prefs.setHomeItemVisible(item, visible)
     fun moveHomeItem(item: HomeItem, up: Boolean) = prefs.moveHomeItem(item, up)
     fun resetHomeItems() = prefs.resetHomeItems()

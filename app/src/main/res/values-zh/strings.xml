@@ -254,8 +254,9 @@
 
     <!-- More -->
     <string name="home_layout">主页布局</string>
-    <string name="home_layout_cards">卡片</string>
+    <string name="home_layout_mixed">卡片+列表</string>
     <string name="home_layout_list">列表</string>
+    <string name="home_layout_cards">纯卡片</string>
     <string name="language">语言 / Language</string>
     <string name="language_system">跟随系统</string>
     <string name="no_browser">没有找到可以打开链接的浏览器</string>
@@ -318,6 +319,7 @@
     <string name="faq_a12">不能，固件只能由 Apple 设备更新。把耳机放进充电盒并接上电源，放在联网的 iPhone、iPad 或 Mac 旁边，过一段时间会自动更新。</string>
 
     <!-- Support -->
+    <string name="support_card_subtitle">免费开源无广告，欢迎请作者喝杯咖啡</string>
     <string name="support_intro">AirPords 免费、开源，没有广告。\n觉得好用的话，去 GitHub 点个 Star，或者请作者喝杯咖啡。</string>
     <string name="star_on_github">去 GitHub 点个 Star</string>
     <string name="caption_wechat">微信赞赏</string>
@@ -511,9 +513,8 @@
     <string name="home_custom_hidden_count">隐藏 %1$d 项</string>
     <string name="home_custom_reordered">已调整</string>
     <string name="home_custom_entries">首页入口</string>
-    <string name="home_custom_entries_note">点箭头调整顺序，关闭后自动移至「其他」顶部</string>
+    <string name="home_custom_entries_note">按住右侧图标上下拖拽排序，关闭后自动移至「其他」顶部</string>
+    <string name="home_custom_drag">拖拽排序</string>
     <string name="home_custom_hint">「音频与路径」「控制与手势」和「其他」固定留在首页。</string>
-    <string name="home_custom_move_up">上移</string>
-    <string name="home_custom_move_down">下移</string>
     <string name="home_custom_reset">恢复默认</string>
 </resources>

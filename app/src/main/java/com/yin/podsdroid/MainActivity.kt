@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
             hideRecents = { on -> repo.setHideRecents(on); applyHideRecents(on) },
             smartScan = repo::setSmartScan,
             batteryTime = repo::setBatteryTime,
-            homeList = repo::setHomeList,
+            homeLayout = repo::setHomeLayout,
             homeItemVisible = repo::setHomeItemVisible,
             moveHomeItem = repo::moveHomeItem,
             resetHomeItems = repo::resetHomeItems,

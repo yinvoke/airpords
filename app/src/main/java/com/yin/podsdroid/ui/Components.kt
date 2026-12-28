@@ -92,12 +92,14 @@ fun Tile(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composabl
     )
 }
 
-/** 纵排功能小卡：左上浅灰圆形图标托、右上淡箭头、左下标题 */
+/** 纵排功能小卡：左上浅灰圆形图标托、右上淡箭头（可选异常提示）、左下标题 */
 @Composable
 fun IconTile(
-    @DrawableRes icon: Int,
     title: String,
     modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    iconVector: ImageVector? = null,
+    note: String? = null,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -112,9 +114,16 @@ fun IconTile(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.size(34.dp).background(p.ghost, Ds.FullShape), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(icon), null, Modifier.size(19.dp), tint = p.ink)
+                    if (icon != null) Icon(painterResource(icon), null, Modifier.size(19.dp), tint = p.ink)
+                    else if (iconVector != null) Icon(iconVector, null, Modifier.size(19.dp), tint = p.ink)
                 }
-                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = p.ink3)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (note != null) {
+                        Text(note, style = Ds.Foot, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(2.dp))
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = p.ink3)
+                }
             }
             Spacer(Modifier.height(Ds.s3))
             Text(title, style = Ds.FieldTitle.copy(hyphens = Hyphens.Auto), color = p.ink)
