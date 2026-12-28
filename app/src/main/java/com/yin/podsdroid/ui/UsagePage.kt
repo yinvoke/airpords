@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -140,8 +142,8 @@ fun ColumnScope.UsageContent(
 
     Spacer(Modifier.height(Ds.s2))
     if (!enabled) {
-        UsagePausedBanner { onToggleEnabled(true) }
-        Spacer(Modifier.height(Ds.s3))
+        UsageDisabledView { onToggleEnabled(true) }
+        return
     }
     PeriodSwitcher(period) {
         period = it
@@ -176,28 +178,57 @@ fun ColumnScope.UsageContent(
 }
 
 @Composable
-private fun UsagePausedBanner(onEnable: () -> Unit) {
+private fun UsageDisabledView(onEnable: () -> Unit) {
     val p = LocalPalette.current
+    Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Ds.s5, vertical = Ds.s4),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Ds.s3),
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = Ds.s6, vertical = Ds.s8),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.usage_paused_title), style = Ds.FieldTitle, color = p.ink)
-                Spacer(Modifier.height(2.dp))
-                Text(stringResource(R.string.usage_paused_body), style = Ds.Foot.copy(lineHeight = 17.sp), color = p.ink2)
-            }
             Box(
-                Modifier
-                    .clip(Ds.FullShape)
-                    .background(p.ink)
-                    .clickable(onClick = onEnable)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.size(56.dp).clip(Ds.FullShape).background(p.ghost),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(stringResource(R.string.usage_turn_on), style = Ds.Foot.copy(fontWeight = FontWeight.SemiBold), color = p.onInk, maxLines = 1)
+                Icon(Icons.Outlined.BarChart, null, Modifier.size(26.dp), tint = p.ink2)
             }
+            Spacer(Modifier.height(Ds.s4))
+            Text(
+                stringResource(R.string.usage_paused_title),
+                style = Ds.Title.copy(fontSize = 18.sp),
+                color = p.ink,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(Ds.s2))
+            Text(
+                stringResource(R.string.usage_paused_body),
+                style = Ds.Detail.copy(lineHeight = 21.sp),
+                color = p.ink2,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(Ds.s5))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(Ds.SmallShape)
+                    .background(p.ghost)
+                    .padding(horizontal = Ds.s4, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    R.string.usage_disabled_point_1,
+                    R.string.usage_disabled_point_2,
+                    R.string.usage_disabled_point_3,
+                ).forEach { res ->
+                    Row(verticalAlignment = Alignment.Top) {
+                        Box(Modifier.padding(top = 6.dp).size(5.dp).background(p.ink2, Ds.FullShape))
+                        Spacer(Modifier.width(9.dp))
+                        Text(stringResource(res), style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 18.sp), color = p.ink2)
+                    }
+                }
+            }
+            Spacer(Modifier.height(Ds.s6))
+            PrimaryButton(stringResource(R.string.usage_enable_action), onClick = onEnable)
         }
     }
 }
@@ -282,9 +313,9 @@ private fun HealthKpiRow(summary: PeriodSummary) {
         // 左：使用时长
         KpiTile(Modifier.weight(1f).fillMaxHeight()) {
             Text(stringResource(R.string.usage_card_time), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             DurationKpiValue(summary.totalWearSec)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             Text(useSub, style = Ds.Foot.copy(fontFeatureSettings = "tnum"), color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // 右：平均音量
@@ -293,21 +324,21 @@ private fun HealthKpiRow(summary: PeriodSummary) {
                 Text(stringResource(R.string.usage_card_volume), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, maxLines = 1)
                 summary.avgVolume?.let { vol -> VolumeBadge(vol) }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             if (summary.avgVolume != null) {
                 Text(
                     buildAnnotatedString {
                         append("${summary.avgVolume}")
-                        withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = p.ink2)) { append("%") }
+                        withStyle(SpanStyle(fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = p.ink2)) { append("%") }
                     },
-                    style = Ds.Num.copy(fontSize = 22.sp, letterSpacing = (-0.5).sp),
+                    style = Ds.Num.copy(fontSize = 25.sp, letterSpacing = (-0.6).sp),
                     color = p.ink,
                     maxLines = 1,
                 )
             } else {
-                Text("—", style = Ds.Num.copy(fontSize = 22.sp), color = p.ink3)
+                Text("—", style = Ds.Num.copy(fontSize = 25.sp), color = p.ink3)
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             if (summary.avgVolume != null && summary.peakVolume != null) {
                 val highText = stringResource(R.string.usage_high_vol_inline, formatDurationCompact(highMin))
                 Text(
@@ -340,13 +371,15 @@ private fun KpiTile(modifier: Modifier = Modifier, content: @Composable ColumnSc
     val p = LocalPalette.current
     Column(
         modifier
+            .heightIn(min = 114.dp)
             .shadow(
                 if (p.dark) 0.dp else 20.dp, Ds.InnerShape, clip = false,
                 ambientColor = Color(0x66000000), spotColor = Color(0x66000000),
             )
             .clip(Ds.InnerShape)
             .background(p.surface)
-            .padding(horizontal = Ds.s4, vertical = 14.dp),
+            .padding(horizontal = Ds.s4, vertical = 18.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
         content = content,
     )
 }
@@ -991,7 +1024,7 @@ private fun DurationKpiValue(seconds: Int) {
             }
         }
     }
-    Text(text, style = Ds.Num.copy(fontSize = 22.sp, letterSpacing = (-0.5).sp), color = p.ink, maxLines = 1)
+    Text(text, style = Ds.Num.copy(fontSize = 25.sp, letterSpacing = (-0.6).sp), color = p.ink, maxLines = 1)
 }
 
 @Composable

@@ -435,7 +435,7 @@
     <!-- 使用分析 -->
     <string name="page_usage">使用分析</string>
     <string name="page_battery_health">电池健康</string>
-    <string name="battery_health_hint">根据日常佩戴中的实际耗电规律估算，使用越久越贴近真实续航</string>
+    <string name="battery_health_hint">按日常实际耗电规律估算，越用越准</string>
     <string name="usage_period_day">今日</string>
     <string name="usage_period_week">近 7 天</string>
     <string name="usage_period_month">近 30 天</string>
@@ -497,10 +497,12 @@
     <string name="usage_off">已关闭</string>
     <string name="usage_disable_action">关闭使用分析</string>
     <string name="usage_enable_action">开启使用分析</string>
-    <string name="usage_turn_on">重新开启</string>
     <string name="usage_disable_title">关闭使用分析？</string>
     <string name="usage_disable_body">关闭后将不再记录相关使用数据，届时将无法提供使用分析功能，关闭后本地历史使用数据将一并清除。</string>
     <string name="usage_disable_confirm">确认关闭</string>
     <string name="usage_paused_title">使用分析已关闭</string>
-    <string name="usage_paused_body">已停止记录使用时长与音量，重新开启后将开始记录新的使用数据。</string>
+    <string name="usage_paused_body">当前不会记录耳机使用时长与音量信息，本地历史使用数据已清除。</string>
+    <string name="usage_disabled_point_1">按日、周、月查看使用时长与趋势</string>
+    <string name="usage_disabled_point_2">分析音量区间分布并给出护耳建议</string>
+    <string name="usage_disabled_point_3">仅保存在手机本地，不上传且 30 天自动清理</string>
 </resources>
