@@ -63,6 +63,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -310,22 +313,21 @@ private fun MainPage(
             val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
             if (list) {
                 HomeRows(state, popupNote, placeNote, onOpen)
+                Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
+                    Rows(buildList {
+                        add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
+                        add {
+                            UpdateLinkRow(
+                                stringResource(R.string.page_other),
+                                state.newAppVersion?.let { stringResource(R.string.app_update_available) },
+                            ) { onOpen(Page.Version) }
+                        }
+                        if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs)) { onOpen(Page.Logs) } }
+                    })
+                }
             } else {
-                val stacked = tilesStacked(listOf(R.string.page_audio, R.string.page_gestures, R.string.page_background, R.string.find_title).map { stringResource(it) })
-                if (connected) DeviceTiles(state, stacked, onOpen)
-                HomeTiles(state, stacked, popupNote, placeNote, onOpen)
-            }
-            Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
-                Rows(buildList {
-                    add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
-                    add {
-                        UpdateLinkRow(
-                            stringResource(R.string.page_other),
-                            state.newAppVersion?.let { stringResource(R.string.app_update_available) },
-                        ) { onOpen(Page.Version) }
-                    }
-                    if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs)) { onOpen(Page.Logs) } }
-                })
+                if (connected) DeviceTiles(state, onOpen)
+                HomeUtilityPanel(state, popupNote, placeNote, onOpen)
             }
         }
     }
@@ -754,31 +756,40 @@ private fun HomeRows(
     }
 }
 
-/** 卡片布局里的同样两页 */
+/** 卡片布局里的硬件控制双卡：音频与路径、控制与手势并排纵卡 */
 @Composable
-private fun DeviceTiles(state: UiState, stacked: Boolean, onOpen: (Page) -> Unit) {
+private fun DeviceTiles(state: UiState, onOpen: (Page) -> Unit) {
     Row(
-        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6).height(IntrinsicSize.Min),
+        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s5).height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(Ds.s3),
     ) {
         val tile = Modifier.weight(1f).fillMaxHeight()
-        IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), stacked, tile) { onOpen(Page.Audio) }
-        if (hasGestures(state)) IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), stacked, tile) { onOpen(Page.Gestures) }
+        IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), tile) { onOpen(Page.Audio) }
+        if (hasGestures(state)) IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), tile) { onOpen(Page.Gestures) }
     }
 }
 
-/** 卡片布局里的第二行：弹窗与通知、查找并排，和上面一行构成规整的 2×2 */
+/** 卡片布局里的合并底部卡片：弹窗与通知、查找、支持作者、其他收在同一张卡片里，避免切分过多 */
 @Composable
-private fun HomeTiles(
-    state: UiState, stacked: Boolean, popupNote: String?, placeNote: String?, onOpen: (Page) -> Unit,
+private fun HomeUtilityPanel(
+    state: UiState, popupNote: String?, placeNote: String?, onOpen: (Page) -> Unit,
 ) {
-    Row(
-        Modifier.padding(horizontal = Ds.Margin).padding(top = if (state.aap.connection is AapConnection.Connected) Ds.s3 else Ds.s6).height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(Ds.s3),
-    ) {
-        val tile = Modifier.weight(1f).fillMaxHeight()
-        IconTile(R.drawable.ic_tile_popup, stringResource(R.string.page_background), stacked, tile, popupNote) { onOpen(Page.Background) }
-        if (showFind(state)) IconTile(R.drawable.ic_tile_find, stringResource(R.string.find_title), stacked, tile, placeNote) { onOpen(Page.Find) }
+    val connected = state.aap.connection is AapConnection.Connected
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = if (connected || !state.limited) Ds.s3 else Ds.s4)) {
+        Rows(buildList {
+            add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup, iconWell = true) { onOpen(Page.Background) } }
+            if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find, iconWell = true) { onOpen(Page.Find) } }
+            add { LinkRow(stringResource(R.string.page_support), iconVector = Icons.Rounded.FavoriteBorder, iconWell = true) { onOpen(Page.Support) } }
+            add {
+                UpdateLinkRow(
+                    stringResource(R.string.page_other),
+                    state.newAppVersion?.let { stringResource(R.string.app_update_available) },
+                    iconVector = Icons.Rounded.MoreHoriz,
+                    iconWell = true,
+                ) { onOpen(Page.Version) }
+            }
+            if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs), iconVector = Icons.Rounded.Terminal, iconWell = true) { onOpen(Page.Logs) } }
+        })
     }
 }
 
