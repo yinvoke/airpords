@@ -335,7 +335,7 @@ private fun MainPage(
                 }
             } else if (!connected) StatusPanel(state, actions.reconnect)
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
-                ModeDock(state, actions, topPadding = if (showBatteryTime) Ds.s4 else Ds.s6) { onOpen(Page.Feedback) }
+                ModeDock(state, actions, topPadding = if (showBatteryTime) Ds.s5 else Ds.s6) { onOpen(Page.Feedback) }
             }
             // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
             val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
@@ -454,7 +454,7 @@ fun Stage(state: UiState, inCard: Boolean = false, tightBottom: Boolean = false)
     val content: @Composable () -> Unit = {
         Row(
             Modifier.fillMaxWidth().padding(
-                start = Ds.s2, end = Ds.s2, top = Ds.s6, bottom = if (tightBottom) Ds.s3 else Ds.s6,
+                start = Ds.s2, end = Ds.s2, top = Ds.s6, bottom = if (tightBottom) Ds.s5 else Ds.s6,
             ),
         ) {
             if (noData && sys != null) {
@@ -759,7 +759,7 @@ internal fun showFind(state: UiState) = state.pairedDevice != null || !state.blu
 /** 列表布局里的硬件控制分组：音频与路径、控制与手势，与卡片布局分组一致 */
 @Composable
 private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
-    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s5)) {
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
         Rows(buildList {
             add { LinkRow(stringResource(R.string.page_audio), icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) } }
             if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures), icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) } }
@@ -771,7 +771,7 @@ private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
 @Composable
 private fun DeviceTiles(state: UiState, onOpen: (Page) -> Unit) {
     Row(
-        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s5).height(IntrinsicSize.Min),
+        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6).height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(Ds.s3),
     ) {
         val tile = Modifier.weight(1f).fillMaxHeight()
@@ -822,7 +822,7 @@ private fun HomeCardGrid(
         }
         if (s.debug) add { m -> IconTile(R.drawable.ic_tile_logs, stringResource(R.string.page_logs), m) { onOpen(Page.Logs) } }
     }
-    val topGap = if (!connected && !state.limited) Ds.s3 else Ds.s5
+    val topGap = if (!connected && !state.limited) Ds.s3 else Ds.s6
     Column(
         Modifier.padding(horizontal = Ds.Margin).padding(top = topGap),
         verticalArrangement = Arrangement.spacedBy(Ds.s3),
