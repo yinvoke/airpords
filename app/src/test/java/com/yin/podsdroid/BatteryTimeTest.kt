@@ -77,7 +77,11 @@ class BatteryTimeTest {
 
     @Test fun roundsAndHolds() {
         assertEquals(0, shownMinutes(9.9, null))
-        assertEquals(50, shownMinutes(52.0, null))
+        assertEquals(0, shownMinutes(29.99, 30))
+        assertEquals(30, shownMinutes(30.0, 0))
+        assertEquals(30, shownMinutes(44.9, null))
+        assertEquals(60, shownMinutes(45.0, null))
+        assertEquals(60, shownMinutes(52.0, null))
         assertEquals(210, shownMinutes(200.0, null))
         assertEquals(210, shownMinutes(188.0, 210))
         assertEquals(180, shownMinutes(187.0, 210))

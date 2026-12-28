@@ -29,6 +29,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +72,6 @@ import com.yin.podsdroid.UsageSnapshot
 import com.yin.podsdroid.summarizeUsage
 import kotlinx.coroutines.flow.StateFlow
 import java.time.DayOfWeek
-import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
@@ -95,7 +96,15 @@ fun ColumnScope.UsageContent(
     var confirmClear by remember { mutableStateOf(false) }
     var confirmDisable by remember { mutableStateOf(false) }
 
-    val currentHour = remember(snapshot.today) { LocalTime.now().hour }
+    var currentHour by remember { mutableStateOf(LocalTime.now().hour) }
+    LaunchedEffect(snapshot.today) {
+        selectedBar = null
+        while (true) {
+            val now = LocalTime.now()
+            currentHour = now.hour
+            delay((60 - now.second) * 1000L)
+        }
+    }
     val summary = remember(snapshot, period, currentHour) { summarizeUsage(snapshot, period, currentHour) }
     val safeSelected = selectedBar?.takeIf { it in summary.bars.indices }
 
@@ -128,7 +137,6 @@ fun ColumnScope.UsageContent(
                 TextButton(onClick = {
                     confirmDisable = false
                     selectedBar = null
-                    onClearUsage()
                     onToggleEnabled(false)
                 }) {
                     Text(stringResource(R.string.usage_disable_confirm), color = LocalPalette.current.danger)
@@ -150,7 +158,7 @@ fun ColumnScope.UsageContent(
         selectedBar = null
     }
 
-    // 1. 听力健康：1×2 核心指标 + 统一「时长 / 音量」交互图卡 + 内嵌护耳建议
+    // 1. 听力健康：1×2 核心指标 + 统一「时长 / 音量」交互图卡 + 内嵌健康建议
     Caption(stringResource(R.string.usage_health_caption))
     HealthKpiRow(summary)
     HealthChartCard(
@@ -277,7 +285,6 @@ private fun PeriodSwitcher(selected: UsagePeriod, onSelect: (UsagePeriod) -> Uni
 @Composable
 private fun HealthKpiRow(summary: PeriodSummary) {
     val p = LocalPalette.current
-    val totalMin = (summary.totalWearSec / 60.0).roundToInt()
     val highMin = (summary.highVolSec / 60.0).roundToInt()
     val loudWarn = summary.highVolSec >= 10 * 60
     val delta = summary.deltaPercent
@@ -288,8 +295,8 @@ private fun HealthKpiRow(summary: PeriodSummary) {
     }
 
     val useSub = if (summary.period == UsagePeriod.DAY) {
-        if (summary.sessions > 0) {
-            val base = stringResource(R.string.usage_sessions_count, summary.sessions)
+        if (summary.sessions > 0 || summary.totalWearSec > 0) {
+            val base = if (summary.sessions > 0) stringResource(R.string.usage_sessions_count, summary.sessions) else formatDurationPrecise(summary.totalWearSec)
             if (delta != null) "$base · $vsLabel ${signedPercent(delta)}" else base
         } else {
             stringResource(R.string.usage_empty_short)
@@ -297,7 +304,7 @@ private fun HealthKpiRow(summary: PeriodSummary) {
     } else {
         if (summary.totalWearSec > 0) {
             val base = stringResource(R.string.usage_daily_avg_inline, formatDurationPrecise(summary.dailyAvgSec))
-            if (delta != null) "$base · ${signedPercent(delta)}" else base
+            if (delta != null) "$base · $vsLabel ${signedPercent(delta)}" else base
         } else {
             stringResource(R.string.usage_empty_short)
         }
@@ -316,12 +323,12 @@ private fun HealthKpiRow(summary: PeriodSummary) {
             Spacer(Modifier.height(10.dp))
             DurationKpiValue(summary.totalWearSec)
             Spacer(Modifier.height(8.dp))
-            Text(useSub, style = Ds.Foot.copy(fontFeatureSettings = "tnum"), color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(useSub, style = Ds.Foot.copy(fontFeatureSettings = "tnum"), color = p.ink2)
         }
         // 右：平均音量
         KpiTile(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.usage_card_volume), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, maxLines = 1)
+                Text(stringResource(R.string.usage_card_volume), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
                 summary.avgVolume?.let { vol -> VolumeBadge(vol) }
             }
             Spacer(Modifier.height(10.dp))
@@ -356,11 +363,9 @@ private fun HealthKpiRow(summary: PeriodSummary) {
                     },
                     style = Ds.Foot.copy(fontFeatureSettings = "tnum"),
                     color = p.ink2,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             } else {
-                Text(stringResource(R.string.usage_vol_empty_short), style = Ds.Foot, color = p.ink2, maxLines = 1)
+                Text(stringResource(R.string.usage_vol_empty_short), style = Ds.Foot, color = p.ink2)
             }
         }
     }
@@ -528,7 +533,7 @@ private fun HealthChartCard(
             }
         }
 
-        // 卡片底部内嵌「护耳建议」
+        // 卡片底部内嵌「健康建议」
         RowLine()
         HealthAdviceBlock(summary.advice)
     }
@@ -557,7 +562,7 @@ private fun UsageBarChart(
         "100%"
     } else {
         val hrs = maxDurationMin / 60f
-        if (hrs == hrs.roundToInt().toFloat()) "${hrs.roundToInt()}h" else String.format(Locale.US, "%.1fh", hrs)
+        stringResource(R.string.time_hours, hrs.roundToInt().toString())
     }
     val refLabel = when {
         tab == UsageChartTab.VOLUME -> stringResource(R.string.usage_vol_limit)
@@ -566,7 +571,7 @@ private fun UsageBarChart(
     }
     val refRatio = when {
         tab == UsageChartTab.VOLUME -> 0.8f
-        avgMin > 0f -> (avgMin / maxDurationMin).coerceIn(0.08f, 0.92f)
+        avgMin > 0f -> (avgMin / maxDurationMin).coerceIn(0f, 1f)
         else -> null
     }
     val refColor = if (tab == UsageChartTab.VOLUME) p.warn else p.ink2
@@ -899,6 +904,7 @@ private fun HealthAdviceBlock(advice: HealthAdvice) {
     val (dot, tagRes, fg, bg, bodyRes) = when (advice) {
         HealthAdvice.PENDING -> AdviceUi(p.ink3, R.string.usage_advice_pending_tag, p.ink2, p.ghost, R.string.usage_advice_pending)
         HealthAdvice.GOOD -> AdviceUi(p.on, R.string.usage_advice_good_tag, p.on, p.on.copy(alpha = if (p.dark) 0.16f else 0.12f), R.string.usage_advice_good)
+        HealthAdvice.MODERATE -> AdviceUi(p.ink2, R.string.usage_vol_mod, p.ink2, p.ghost, R.string.usage_advice_moderate)
         HealthAdvice.LONG -> AdviceUi(p.warn, R.string.usage_advice_mild_tag, p.warn, p.warn.copy(alpha = if (p.dark) 0.18f else 0.14f), R.string.usage_advice_long)
         HealthAdvice.LOUD -> AdviceUi(p.warn, R.string.usage_advice_warn_tag, p.warn, p.warn.copy(alpha = if (p.dark) 0.18f else 0.14f), R.string.usage_advice_loud)
         HealthAdvice.BOTH -> AdviceUi(p.warn, R.string.usage_advice_warn_tag, p.warn, p.warn.copy(alpha = if (p.dark) 0.18f else 0.14f), R.string.usage_advice_both)
@@ -1009,9 +1015,9 @@ private fun DurationKpiValue(seconds: Int) {
                 }
                 h > 0 && m > 0 -> buildAnnotatedString {
                     append("$h")
-                    withStyle(unitStyle) { append("h ") }
+                    withStyle(unitStyle) { append(stringResource(R.string.usage_short_hour) + " ") }
                     append("$m")
-                    withStyle(unitStyle) { append("m") }
+                    withStyle(unitStyle) { append(stringResource(R.string.usage_short_minute)) }
                 }
                 h > 0 -> buildAnnotatedString {
                     append("$h")
@@ -1033,7 +1039,7 @@ private fun formatDurationCompact(mins: Int): String {
     val h = mins / 60
     val m = mins % 60
     return when {
-        h > 0 && m > 0 -> "${h}h ${m}m"
+        h > 0 && m > 0 -> stringResource(R.string.usage_duration_hm, h, m)
         h > 0 -> stringResource(R.string.time_hours, h.toString())
         else -> stringResource(R.string.time_minutes, m)
     }

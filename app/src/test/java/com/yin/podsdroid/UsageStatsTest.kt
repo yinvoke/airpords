@@ -1,5 +1,7 @@
 package com.yin.podsdroid
 
+import com.yin.podsdroid.aap.AapMessage
+import com.yin.podsdroid.aap.PodPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.time.LocalDate
+import java.time.LocalTime
 
 class UsageStatsTest {
     @get:Rule val temp = TemporaryFolder()
@@ -43,38 +46,40 @@ class UsageStatsTest {
             today to DailyUsage(today, wearSec = 1800),
         )
         store.save(days, today)
-        val loaded = store.load()
+        val loaded = store.load(today)
         assertEquals(2, loaded.size)
         assertNull(loaded[today.minusDays(35)])
         assertEquals(1200, loaded[today.minusDays(29)]?.wearSec)
         assertEquals(1800, loaded[today]?.wearSec)
 
-        store.clear()
-        assertTrue(store.load().isEmpty())
+        assertEquals(1, store.load(today.plusDays(1)).size)
+        assertEquals(1, file.readLines().size)
+        assertTrue(store.clear())
+        assertTrue(store.load(today).isEmpty())
     }
 
     @Test fun trackerRecordsDurationSessionsAndVolumeTiers() {
         val tracker = UsageTracker()
         val day = LocalDate.of(2026, 12, 28)
         // 开始佩戴：计入 1 次会话
-        assertFalse(tracker.record(nowMs = 1_000, date = day, hour = 14, active = true))
+        assertFalse(tracker.record(nowMs = 1_000, date = day, time = LocalTime.of(14, 10), active = true, playingAudio = true, volumePercent = 50))
         // 30 秒播放 50% 音量（舒适）
-        assertFalse(tracker.record(nowMs = 31_000, date = day, hour = 14, active = true, playingAudio = true, volumePercent = 50))
+        assertFalse(tracker.record(nowMs = 31_000, date = day, time = LocalTime.of(14, 10), active = true, playingAudio = true, volumePercent = 85))
         // 再 30 秒播放 85% 音量（偏高）-> 满 60 秒触发落盘
-        assertTrue(tracker.record(nowMs = 61_000, date = day, hour = 14, active = true, playingAudio = true, volumePercent = 85))
+        assertTrue(tracker.record(nowMs = 61_000, date = day, time = LocalTime.of(14, 10), active = true))
         // 摘下 1 分钟再戴上（< 2 分钟）：不算新会话
-        tracker.record(nowMs = 70_000, date = day, hour = 14, active = false)
-        tracker.record(nowMs = 130_000, date = day, hour = 14, active = true)
+        tracker.record(nowMs = 70_000, date = day, time = LocalTime.of(14, 10), active = false)
+        tracker.record(nowMs = 130_000, date = day, time = LocalTime.of(14, 10), active = true)
         // 摘下 3 分钟再戴上（>= 2 分钟）：算第 2 次会话
-        tracker.record(nowMs = 140_000, date = day, hour = 14, active = false)
-        tracker.record(nowMs = 320_000, date = day, hour = 15, active = true)
-        tracker.record(nowMs = 350_000, date = day, hour = 15, active = true, playingAudio = false)
+        tracker.record(nowMs = 140_000, date = day, time = LocalTime.of(14, 10), active = false)
+        tracker.record(nowMs = 320_000, date = day, time = LocalTime.of(15, 10), active = true)
+        tracker.record(nowMs = 350_000, date = day, time = LocalTime.of(15, 10), active = true, playingAudio = false)
 
         val snap = tracker.snapshot(day)
         val d = snap.days[day]!!
-        assertEquals(90, d.wearSec)
+        assertEquals(109, d.wearSec)
         assertEquals(2, d.sessions)
-        assertEquals(60, d.hourlySec[14])
+        assertEquals(79, d.hourlySec[14])
         assertEquals(30, d.hourlySec[15])
         assertEquals(68, d.avgVolume)
         assertEquals(68, d.hourlyAvgVolume(14))
@@ -141,6 +146,54 @@ class UsageStatsTest {
             UsagePeriod.DAY,
         )
         assertEquals(HealthAdvice.BOTH, both.advice)
+    }
+
+    @Test fun eitherEarCountsWithoutKnowingLeftOrRight() {
+        assertTrue(worn(AapMessage.EarDetection(PodPlacement.IN_EAR, PodPlacement.IN_CASE)))
+        assertTrue(worn(AapMessage.EarDetection(PodPlacement.IN_CASE, PodPlacement.IN_EAR)))
+        assertFalse(worn(AapMessage.EarDetection(PodPlacement.IN_CASE, PodPlacement.IN_CASE)))
+        assertFalse(worn(null))
+    }
+
+    @Test fun removalBeforeFirstPollCountsTailAndKeepsFractionalTicks() {
+        val tracker = UsageTracker()
+        val day = LocalDate.of(2026, 12, 28)
+        tracker.record(0, day, LocalTime.NOON, true, true, 75)
+        for (i in 1..19) tracker.record(i * 500L, day, LocalTime.NOON.plusNanos(i * 500_000_000L), true, true, 75)
+        assertTrue(tracker.record(10_000, day, LocalTime.NOON.plusSeconds(10), false))
+        val d = tracker.snapshot(day).days.getValue(day)
+        assertEquals(10, d.wearSec)
+        assertEquals(10, d.volSamples)
+        assertEquals(75, d.avgVolume)
+        tracker.clear()
+        assertTrue(tracker.snapshot(day).days.isEmpty())
+    }
+
+    @Test fun midnightSplitsDurationAndVolume() {
+        val tracker = UsageTracker()
+        val day = LocalDate.of(2026, 12, 28)
+        val next = day.plusDays(1)
+        tracker.record(0, day, LocalTime.of(23, 59, 55), true, true, 85)
+        tracker.record(15_000, next, LocalTime.of(0, 0, 10), true)
+        val days = tracker.snapshot(next).days
+        assertEquals(5, days.getValue(day).hourlySec[23])
+        assertEquals(10, days.getValue(next).hourlySec[0])
+        assertEquals(10, days.getValue(next).volHighSec)
+        assertEquals(1, days.getValue(next).sessions)
+    }
+
+    @Test fun adviceAndRoundingRespectVolumeBoundaries() {
+        val day = LocalDate.of(2026, 12, 28)
+        fun summary(volume: Int, samples: Int = 300): PeriodSummary {
+            val d = DailyUsage(day, wearSec = 600, volSum = volume.toLong() * samples,
+                volSamples = samples, volTiers = intArrayOf(101, 99, 0))
+            return summarizeUsage(UsageSnapshot(mapOf(day to d), today = day), UsagePeriod.DAY)
+        }
+        assertEquals(HealthAdvice.PENDING, summary(45, 1).advice)
+        assertEquals(HealthAdvice.GOOD, summary(59).advice)
+        for (v in listOf(60, 75, 79)) assertEquals(HealthAdvice.MODERATE, summary(v).advice)
+        assertEquals(HealthAdvice.LOUD, summary(80).advice)
+        assertEquals(100, summary(60).volTierPercents.sum())
     }
 
     @Test fun fullChargeInfoReadsLearnedCurve() {

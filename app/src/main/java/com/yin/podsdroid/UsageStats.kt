@@ -3,6 +3,7 @@ package com.yin.podsdroid
 import com.yin.podsdroid.aap.ListeningMode
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.roundToInt
 
 /** 单日的使用统计，全部只存在本机应用私有目录，仅保留最近 30 天 */
@@ -135,12 +136,12 @@ data class UsageSnapshot(
     val fullCharge: FullChargeInfo? = null,
     val today: LocalDate = LocalDate.now(),
 ) {
-    val recordedDays: Int get() = days.values.count { it.wearSec > 0 || it.volSamples > 0 }
+    val recordedDays: Int get() = days.size
 }
 
 enum class UsagePeriod { DAY, WEEK, MONTH }
 
-enum class HealthAdvice { PENDING, GOOD, LONG, LOUD, BOTH }
+enum class HealthAdvice { PENDING, GOOD, MODERATE, LONG, LOUD, BOTH }
 
 data class UsageBar(
     /** 所属日期（周/月视图） */
@@ -229,10 +230,11 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
     val volTierPercents = if (tierSum <= 0) {
         listOf(0, 0, 0)
     } else {
-        val p0 = (tierTotals[0] * 100.0 / tierSum).roundToInt()
-        val p1 = (tierTotals[1] * 100.0 / tierSum).roundToInt()
-        val p2 = (100 - p0 - p1).coerceAtLeast(0)
-        listOf(p0, p1, p2)
+        // 最大余数法保证各档之和恰好 100%。
+        val shares = tierTotals.map { (it * 100L / tierSum).toInt() }.toMutableList()
+        val order = tierTotals.indices.sortedByDescending { tierTotals[it] * 100L % tierSum }
+        for (i in order.take(100 - shares.sum())) shares[i]++
+        shares
     }
 
     val bars = if (period == UsagePeriod.DAY) {
@@ -266,7 +268,7 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
         isLoud && isLong -> HealthAdvice.BOTH
         isLoud -> HealthAdvice.LOUD
         isLong -> HealthAdvice.LONG
-        avgVolume != null && totalWearSec >= 5 * 60 -> HealthAdvice.GOOD
+        avgVolume != null && volSamples >= 5 * 60 -> if (avgVolume < 60) HealthAdvice.GOOD else HealthAdvice.MODERATE
         else -> HealthAdvice.PENDING
     }
 
@@ -291,10 +293,14 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
 
 /** 本地文件持久化：原子写入，仅保留最近 30 天 */
 internal class UsageStore(private val file: File) {
-    fun load(): Map<LocalDate, DailyUsage> {
+    fun load(today: LocalDate = LocalDate.now()): Map<LocalDate, DailyUsage> {
         if (!file.exists()) return emptyMap()
         return runCatching {
-            file.readLines().mapNotNull(DailyUsage::decode).associateBy { it.date }
+            val days = file.readLines().mapNotNull(DailyUsage::decode).associateBy { it.date }
+            val cutoff = today.minusDays(RETENTION_DAYS - 1L)
+            val kept = days.filterKeys { !it.isBefore(cutoff) }
+            if (kept.size != days.size) save(kept, today)
+            kept
         }.getOrDefault(emptyMap())
     }
 
@@ -312,12 +318,10 @@ internal class UsageStore(private val file: File) {
         }
     }
 
-    fun clear() {
-        runCatching {
-            file.delete()
-            File(file.parentFile, "${file.name}.tmp").delete()
-        }
-    }
+    fun clear(): Boolean = runCatching {
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        (tmp.delete() || !tmp.exists()) && (file.delete() || !file.exists())
+    }.getOrDefault(false)
 
     companion object {
         const val RETENTION_DAYS = 30
@@ -332,6 +336,7 @@ internal class UsageTracker(initial: Map<LocalDate, DailyUsage> = emptyMap()) {
     private val days = initial.mapValuesTo(sortedMapOf()) { it.value.copyArrays() }
     private var wearing = false
     private var lastTickMs = 0L
+    private var previousVolume: Int? = null
     private var lastStoppedMs = 0L
     private var dirtySec = 0
     private var dirty = false
@@ -345,45 +350,49 @@ internal class UsageTracker(initial: Map<LocalDate, DailyUsage> = emptyMap()) {
     fun record(
         nowMs: Long,
         date: LocalDate,
-        hour: Int,
+        time: LocalTime,
         active: Boolean,
         playingAudio: Boolean = false,
         volumePercent: Int? = null,
-        fullCharge: FullChargeInfo? = null,
     ): Boolean {
-        if (fullCharge != null) this.fullCharge = fullCharge
 
-        if (!active) {
-            if (wearing) {
-                wearing = false
-                lastStoppedMs = nowMs
+        // 将上次采样后经过的时间归给上一状态，摘下时也要结算尾段。
+        if (wearing) {
+            val elapsed = (nowMs - lastTickMs).coerceIn(0L, MAX_TICK_SEC * 1000)
+            val seconds = (elapsed / 1000).toInt()
+            lastTickMs = nowMs - elapsed % 1000
+            val end = date.atTime(time).minusNanos(elapsed % 1000 * 1_000_000)
+            var cursor = end.minusSeconds(seconds.toLong())
+            var remaining = seconds
+            while (remaining > 0) {
+                val part = minOf(remaining, 3600 - cursor.toLocalTime().toSecondOfDay() % 3600)
+                accumulate(cursor.toLocalDate(), cursor.hour, part, previousVolume)
+                cursor = cursor.plusSeconds(part.toLong())
+                remaining -= part
             }
-            val shouldFlush = dirty
-            dirty = false
-            dirtySec = 0
-            return shouldFlush
         }
-
-        val safeHour = hour.coerceIn(0, 23)
         pruneOld(date)
-        val entry = days.getOrPut(date) { DailyUsage(date) }
-        var updated = entry
-        if (!wearing) {
-            wearing = true
+        if (active && !wearing) {
             lastTickMs = nowMs
-            val newSession = lastStoppedMs == 0L || (nowMs - lastStoppedMs) >= SESSION_GAP_MS || entry.sessions == 0
-            if (newSession) {
-                updated = updated.copy(sessions = updated.sessions + 1)
-                days[date] = updated
+            val entry = days.getOrPut(date) { DailyUsage(date) }
+            if (lastStoppedMs == 0L || nowMs - lastStoppedMs >= SESSION_GAP_MS || entry.sessions == 0) {
+                days[date] = entry.copy(sessions = entry.sessions + 1)
                 dirty = true
             }
-            return false
         }
+        if (!active && wearing) lastStoppedMs = nowMs
+        wearing = active
+        previousVolume = volumePercent.takeIf { active && playingAudio }
+        if (dirty && (!active || dirtySec >= FLUSH_INTERVAL_SEC)) {
+            dirtySec = 0
+            dirty = false
+            return true
+        }
+        return false
+    }
 
-        val dtSec = ((nowMs - lastTickMs).coerceAtLeast(0L) / 1000L).coerceAtMost(MAX_TICK_SEC).toInt()
-        lastTickMs = nowMs
-        if (dtSec <= 0) return false
-
+    private fun accumulate(date: LocalDate, safeHour: Int, dtSec: Int, volumePercent: Int?) {
+        val updated = days[date] ?: DailyUsage(date, sessions = 1)
         val hourly = updated.hourlySec.copyOf().also { it[safeHour] += dtSec }
         val hVolSum = updated.hourlyVolSum.copyOf()
         val hVolSec = updated.hourlyVolSec.copyOf()
@@ -392,7 +401,7 @@ internal class UsageTracker(initial: Map<LocalDate, DailyUsage> = emptyMap()) {
         var volMax = updated.volMax
         var volHighSec = updated.volHighSec
         val tiers = updated.volTiers.copyOf()
-        if (playingAudio && volumePercent != null) {
+        if (volumePercent != null) {
             val pct = volumePercent.coerceIn(0, 100)
             volSum += pct.toLong() * dtSec
             volSamples += dtSec
@@ -416,12 +425,6 @@ internal class UsageTracker(initial: Map<LocalDate, DailyUsage> = emptyMap()) {
         )
         dirty = true
         dirtySec += dtSec
-        if (dirtySec >= FLUSH_INTERVAL_SEC) {
-            dirtySec = 0
-            dirty = false
-            return true
-        }
-        return false
     }
 
     @Synchronized
@@ -432,6 +435,7 @@ internal class UsageTracker(initial: Map<LocalDate, DailyUsage> = emptyMap()) {
     @Synchronized
     fun clear() {
         days.clear()
+        previousVolume = null
         wearing = false
         lastTickMs = 0L
         lastStoppedMs = 0L
