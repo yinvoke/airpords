@@ -321,7 +321,7 @@ def export_android(res_dir):
     # 桌面小组件上的降噪模式图标：白色，使用时再着色
     for n in MODE_ICONS:
         open(os.path.join(d, f'ic_mode_{n}.xml'), 'w').write(mode_vector_xml(n))
-    for n in ['find', *TILE_ICONS]:
+    for n in ['find', 'more', *TILE_ICONS]:
         open(os.path.join(d, f'ic_tile_{n}.xml'), 'w').write(tile_vector_xml(n))
 
 
@@ -363,13 +363,34 @@ MODE_ICONS = {
 }
 
 
-# 主页卡片上的图标，24×24 的格子，描边为主
+def rrect_d(x0, y0, x1, y1, r):
+    return (f'M{x0 + r:g} {y0:g}H{x1 - r:g}A{r:g} {r:g} 0 0 1 {x1:g} {y0 + r:g}'
+            f'V{y1 - r:g}A{r:g} {r:g} 0 0 1 {x1 - r:g} {y1:g}'
+            f'H{x0 + r:g}A{r:g} {r:g} 0 0 1 {x0:g} {y1 - r:g}'
+            f'V{y0 + r:g}A{r:g} {r:g} 0 0 1 {x0 + r:g} {y0:g}Z')
+
+
+# 主页卡片上的图标，24×24 的格子，描边为主（统一 1.9 圆头细线）
 TILE_ICONS = {
     'audio': 'M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3',
     # 捏一下耳机柄
     'gestures': 'M12 3.5a2.8 2.8 0 0 1 2.8 2.8v11.4a2.8 2.8 0 0 1 -5.6 0V6.3A2.8 2.8 0 0 1 12 3.5z'
                 'M3 12h3.2M4.6 10l2 2l-2 2M21 12h-3.2M19.4 10l-2 2l2 2',
     'popup': 'M6.2 16.8V11a5.8 5.8 0 0 1 11.6 0v5.8l1.4 1.7H4.8zM10.3 21h3.4',
+    # 自定义主页：上两小卡 + 下一长条
+    'custom': rrect_d(4.4, 4.6, 10.6, 10.4, 1.6) + rrect_d(13.4, 4.6, 19.6, 10.4, 1.6)
+              + rrect_d(4.4, 13.4, 19.6, 19.4, 1.8),
+    # 桌面小组件：2×2 圆角小方块
+    'widgets': rrect_d(4.4, 4.4, 10.4, 10.4, 1.7) + rrect_d(13.6, 4.4, 19.6, 10.4, 1.7)
+               + rrect_d(4.4, 13.6, 10.4, 19.6, 1.7) + rrect_d(13.6, 13.6, 19.6, 19.6, 1.7),
+    # 使用分析：底基线 + 三根圆头柱
+    'usage': 'M4.5 19.2h15M7.5 15.8v-4.6M12 15.8V5.6M16.5 15.8v-7.4',
+    # 电池健康：空心细线竖电池 + 两道电量横格
+    'battery': rrect_d(6.8, 6.0, 17.2, 20.2, 2.2) + 'M10.2 3.6h3.6M10.0 11.4h4.0M10.0 15.4h4.0',
+    # 电量优化：细线闪电
+    'power': 'M13.2 3.6L6.6 13.0h5.0l-0.8 7.4L17.4 11.0h-5.0Z',
+    # 调试日志：圆角细框终端
+    'logs': rrect_d(4.2, 5.2, 19.8, 18.8, 2.4) + 'M8.0 10.2l2.5 2.0l-2.5 2.0M12.6 14.4h3.2',
     'time': circle_d(12, 12, 8.2) + 'M12 7.4V12l3 1.9',
 }
 # 查找：定位针，脚下一圈波纹
@@ -378,6 +399,13 @@ FIND_ICON = [
     ('stroke', 1.9, 'M7.4 16.6C5.2 17.1 3.8 17.9 3.8 18.8c0 1.5 3.7 2.6 8.2 2.6s8.2 -1.1 8.2 -2.6c0 -0.9 -1.4 -1.7 -3.6 -2.2'),
     ('fill', 0, circle_d(12, 8.8, 1.9)),
 ]
+# 其他：细圆环 + 三颗小圆点（和时钟同尺寸）
+MORE_ICON = [
+    ('stroke', 1.9, circle_d(12, 12, 8.2)),
+    ('fill', 0, circle_d(8.4, 12, 1.15)),
+    ('fill', 0, circle_d(12, 12, 1.15)),
+    ('fill', 0, circle_d(15.6, 12, 1.15)),
+]
 
 
 def mode_vector_xml(name):
@@ -385,7 +413,7 @@ def mode_vector_xml(name):
 
 
 def tile_vector_xml(name):
-    shapes = FIND_ICON if name == 'find' else [('stroke', 1.9, TILE_ICONS[name])]
+    shapes = {'find': FIND_ICON, 'more': MORE_ICON}.get(name) or [('stroke', 1.9, TILE_ICONS[name])]
     return stroke_vector_xml(shapes, 24, ' android:strokeLineJoin="round"')
 
 

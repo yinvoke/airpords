@@ -7,6 +7,14 @@ import org.junit.Test
 
 class HomeCustomTest {
 
+    @Test fun decodeThemeModeDefaultsToSystem() {
+        assertEquals(ThemeMode.SYSTEM, Prefs.decodeThemeMode(null))
+        assertEquals(ThemeMode.SYSTEM, Prefs.decodeThemeMode("invalid"))
+        assertEquals(ThemeMode.LIGHT, Prefs.decodeThemeMode("light"))
+        assertEquals(ThemeMode.DARK, Prefs.decodeThemeMode("dark"))
+        assertEquals(ThemeMode.SYSTEM, Prefs.decodeThemeMode("system"))
+    }
+
     @Test fun decodeHomeLayoutSupportsNewAndLegacyValues() {
         assertEquals(HomeLayout.MIXED, Prefs.decodeHomeLayout(null, legacyList = false))
         assertEquals(HomeLayout.LIST, Prefs.decodeHomeLayout(null, legacyList = true))

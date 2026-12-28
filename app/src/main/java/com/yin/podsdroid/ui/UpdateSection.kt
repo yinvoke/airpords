@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,23 +38,23 @@ import com.yin.podsdroid.update.AppUpdate.Result
 internal fun UpdateLinkRow(
     title: String,
     value: String?,
-    iconVector: ImageVector? = null,
+    @DrawableRes icon: Int? = null,
     onClick: () -> Unit,
 ) {
     if (value == null) {
-        LinkRow(title, iconVector = iconVector, onClick = onClick)
+        LinkRow(title, icon = icon, onClick = onClick)
         return
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val measurer = rememberTextMeasurer()
-        val leading = if (iconVector != null) 20.dp + Ds.s3 else 0.dp
+        val leading = if (icon != null) 20.dp + Ds.s3 else 0.dp
         val available = maxWidth - Ds.s5 * 2 - leading - Ds.s3 - Ds.s1 - 16.dp
         val needed = measurer.measure(title, Ds.Body).size.width + measurer.measure(value, Ds.Body).size.width
         if (needed > with(LocalDensity.current) { available.roundToPx() }) {
-            BaseRow(title, onClick, note = value, iconVector = iconVector) {
+            BaseRow(title, onClick, note = value, icon = icon) {
                 Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = LocalPalette.current.ink3)
             }
-        } else LinkRow(title, value, iconVector = iconVector, onClick = onClick)
+        } else LinkRow(title, value, icon = icon, onClick = onClick)
     }
 }
 

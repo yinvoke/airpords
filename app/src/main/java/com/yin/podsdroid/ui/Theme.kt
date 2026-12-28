@@ -1,6 +1,7 @@
 package com.yin.podsdroid.ui
 
 import com.yin.podsdroid.R
+import com.yin.podsdroid.ThemeMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -146,8 +147,13 @@ private val DarkPalette = Palette(
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 
 @Composable
-fun PodsTheme(fillBackground: Boolean = true, content: @Composable () -> Unit) {
-    val p = if (isSystemInDarkTheme()) DarkPalette else LightPalette
+fun PodsTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, fillBackground: Boolean = true, content: @Composable () -> Unit) {
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val p = if (dark) DarkPalette else LightPalette
     // Material 组件（对话框、菜单、输入框）也跟着用这套颜色
     val scheme = remember(p) {
         (if (p.dark) darkColorScheme() else lightColorScheme()).copy(

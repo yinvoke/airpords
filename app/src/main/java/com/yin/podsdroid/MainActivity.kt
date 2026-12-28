@@ -6,10 +6,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity() {
             homeItemVisible = repo::setHomeItemVisible,
             moveHomeItem = repo::moveHomeItem,
             resetHomeItems = repo::resetHomeItems,
+            themeMode = repo::setThemeMode,
             headGestures = repo::setHeadGestures,
             practiceHead = repo::practiceHead,
             headLearned = repo::headLearned,
@@ -78,7 +81,19 @@ class MainActivity : ComponentActivity() {
             reset = repo::resetApp,
         )
         setContent {
-            PodsTheme {
+            val state by repo.state.collectAsStateWithLifecycle()
+            val themeMode = state.settings.themeMode
+            val dark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            PodsTheme(themeMode = themeMode) {
                 val launcher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
                 ) {
@@ -99,7 +114,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val state by repo.state.collectAsStateWithLifecycle()
                 PodsScreen(state, repo.logs, repo.headLive, actions, granted, repo.usage) {
                     repo.diagnostics.record(Event.BT_PERMISSION_REQUEST)
                     launcher.launch(permissions)

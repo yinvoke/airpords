@@ -1074,8 +1074,9 @@ class PodsRepository(private val app: Application) {
 
     fun setHomeLayout(layout: HomeLayout) = prefs.setHomeLayout(layout)
     fun setHomeItemVisible(item: HomeItem, visible: Boolean) = prefs.setHomeItemVisible(item, visible)
-    fun moveHomeItem(item: HomeItem, up: Boolean) = prefs.moveHomeItem(item, up)
+    fun moveHomeItem(item: HomeItem, toIndex: Int) = prefs.moveHomeItem(item, toIndex)
     fun resetHomeItems() = prefs.resetHomeItems()
+    fun setThemeMode(mode: ThemeMode) = prefs.setThemeMode(mode)
 
     /** 调用前要先拿到 [CallControl.PERMISSIONS] */
     fun setHeadGestures(on: Boolean) {
