@@ -7,6 +7,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** 首页底部卡片中可自定义显示与顺序的功能入口（「音频与路径」「控制与手势」与「其他」固定保留） */
+enum class HomeItem(val key: String) {
+    POPUP("popup"),
+    FIND("find"),
+    USAGE("usage"),
+    BATTERY_HEALTH("battery_health"),
+    SUPPORT("support"),
+}
+
 data class Settings(
     /** 耳机连着时在通知栏常驻显示电量（同时让 App 留在后台） */
     val batteryNotification: Boolean = true,
@@ -30,11 +39,18 @@ data class Settings(
     val recordPlace: Boolean = false,
     /** 主页的布局：true 是一行一行的列表，false 是大小卡片 */
     val homeList: Boolean = false,
+    /** 首页可自定义功能的显示顺序 */
+    val homeOrder: List<HomeItem> = HomeItem.entries,
+    /** 首页被用户隐藏的功能入口，默认为空（全部显示） */
+    val hiddenHomeItems: Set<HomeItem> = emptySet(),
     /** 来电响铃时点头接听、摇头拒接。没有电话权限时不起作用 */
     val headGestures: Boolean = false,
     /** 点头和摇头都学会过：「头部姿势」页不再一进来就教 */
     val headLearned: Boolean = false,
-)
+) {
+    fun showOnHome(item: HomeItem): Boolean = item !in hiddenHomeItems
+    val isHomeCustomDefault: Boolean get() = hiddenHomeItems.isEmpty() && homeOrder == HomeItem.entries
+}
 
 /** 保存在本机的少量设置和缓存 */
 class Prefs(context: Context) {
@@ -43,6 +59,8 @@ class Prefs(context: Context) {
     private val _settings = MutableStateFlow(
         Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, true),
             sp.getBoolean(K_BATTERY_TIME, true), sp.getBoolean(K_USAGE_ANALYSIS, true), sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false), sp.getBoolean(K_HOME_LIST, false),
+            decodeHomeOrder(sp.getString(K_HOME_ORDER, null)),
+            decodeHiddenHome(sp.getString(K_HIDDEN_HOME, null)),
             sp.getBoolean(K_HEAD, false), sp.getBoolean(K_HEAD_LEARNED, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -114,6 +132,27 @@ class Prefs(context: Context) {
     fun setHomeList(on: Boolean) {
         sp.edit().putBoolean(K_HOME_LIST, on).apply()
         _settings.value = _settings.value.copy(homeList = on)
+    }
+
+    fun setHomeItemVisible(item: HomeItem, visible: Boolean) {
+        val next = if (visible) _settings.value.hiddenHomeItems - item else _settings.value.hiddenHomeItems + item
+        sp.edit().putString(K_HIDDEN_HOME, encodeHiddenHome(next)).apply()
+        _settings.value = _settings.value.copy(hiddenHomeItems = next)
+    }
+
+    fun moveHomeItem(item: HomeItem, up: Boolean) {
+        val cur = _settings.value.homeOrder.toMutableList()
+        val idx = cur.indexOf(item)
+        val target = if (up) idx - 1 else idx + 1
+        if (idx < 0 || target !in cur.indices) return
+        cur[idx] = cur[target].also { cur[target] = cur[idx] }
+        sp.edit().putString(K_HOME_ORDER, encodeHomeOrder(cur)).apply()
+        _settings.value = _settings.value.copy(homeOrder = cur)
+    }
+
+    fun resetHomeItems() {
+        sp.edit().remove(K_HIDDEN_HOME).remove(K_HOME_ORDER).apply()
+        _settings.value = _settings.value.copy(hiddenHomeItems = emptySet(), homeOrder = HomeItem.entries)
     }
 
     fun setHeadGestures(on: Boolean) {
@@ -262,11 +301,29 @@ class Prefs(context: Context) {
                 if (n.size == 3) n[0] to (n[1] to n[2]) else null
             }.toMap()
 
+        internal fun encodeHomeOrder(items: List<HomeItem>): String =
+            items.joinToString(",") { it.key }
+
+        internal fun decodeHomeOrder(s: String?): List<HomeItem> {
+            val parsed = s.orEmpty().split(',')
+                .mapNotNull { key -> HomeItem.entries.firstOrNull { it.key == key } }
+                .distinct()
+            return parsed + HomeItem.entries.filter { it !in parsed }
+        }
+
+        internal fun encodeHiddenHome(items: Set<HomeItem>): String =
+            HomeItem.entries.filter { it in items }.joinToString(",") { it.key }
+
+        internal fun decodeHiddenHome(s: String?): Set<HomeItem> =
+            s.orEmpty().split(',').mapNotNull { key -> HomeItem.entries.firstOrNull { it.key == key } }.toSet()
+
         private const val K_CONTROLS = "ctl_"
         private const val K_CASE = "case_"
         private const val K_BATTERY_USE = "battery_use_"
         private const val K_RECORD_PLACE = "record_place"
         private const val K_HOME_LIST = "home_list"
+        private const val K_HOME_ORDER = "home_item_order"
+        private const val K_HIDDEN_HOME = "hidden_home_items"
         private const val K_HEAD = "head_gestures"
         private const val K_HEAD_LEARNED = "head_learned"
         private const val K_CASE_ADDRESS = "last_case_address"

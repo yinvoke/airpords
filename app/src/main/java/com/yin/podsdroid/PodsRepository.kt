@@ -1073,6 +1073,9 @@ class PodsRepository(private val app: Application) {
     fun setHideRecents(on: Boolean) = prefs.setHideRecents(on)
 
     fun setHomeList(on: Boolean) = prefs.setHomeList(on)
+    fun setHomeItemVisible(item: HomeItem, visible: Boolean) = prefs.setHomeItemVisible(item, visible)
+    fun moveHomeItem(item: HomeItem, up: Boolean) = prefs.moveHomeItem(item, up)
+    fun resetHomeItems() = prefs.resetHomeItems()
 
     /** 调用前要先拿到 [CallControl.PERMISSIONS] */
     fun setHeadGestures(on: Boolean) {
