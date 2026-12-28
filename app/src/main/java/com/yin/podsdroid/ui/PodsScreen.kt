@@ -232,7 +232,7 @@ fun PodsScreen(
                     UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
                 }
                 Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = Page.Version }) {
-                    BatteryHealthContent(usage)
+                    BatteryHealthContent(state, usage, actions.batteryTime)
                 }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
