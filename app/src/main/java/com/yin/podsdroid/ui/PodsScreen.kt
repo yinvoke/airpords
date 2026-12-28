@@ -117,7 +117,7 @@ private const val MODE_SETTLE_MS = 1000L
 /** 主页名称后面那个图标占的边长 */
 private val HeaderMark = 18.dp
 
-private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, Usage, Logs, Feedback }
+private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, Usage, BatteryHealth, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -191,7 +191,7 @@ fun PodsScreen(
 
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
-        Page.Faq, Page.Usage -> Page.Version
+        Page.Faq, Page.Usage, Page.BatteryHealth -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
         Page.Widgets -> Page.Background
@@ -225,9 +225,14 @@ fun PodsScreen(
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
                 Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Background }) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
-                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, { page = Page.Usage }, openFeedback) { page = Page.Faq } }
+                Page.Version -> SubPage(stringResource(R.string.page_other), back) {
+                    VersionContent(state, actions, { page = Page.Usage }, { page = Page.BatteryHealth }, openFeedback) { page = Page.Faq }
+                }
                 Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = Page.Version }) {
                     UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
+                }
+                Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = Page.Version }) {
+                    BatteryHealthContent(usage)
                 }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }

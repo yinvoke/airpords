@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,14 +59,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yin.podsdroid.FullChargeInfo
 import com.yin.podsdroid.HealthAdvice
 import com.yin.podsdroid.PeriodSummary
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UsageBar
 import com.yin.podsdroid.UsagePeriod
 import com.yin.podsdroid.UsageSnapshot
-import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.summarizeUsage
 import kotlinx.coroutines.flow.StateFlow
 import java.time.DayOfWeek
@@ -81,7 +78,7 @@ import kotlin.math.roundToInt
 
 private enum class UsageChartTab { DURATION, VOLUME }
 
-/** 「使用分析」页：听力健康（时长与音量）+ 独立电池健康（满电续航）+ 本地存储说明 */
+/** 「使用分析」页：听力健康（时长与音量）+ 本地存储说明 */
 @Composable
 fun ColumnScope.UsageContent(
     usageFlow: StateFlow<UsageSnapshot>,
@@ -165,10 +162,7 @@ fun ColumnScope.UsageContent(
         onSelectBar = { idx -> selectedBar = if (selectedBar == idx) null else idx },
     )
 
-    // 2. 电池健康 · 满电续航（独立区块，只保留紧凑四模式满电表）
-    BatteryHealthSection(snapshot.fullCharge)
-
-    // 3. 本地存储告知与管理操作
+    // 2. 本地存储告知与管理操作
     LocalStorageNotice(
         recordedDays = snapshot.recordedDays,
         enabled = enabled,
@@ -902,96 +896,6 @@ private fun EmptyNoteBlock(title: String, body: String, modifier: Modifier = Mod
         Text(body, style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 18.sp), color = p.ink2)
     }
 }
-
-@Composable
-private fun BatteryHealthSection(fullCharge: FullChargeInfo?) {
-    val p = LocalPalette.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = Ds.Margin + Ds.s3, end = Ds.Margin + Ds.s3, top = Ds.s6, bottom = Ds.s2),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.usage_battery_caption), Modifier.weight(1f), style = Ds.Label, color = p.ink2)
-        if (fullCharge?.hasLearned == true && fullCharge.rough) {
-            StatusPill(stringResource(R.string.time_rough_badge), p.ink2, p.ghost)
-        }
-    }
-
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        if (fullCharge == null || !fullCharge.hasLearned) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp)
-                    .clip(Ds.SmallShape)
-                    .background(p.ghost)
-                    .padding(horizontal = 15.dp, vertical = 13.dp),
-            ) {
-                Text(stringResource(R.string.usage_full_empty_title), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink)
-                Spacer(Modifier.height(3.dp))
-                Text(stringResource(R.string.usage_full_empty_body), style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 18.sp), color = p.ink2)
-            }
-        } else {
-            val rows = if (fullCharge.supportsAnc) {
-                modeOrder.map { mode ->
-                    FullModeRow(
-                        title = stringResource(mode.labelRes),
-                        left = fullCharge.leftByMode?.getOrNull(mode.ordinal)?.let { minutesText(it) },
-                        right = fullCharge.rightByMode?.getOrNull(mode.ordinal)?.let { minutesText(it) },
-                        mode = mode,
-                        strong = mode == ListeningMode.ANC,
-                    )
-                }
-            } else {
-                listOf(
-                    FullModeRow(
-                        title = stringResource(R.string.time_full),
-                        left = fullCharge.leftAncMin?.let { minutesText(it) },
-                        right = fullCharge.rightAncMin?.let { minutesText(it) },
-                        mode = null,
-                        strong = true,
-                    ),
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.usage_full_modes_title), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
-                Text(stringResource(R.string.left), Modifier.width(68.dp), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End)
-                Text(stringResource(R.string.right), Modifier.width(68.dp), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End)
-            }
-            Column(Modifier.padding(bottom = 6.dp)) {
-                rows.forEachIndexed { idx, row ->
-                    if (idx > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(p.line))
-                    val textColor = if (row.strong) p.ink else p.ink2
-                    val weight = if (row.strong) FontWeight.SemiBold else FontWeight.Normal
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(horizontal = 18.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (row.mode != null) {
-                            ModeIcon(row.mode, textColor, Modifier.size(17.dp))
-                            Spacer(Modifier.width(9.dp))
-                        }
-                        Text(row.title, Modifier.weight(1f), style = Ds.Detail.copy(fontWeight = weight), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(row.left ?: "—", Modifier.width(68.dp), style = Ds.Detail.copy(fontSize = 13.5.sp, fontWeight = weight, fontFeatureSettings = "tnum"), color = if (row.left == null) p.ink3 else textColor, textAlign = TextAlign.End, maxLines = 1)
-                        Text(row.right ?: "—", Modifier.width(68.dp), style = Ds.Detail.copy(fontSize = 13.5.sp, fontWeight = weight, fontFeatureSettings = "tnum"), color = if (row.right == null) p.ink3 else textColor, textAlign = TextAlign.End, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private data class FullModeRow(
-    val title: String,
-    val left: String?,
-    val right: String?,
-    val mode: ListeningMode?,
-    val strong: Boolean,
-)
 
 @Composable
 private fun LocalStorageNotice(
