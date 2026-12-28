@@ -162,6 +162,8 @@ class PodsActions(
     /** 主页的兼容模式提示「不再提示」：以后都不显示 */
     val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
+    /** 开启 / 关闭使用分析 */
+    val usageAnalysis: (Boolean) -> Unit = {},
     /** 清空本机保存的使用分析历史记录 */
     val clearUsage: () -> Unit = {},
     /** 清空 App 的全部数据和权限 */
@@ -224,7 +226,9 @@ fun PodsScreen(
                 Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Background }) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
                 Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, { page = Page.Usage }, openFeedback) { page = Page.Faq } }
-                Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = Page.Version }) { UsageContent(usage, actions.clearUsage) }
+                Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = Page.Version }) {
+                    UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
+                }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
         }

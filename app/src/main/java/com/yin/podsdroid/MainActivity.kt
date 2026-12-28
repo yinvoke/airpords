@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
             headLearned = repo::headLearned,
             dismissLimited = repo.prefs::dismissLimitedHint,
             checkUpdate = { repo.checkAppUpdate() },
+            usageAnalysis = repo::setUsageAnalysis,
             clearUsage = repo::clearUsage,
             reset = repo::resetApp,
         )

@@ -487,11 +487,18 @@
     <string name="usage_full_modes_title">各模式满电预计续航</string>
     <string name="usage_full_empty_title">满电续航学习中</string>
     <string name="usage_full_empty_body">完整使用耳机约一次后，将自动算出左右耳及各模式的满电续航。</string>
-    <string name="usage_storage_title">数据仅存于本机</string>
-    <string name="usage_storage_body">使用时长、音量与满电续航数据均仅保存在本机应用私有目录，不会上传任何服务器；不记录具体播放内容，超过 30 天的旧记录会自动清理。</string>
-    <string name="usage_storage_foot">卸载或「恢复初始状态」会一并清除</string>
-    <string name="usage_clear_action">清空使用记录</string>
-    <string name="usage_clear_title">清空使用记录？</string>
-    <string name="usage_clear_body">将清除本机保存的每日使用时长与音量统计，已学到的耳机满电续航不受影响。</string>
-    <string name="usage_clear_confirm">清空</string>
+    <string name="usage_storage_title">数据仅存于本地</string>
+    <string name="usage_storage_body">本软件仅记录耳机使用时长和音量信息，使用数据均仅保存在手机本地，不会上传任何服务器，超过 30 天的数据会自动清理。</string>
+    <string name="usage_clear_action">清除使用记录</string>
+    <string name="usage_clear_title">清除使用记录？</string>
+    <string name="usage_clear_body">将清除手机本地保存的每日使用时长与音量统计，已学到的耳机满电续航不受影响。</string>
+    <string name="usage_clear_confirm">清除</string>
+    <string name="usage_off">已关闭</string>
+    <string name="usage_disable_action">关闭使用分析</string>
+    <string name="usage_enable_action">开启使用分析</string>
+    <string name="usage_disable_title">关闭使用分析？</string>
+    <string name="usage_disable_body">关闭后将不再记录相关使用数据，届时将无法提供使用分析功能，关闭后本地历史使用数据将一并清除。</string>
+    <string name="usage_disable_confirm">确认关闭</string>
+    <string name="usage_paused_title">使用分析已关闭</string>
+    <string name="usage_paused_body">已停止记录使用时长与音量，重新开启后将开始记录新的使用数据。</string>
 </resources>

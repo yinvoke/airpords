@@ -83,12 +83,18 @@ private enum class UsageChartTab { DURATION, VOLUME }
 
 /** 「使用分析」页：听力健康（时长与音量）+ 独立电池健康（满电续航）+ 本地存储说明 */
 @Composable
-fun ColumnScope.UsageContent(usageFlow: StateFlow<UsageSnapshot>, onClearUsage: () -> Unit) {
+fun ColumnScope.UsageContent(
+    usageFlow: StateFlow<UsageSnapshot>,
+    enabled: Boolean,
+    onToggleEnabled: (Boolean) -> Unit,
+    onClearUsage: () -> Unit,
+) {
     val snapshot by usageFlow.collectAsStateWithLifecycle()
     var period by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
     var chartTab by rememberSaveable { mutableStateOf(UsageChartTab.DURATION) }
     var selectedBar by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmDisable by remember { mutableStateOf(false) }
 
     val currentHour = remember(snapshot.today) { LocalTime.now().hour }
     val summary = remember(snapshot, period, currentHour) { summarizeUsage(snapshot, period, currentHour) }
@@ -114,7 +120,32 @@ fun ColumnScope.UsageContent(usageFlow: StateFlow<UsageSnapshot>, onClearUsage: 
         )
     }
 
+    if (confirmDisable) {
+        AlertDialog(
+            onDismissRequest = { confirmDisable = false },
+            title = { Text(stringResource(R.string.usage_disable_title)) },
+            text = { Text(stringResource(R.string.usage_disable_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDisable = false
+                    selectedBar = null
+                    onClearUsage()
+                    onToggleEnabled(false)
+                }) {
+                    Text(stringResource(R.string.usage_disable_confirm), color = LocalPalette.current.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDisable = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
     Spacer(Modifier.height(Ds.s2))
+    if (!enabled) {
+        UsagePausedBanner { onToggleEnabled(true) }
+        Spacer(Modifier.height(Ds.s3))
+    }
     PeriodSwitcher(period) {
         period = it
         selectedBar = null
@@ -137,11 +168,40 @@ fun ColumnScope.UsageContent(usageFlow: StateFlow<UsageSnapshot>, onClearUsage: 
     // 2. 电池健康 · 满电续航（独立区块，只保留紧凑四模式满电表）
     BatteryHealthSection(snapshot.fullCharge)
 
-    // 3. 本地存储与 30 天保留告知
+    // 3. 本地存储告知与管理操作
     LocalStorageNotice(
         recordedDays = snapshot.recordedDays,
+        enabled = enabled,
         onClear = { confirmClear = true },
+        onToggle = { if (enabled) confirmDisable = true else onToggleEnabled(true) },
     )
+}
+
+@Composable
+private fun UsagePausedBanner(onEnable: () -> Unit) {
+    val p = LocalPalette.current
+    Panel(Modifier.padding(horizontal = Ds.Margin)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Ds.s5, vertical = Ds.s4),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Ds.s3),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.usage_paused_title), style = Ds.FieldTitle, color = p.ink)
+                Spacer(Modifier.height(2.dp))
+                Text(stringResource(R.string.usage_paused_body), style = Ds.Foot.copy(lineHeight = 17.sp), color = p.ink2)
+            }
+            Box(
+                Modifier
+                    .clip(Ds.FullShape)
+                    .background(p.ink)
+                    .clickable(onClick = onEnable)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.usage_enable_action), style = Ds.Foot.copy(fontWeight = FontWeight.SemiBold), color = p.onInk, maxLines = 1)
+            }
+        }
+    }
 }
 
 @Composable
@@ -934,7 +994,12 @@ private data class FullModeRow(
 )
 
 @Composable
-private fun LocalStorageNotice(recordedDays: Int, onClear: () -> Unit) {
+private fun LocalStorageNotice(
+    recordedDays: Int,
+    enabled: Boolean,
+    onClear: () -> Unit,
+    onToggle: () -> Unit,
+) {
     val p = LocalPalette.current
     Column(
         Modifier
@@ -955,13 +1020,22 @@ private fun LocalStorageNotice(recordedDays: Int, onClear: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
         Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.usage_storage_foot), Modifier.weight(1f), style = Ds.Foot, color = p.ink2)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
                 stringResource(R.string.usage_clear_action),
-                Modifier.clickable(enabled = recordedDays > 0, onClick = onClear),
+                Modifier.clickable(enabled = recordedDays > 0, onClick = onClear).padding(vertical = 2.dp),
                 style = Ds.Foot.copy(fontWeight = FontWeight.Medium),
                 color = if (recordedDays > 0) p.ink2 else p.ink3,
+            )
+            Text(
+                stringResource(if (enabled) R.string.usage_disable_action else R.string.usage_enable_action),
+                Modifier.clickable(onClick = onToggle).padding(vertical = 2.dp),
+                style = Ds.Foot.copy(fontWeight = FontWeight.Medium),
+                color = if (enabled) p.ink2 else p.ink,
             )
         }
     }
