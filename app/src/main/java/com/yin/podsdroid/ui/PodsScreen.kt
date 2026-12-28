@@ -808,32 +808,33 @@ private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit, 
     val controls2 = state.aap.controls2
 
     if (showHoldCycle(state)) HoldCycle(controls, onControl)
-    if (!showCallControls(state)) return
-
-    // 通话控制：第二个字节 3 = 按一下静音、按两下挂断；2 = 反过来
-    val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
-    Caption(stringResource(R.string.caption_call))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOfNotNull(
-            // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
-            { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
-            {
-                ChoiceRow(stringResource(R.string.mute_unmute), listOf(1 to stringResource(R.string.press_once), 2 to stringResource(R.string.press_twice)), if (muteOnce) 1 else 2) {
-                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 1) 3 else 2)
-                }
-            },
-            {
-                ChoiceRow(stringResource(R.string.end_call), listOf(2 to stringResource(R.string.press_twice), 1 to stringResource(R.string.press_once)), if (muteOnce) 2 else 1) {
-                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
-                }
-            },
-            if (!showHead(state)) null else {
+    val callControls = showCallControls(state)
+    if (callControls) {
+        // 通话控制：第二个字节 3 = 按一下静音、按两下挂断；2 = 反过来
+        val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
+        Caption(stringResource(R.string.caption_call))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            Rows(listOf(
+                // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
+                { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
                 {
-                    val on = state.settings.headGestures && CallControl.hasPermission(LocalContext.current)
-                    LinkRow(stringResource(R.string.page_head), stringResource(if (on) R.string.head_on else R.string.head_off), onClick = onHead)
-                }
-            },
-        ))
+                    ChoiceRow(stringResource(R.string.mute_unmute), listOf(1 to stringResource(R.string.press_once), 2 to stringResource(R.string.press_twice)), if (muteOnce) 1 else 2) {
+                        onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 1) 3 else 2)
+                    }
+                },
+                {
+                    ChoiceRow(stringResource(R.string.end_call), listOf(2 to stringResource(R.string.press_twice), 1 to stringResource(R.string.press_once)), if (muteOnce) 2 else 1) {
+                        onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
+                    }
+                },
+            ))
+        }
+    }
+    if (showHead(state)) {
+        val on = state.settings.headGestures && CallControl.hasPermission(LocalContext.current)
+        Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = if (callControls) Ds.s3 else Ds.s4)) {
+            LinkRow(stringResource(R.string.page_head), stringResource(if (on) R.string.head_on else R.string.head_off), onClick = onHead)
+        }
     }
 }
 
@@ -844,7 +845,7 @@ private fun showCallControls(state: UiState) = Aap.Ctl.CALL_MANAGEMENT in state.
     AirPodsModels.supports(state.aap.info?.modelNumber, AirPodsModels.Feature.CALL_CONTROLS)
 private fun showHead(state: UiState) = state.aap.capabilities?.has(Aap.Cap.HEAD_GESTURES) == true &&
     AirPodsModels.canReadHead(state.aap.info?.modelNumber)
-private fun hasGestures(state: UiState) = showHoldCycle(state) || showCallControls(state)
+private fun hasGestures(state: UiState) = showHoldCycle(state) || showCallControls(state) || showHead(state)
 
 @Composable
 private fun HoldCycle(controls: Map<Int, Int>, onControl: (Int, Int, Int) -> Unit) {
