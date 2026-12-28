@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import android.os.SystemClock
+import com.yin.podsdroid.HomeItem
 import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.R
 import android.view.HapticFeedbackConstants
@@ -61,8 +62,10 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Battery5Bar
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Terminal
@@ -120,7 +123,7 @@ private const val MODE_SETTLE_MS = 1000L
 /** 主页名称后面那个图标占的边长 */
 private val HeaderMark = 18.dp
 
-private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, Usage, BatteryHealth, Logs, Feedback }
+private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, HomeCustom, Usage, BatteryHealth, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -156,6 +159,12 @@ class PodsActions(
     val batteryTime: (Boolean) -> Unit,
     /** 主页用列表（true）还是卡片（false） */
     val homeList: (Boolean) -> Unit,
+    /** 首页某个功能入口是否显示 */
+    val homeItemVisible: (HomeItem, Boolean) -> Unit = { _, _ -> },
+    /** 调整首页可自定义入口的顺序 */
+    val moveHomeItem: (HomeItem, Boolean) -> Unit = { _, _ -> },
+    /** 恢复首页默认显示与顺序 */
+    val resetHomeItems: () -> Unit = {},
     /** 来电时用头部姿势；打开前要先拿到电话权限 */
     val headGestures: (Boolean) -> Unit,
     /** 学头部姿势的画面打开 / 离开：请耳机开始 / 停止上报头部动作 */
@@ -192,12 +201,18 @@ fun PodsScreen(
     var limitedHidden by rememberSaveable { mutableStateOf(false) }
     val connected = state.aap.connection is AapConnection.Connected
 
+    fun returnOf(item: HomeItem) = if (state.settings.showOnHome(item)) Page.Main else Page.Version
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
-        Page.Faq, Page.Usage, Page.BatteryHealth -> Page.Version
+        Page.Faq, Page.HomeCustom -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
         Page.Widgets -> Page.Background
+        Page.Background -> returnOf(HomeItem.POPUP)
+        Page.Find -> returnOf(HomeItem.FIND)
+        Page.Usage -> returnOf(HomeItem.USAGE)
+        Page.BatteryHealth -> returnOf(HomeItem.BATTERY_HEALTH)
+        Page.Support -> returnOf(HomeItem.SUPPORT)
         else -> Page.Main
     } }
     // 这几页只有连着耳机才有意义，断开了就回上一级
@@ -217,24 +232,36 @@ fun PodsScreen(
                 Page.Feedback -> SubPage(stringResource(R.string.page_feedback), { page = feedbackFrom }) {
                     FeedbackContent(actions.feedbackSnapshot) { page = feedbackFrom }
                 }
-                Page.Find -> FindPage(state, actions, back)
+                Page.Find -> FindPage(state, actions) { page = returnOf(HomeItem.FIND) }
                 Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) { page = Page.Head } }
                 Page.Head -> HeadPage(state.settings, head, actions) { page = Page.Gestures }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
-                Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) { page = Page.Widgets } }
+                Page.Background -> SubPage(stringResource(R.string.page_background), { page = returnOf(HomeItem.POPUP) }) { BackgroundContent(state, actions) { page = Page.Widgets } }
                 Page.Battery -> SubPage(stringResource(R.string.battery_time), back) { BatteryTimeContent(state) }
                 Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
                 Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Background }) { WidgetsContent(state) }
-                Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
+                Page.Support -> SubPage(stringResource(R.string.page_support), { page = returnOf(HomeItem.SUPPORT) }) { SupportContent() }
                 Page.Version -> SubPage(stringResource(R.string.page_other), back) {
-                    VersionContent(state, actions, { page = Page.Usage }, { page = Page.BatteryHealth }, openFeedback) { page = Page.Faq }
+                    val openItem: (HomeItem) -> Unit = { item ->
+                        page = when (item) {
+                            HomeItem.POPUP -> Page.Background
+                            HomeItem.FIND -> Page.Find
+                            HomeItem.USAGE -> Page.Usage
+                            HomeItem.BATTERY_HEALTH -> Page.BatteryHealth
+                            HomeItem.SUPPORT -> Page.Support
+                        }
+                    }
+                    VersionContent(state, actions, { page = Page.HomeCustom }, openItem, openFeedback) { page = Page.Faq }
                 }
-                Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = Page.Version }) {
+                Page.HomeCustom -> SubPage(stringResource(R.string.page_home_custom), { page = Page.Version }) {
+                    HomeCustomContent(state.settings, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
+                }
+                Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = returnOf(HomeItem.USAGE) }) {
                     UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
                 }
-                Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = Page.Version }) {
+                Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = returnOf(HomeItem.BATTERY_HEALTH) }) {
                     BatteryHealthContent(state, usage, actions.batteryTime)
                 }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
@@ -312,22 +339,11 @@ private fun MainPage(
             val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
             val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
             if (list) {
-                HomeRows(state, popupNote, placeNote, onOpen)
-                Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
-                    Rows(buildList {
-                        add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
-                        add {
-                            UpdateLinkRow(
-                                stringResource(R.string.page_other),
-                                state.newAppVersion?.let { stringResource(R.string.app_update_available) },
-                            ) { onOpen(Page.Version) }
-                        }
-                        if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs)) { onOpen(Page.Logs) } }
-                    })
-                }
+                if (connected) DeviceRows(state, onOpen)
+                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, iconWell = false, onOpen = onOpen)
             } else {
                 if (connected) DeviceTiles(state, onOpen)
-                HomeUtilityPanel(state, popupNote, placeNote, onOpen)
+                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, iconWell = true, onOpen = onOpen)
             }
         }
     }
@@ -732,26 +748,15 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
  * 要找的时候耳机多半没连着，所以「查找」一直都在，不和只有连着才能用的入口放在一起。
  * 蓝牙关着时读不到配对记录，但「上次位置」照样能看；确实没配对过才不放，免得响到别人的充电盒
  */
-private fun showFind(state: UiState) = state.pairedDevice != null || !state.bluetoothOn
+internal fun showFind(state: UiState) = state.pairedDevice != null || !state.bluetoothOn
 
-/** 列表布局里的主要功能入口：连着时是四行，断开后只留弹窗与通知、查找，和卡片布局一一对应 */
+/** 列表布局里的硬件控制分组：音频与路径、控制与手势，与卡片布局分组一致 */
 @Composable
-private fun HomeRows(
-    state: UiState,
-    popupNote: String?,
-    placeNote: String?,
-    onOpen: (Page) -> Unit,
-) {
-    val connected = state.aap.connection is AapConnection.Connected
+private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s5)) {
         Rows(buildList {
-            if (connected) {
-                add { LinkRow(stringResource(R.string.page_audio), icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) } }
-                // 这一页的两组设置这个型号都没有时，入口也不放
-                if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures), icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) } }
-            }
-            add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup) { onOpen(Page.Background) } }
-            if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find) { onOpen(Page.Find) } }
+            add { LinkRow(stringResource(R.string.page_audio), icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) } }
+            if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures), icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) } }
         })
     }
 }
@@ -769,26 +774,51 @@ private fun DeviceTiles(state: UiState, onOpen: (Page) -> Unit) {
     }
 }
 
-/** 卡片布局里的合并底部卡片：弹窗与通知、查找、支持作者、其他收在同一张卡片里，避免切分过多 */
+/** 首页合并底部卡片：按用户自定义顺序与可见性展示各项入口，末尾固定保留「其他」 */
 @Composable
 private fun HomeUtilityPanel(
-    state: UiState, popupNote: String?, placeNote: String?, onOpen: (Page) -> Unit,
+    state: UiState,
+    popupNote: String?,
+    placeNote: String?,
+    hasDeviceGroup: Boolean,
+    iconWell: Boolean,
+    onOpen: (Page) -> Unit,
 ) {
     val connected = state.aap.connection is AapConnection.Connected
-    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = if (connected || !state.limited) Ds.s3 else Ds.s4)) {
+    val s = state.settings
+    val topGap = when {
+        hasDeviceGroup -> Ds.s3
+        !connected && !state.limited -> Ds.s3
+        else -> Ds.s5
+    }
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = topGap)) {
         Rows(buildList {
-            add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup, iconWell = true) { onOpen(Page.Background) } }
-            if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find, iconWell = true) { onOpen(Page.Find) } }
-            add { LinkRow(stringResource(R.string.page_support), iconVector = Icons.Rounded.FavoriteBorder, iconWell = true) { onOpen(Page.Support) } }
+            for (item in s.homeOrder) {
+                if (!s.showOnHome(item)) continue
+                when (item) {
+                    HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup, iconWell = iconWell) { onOpen(Page.Background) } }
+                    HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find, iconWell = iconWell) { onOpen(Page.Find) } }
+                    HomeItem.USAGE -> add {
+                        LinkRow(
+                            stringResource(R.string.page_usage),
+                            value = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
+                            iconVector = Icons.Rounded.BarChart,
+                            iconWell = iconWell,
+                        ) { onOpen(Page.Usage) }
+                    }
+                    HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health), iconVector = Icons.Outlined.Battery5Bar, iconWell = iconWell) { onOpen(Page.BatteryHealth) } }
+                    HomeItem.SUPPORT -> add { LinkRow(stringResource(R.string.page_support), iconVector = Icons.Rounded.FavoriteBorder, iconWell = iconWell) { onOpen(Page.Support) } }
+                }
+            }
             add {
                 UpdateLinkRow(
                     stringResource(R.string.page_other),
                     state.newAppVersion?.let { stringResource(R.string.app_update_available) },
                     iconVector = Icons.Rounded.MoreHoriz,
-                    iconWell = true,
+                    iconWell = iconWell,
                 ) { onOpen(Page.Version) }
             }
-            if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs), iconVector = Icons.Rounded.Terminal, iconWell = true) { onOpen(Page.Logs) } }
+            if (s.debug) add { LinkRow(stringResource(R.string.page_logs), iconVector = Icons.Rounded.Terminal, iconWell = iconWell) { onOpen(Page.Logs) } }
         })
     }
 }

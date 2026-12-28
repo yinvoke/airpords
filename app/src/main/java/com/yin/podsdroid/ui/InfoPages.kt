@@ -5,8 +5,10 @@ import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.res.stringResource
-import com.yin.podsdroid.UiState
+import com.yin.podsdroid.HomeItem
 import com.yin.podsdroid.R
+import com.yin.podsdroid.Settings
+import com.yin.podsdroid.UiState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
@@ -17,11 +19,22 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,8 +44,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.yin.podsdroid.LastPlace
+import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.update.AppUpdate
 import kotlinx.coroutines.launch
 
@@ -45,10 +64,15 @@ fun appVersion(): String {
 
 // ───────────────────────── 其他 ─────────────────────────
 
-/** 「其他」：常见问题、问题反馈、主页布局、语言、当前版本（连点五次开关调试模式）、检查更新、更新日志、项目主页 */
+/** 「其他」：被移出首页的功能收纳块 + 常见问题、问题反馈、主页布局、自定义首页、语言、版本、更新与实验性功能 */
 @Composable
 fun ColumnScope.VersionContent(
-    state: UiState, actions: PodsActions, onUsage: () -> Unit, onBatteryHealth: () -> Unit, onFeedback: () -> Unit, onFaq: () -> Unit,
+    state: UiState,
+    actions: PodsActions,
+    onHomeCustom: () -> Unit,
+    onOpenHomeItem: (HomeItem) -> Unit,
+    onFeedback: () -> Unit,
+    onFaq: () -> Unit,
 ) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -57,23 +81,44 @@ fun ColumnScope.VersionContent(
     val result = state.appUpdate
     var taps by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
+    val overlay = remember(tick) { ConnectPopup.canShow(ctx) }
+    val canRecordPlace = remember(tick) { LastPlace.canRecord(ctx) }
+    val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
+    val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
 
     fun open(url: String) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { Toast.makeText(ctx, R.string.no_browser, Toast.LENGTH_SHORT).show() }
     }
 
+    val archivedRows = buildList<@Composable () -> Unit> {
+        val s = state.settings
+        for (item in s.homeOrder) {
+            if (s.showOnHome(item)) continue
+            when (item) {
+                HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote) { onOpenHomeItem(item) } }
+                HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote) { onOpenHomeItem(item) } }
+                HomeItem.USAGE -> add {
+                    LinkRow(
+                        stringResource(R.string.page_usage),
+                        value = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
+                    ) { onOpenHomeItem(item) }
+                }
+                HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health)) { onOpenHomeItem(item) } }
+                HomeItem.SUPPORT -> add { LinkRow(stringResource(R.string.page_support)) { onOpenHomeItem(item) } }
+            }
+        }
+    }
+
     Spacer(Modifier.height(Ds.s4))
+    if (archivedRows.isNotEmpty()) {
+        Panel(Modifier.padding(horizontal = Ds.Margin)) { Rows(archivedRows) }
+        Spacer(Modifier.height(Ds.s3))
+    }
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
-            add {
-                LinkRow(
-                    stringResource(R.string.page_usage),
-                    value = if (state.settings.usageAnalysis) null else stringResource(R.string.usage_off),
-                    onClick = onUsage,
-                )
-            }
-            add { LinkRow(stringResource(R.string.page_battery_health), onClick = onBatteryHealth) }
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
             add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
             add {
@@ -82,6 +127,15 @@ fun ColumnScope.VersionContent(
                     options = listOf(0 to stringResource(R.string.home_layout_cards), 1 to stringResource(R.string.home_layout_list)),
                     selected = if (state.settings.homeList) 1 else 0,
                 ) { actions.homeList(it == 1) }
+            }
+            add {
+                val hidden = state.settings.hiddenHomeItems.size
+                val summary = when {
+                    hidden > 0 -> stringResource(R.string.home_custom_hidden_count, hidden)
+                    !state.settings.isHomeCustomDefault -> stringResource(R.string.home_custom_reordered)
+                    else -> null
+                }
+                LinkRow(stringResource(R.string.page_home_custom), value = summary, onClick = onHomeCustom)
             }
             // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有
             if (Build.VERSION.SDK_INT >= 33) add { LanguageRow() }
@@ -145,6 +199,85 @@ fun ColumnScope.VersionContent(
         })
     }
     ResetSection(actions.reset)
+}
+
+/** 「自定义首页」：调整首页入口的显示与顺序，隐藏的入口会自动收纳到「其他」顶部 */
+@Composable
+fun ColumnScope.HomeCustomContent(
+    settings: Settings,
+    onToggle: (HomeItem, Boolean) -> Unit,
+    onMove: (HomeItem, Boolean) -> Unit,
+    onReset: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val view = LocalView.current
+    val order = settings.homeOrder
+    Spacer(Modifier.height(Ds.s4))
+    Panel(Modifier.padding(horizontal = Ds.Margin)) {
+        Rows(order.mapIndexed { index, item ->
+            {
+                val title = stringResource(
+                    when (item) {
+                        HomeItem.POPUP -> R.string.page_background
+                        HomeItem.FIND -> R.string.find_title
+                        HomeItem.USAGE -> R.string.page_usage
+                        HomeItem.BATTERY_HEALTH -> R.string.page_battery_health
+                        HomeItem.SUPPORT -> R.string.page_support
+                    },
+                )
+                val visible = settings.showOnHome(item)
+                val canUp = index > 0
+                val canDown = index < order.lastIndex
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            onToggle(item, !visible)
+                        }
+                        .heightIn(min = Ds.Row)
+                        .padding(start = Ds.s5, end = Ds.s4, top = Ds.s1, bottom = Ds.s1),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(title, Modifier.weight(1f), style = Ds.Body, color = if (visible) p.ink else p.ink2)
+                    Spacer(Modifier.width(Ds.s2))
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(Ds.FullShape)
+                            .clickable(enabled = canUp) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                onMove(item, true)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.home_custom_move_up), Modifier.size(20.dp), tint = if (canUp) p.ink2 else p.ink3.copy(alpha = 0.45f))
+                    }
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(Ds.FullShape)
+                            .clickable(enabled = canDown) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                onMove(item, false)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.home_custom_move_down), Modifier.size(20.dp), tint = if (canDown) p.ink2 else p.ink3.copy(alpha = 0.45f))
+                    }
+                    Spacer(Modifier.width(Ds.s2))
+                    Switch(visible)
+                }
+            }
+        })
+    }
+    Hint(stringResource(R.string.home_custom_hint))
+    if (!settings.isHomeCustomDefault) {
+        Spacer(Modifier.height(Ds.s5))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            BaseRow(stringResource(R.string.home_custom_reset), onClick = onReset) {}
+        }
+    }
 }
 
 /** 语言：默认跟随系统，也可以单独指定。和系统设置里的「应用语言」是同一个开关，两边改了都算数 */
