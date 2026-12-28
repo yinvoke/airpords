@@ -7,8 +7,10 @@ import android.companion.CompanionDeviceService
 import android.content.Context
 import android.content.IntentSender
 import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.yin.podsdroid.repo
 
 /**
@@ -61,20 +63,23 @@ object AutoWake {
 /** 系统在登记过的耳机连上手机时绑定这个服务（见 [AutoWake]）。只在后台把连接流程跑起来，不打开界面 */
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 class PresenceService : CompanionDeviceService() {
-    private val main = Handler(Looper.getMainLooper())
+    private val serviceScope = MainScope()
     private var appeared = false
 
     override fun onCreate() {
         super.onCreate()
         // 耳机还连着时进程被杀，系统约 10 秒后会重新绑定，但不会再报一次「出现」。
         // 新连接的「出现」紧跟着绑定就到；等一小会儿没等到，说明是重新绑定，自己看一眼耳机还在不在
-        main.postDelayed({
-            if (!appeared && repo.onCompanionRebound()) startBatteryService()
-        }, REBIND_CHECK_MS)
+        serviceScope.launch {
+            delay(REBIND_CHECK_MS)
+            if (appeared) return@launch
+            // 等设备选择时可能已收到「出现」，避免重复拉服务。
+            if (repo.onCompanionRebound() && !appeared) startBatteryService()
+        }
     }
 
     override fun onDestroy() {
-        main.removeCallbacksAndMessages(null)
+        serviceScope.cancel()
         super.onDestroy()
     }
 

@@ -15,6 +15,18 @@ class ModeSwitchTest {
     private fun AapState.write(mode: ListeningMode) =
         requestMode(mode).let { it.beginModeWrite(requireNotNull(it.pendingMode)) }
 
+    @Test fun adaptiveWriteFollowedByOffIsNotConfirmation() {
+        val packet = Aap.control(Aap.Ctl.LISTENING_MODE, ADAPTIVE.code)
+        assertArrayEquals(byteArrayOf(4, 0, 4, 0, 9, 0, 13, 4, 0, 0, 0), packet)
+        assertEquals(8, Aap.cycleBit(ADAPTIVE))
+        val waiting = AapState().receive(TRANSPARENCY).write(ADAPTIVE)
+        val off = Aap.parse(packet.copyOf().apply { this[7] = 1 }) as AapMessage.Control
+        val result = waiting.reported(off).expire(checkNotNull(waiting.pendingMode))
+        assertEquals(OFF, result.displayMode)
+        assertTrue(result.modeUnconfirmed)
+        assertNull(result.pendingMode)
+    }
+
     @Test fun identicalControlsReuseStateButChangesToTheSecondByteStillApply() {
         val mute = AapMessage.Control(Aap.Ctl.CALL_MANAGEMENT, 0, 3)
         val s = AapState().reported(mute)
