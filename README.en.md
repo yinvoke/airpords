@@ -36,7 +36,7 @@ Free, open source, no ads, no root
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Battery</b><br>Left, right and case shown separately, also in the notification shade and on your home screen. Alerts at 10% and 5%.</td>
+    <td width="50%" valign="top"><b>Battery &amp; estimate</b><br>Left, right, and case shown separately, also in the notification shade and on your home screen. Estimates remaining time from actual drain and alerts at 10% and 5%.</td>
     <td width="50%" valign="top"><b>Noise control</b><br>Switch between Off, Transparency, Adaptive and ANC with one tap. Drag to set how strong Adaptive is.</td>
   </tr>
   <tr>
@@ -52,8 +52,12 @@ Free, open source, no ads, no root
     <td width="50%" valign="top"><b>Connection popup</b><br>The name and battery levels appear at the top of the screen as soon as the earbuds connect.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><b>Usage Analysis</b><br>View daily, 7-day, and 30-day listening time and volume ranges with hearing guidance. Stored locally only, auto-cleared after 30 days, and easy to turn off anytime.</td>
+    <td width="50%" valign="top"><b>Battery Health</b><br>Learns full-charge endurance for each listening mode from real use, with a toggle for the home screen Battery Estimate.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>Customize Home &amp; theme</b><br>Choose Mixed, List, or Cards layout and drag to reorder or hide entries in <b>More → Customize Home</b>. Supports Light, Dark, or Follow System theme, plus English and Chinese.</td>
     <td width="50%" valign="top"><b>Battery Optimization (experimental)</b><br>Reduces background battery use. On by default. If anything looks wrong, turn it off in <b>More</b>.</td>
-    <td width="50%" valign="top"><b>English and Chinese</b><br>Choose English, 中文 or System Default in <b>More → Language</b>.</td>
   </tr>
 </table>
 
@@ -88,7 +92,7 @@ After that, AirPords checks for updates when you open it. If there is one, you'l
 1. Pair and connect your AirPods in your phone's Bluetooth settings.
 2. Open AirPords and grant the **Nearby devices** permission.
 3. For the connection popup and the persistent battery notification, open **Popup & Notifications**. Allow **Display Over Other Apps** and **Autostart**, then remove battery restrictions for AirPords. On Xiaomi phones, look for **Battery Saver**. If the popup or battery still doesn't appear, turn on **Linked Start** on the same page.
-4. To see the battery or switch noise control modes from your home screen, open **Popup & Notifications → Widgets** and tap the one you want.
+4. To see the battery or switch noise control modes from your home screen, open **Widgets** on the home page and tap the one you want.
 
 ## FAQ
 
@@ -152,7 +156,8 @@ Earbuds linked to an Apple account join the Find My network, and Android treats 
 
 ## Privacy
 
-- **Network**: the app only checks Apple's public firmware catalog and this repository's releases on its own. There are no ads and no usage tracking.
+- **Network**: the app only checks Apple's public firmware catalog and this repository's releases on its own. There are no ads and no usage analytics are ever uploaded.
+- **Usage Analysis**: records only wearing duration and volume levels, never what you play. All data stays locally on your phone, entries older than 30 days are cleared automatically, and you can turn it off and wipe local history anytime.
 - **Location**: not saved by default. If you turn on **Save Last Used Location**, it is saved once when the earbuds connect and once when they disconnect, and it stays on your phone. Place names come from your phone's own address service.
 - **Diagnostic logs**: they stay on your phone and leave out Bluetooth addresses, device names, serial numbers and raw packets. They are only sent if you include them in a report.
 - **In-app feedback**: when you tap **Send feedback**, a forwarding service emails your report to the developer and keeps the text for 30 days.
