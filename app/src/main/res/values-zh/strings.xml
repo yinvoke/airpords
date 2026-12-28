@@ -507,10 +507,12 @@
     <string name="usage_disabled_point_3">仅保存在手机本地，不上传且 30 天自动清理</string>
 
     <!-- Home customization -->
-    <string name="page_home_custom">自定义首页</string>
-    <string name="home_custom_hidden_count">已隐藏 %1$d 项</string>
+    <string name="page_home_custom">自定义主页</string>
+    <string name="home_custom_hidden_count">隐藏 %1$d 项</string>
     <string name="home_custom_reordered">已调整</string>
-    <string name="home_custom_hint">不在首页展示的功能会自动收纳到「其他」顶部，随时可进入。「音频与路径」「控制与手势」和「其他」固定留在首页。</string>
+    <string name="home_custom_entries">首页入口</string>
+    <string name="home_custom_entries_note">点箭头调整顺序，关闭后自动移至「其他」顶部</string>
+    <string name="home_custom_hint">「音频与路径」「控制与手势」和「其他」固定留在首页。</string>
     <string name="home_custom_move_up">上移</string>
     <string name="home_custom_move_down">下移</string>
     <string name="home_custom_reset">恢复默认</string>

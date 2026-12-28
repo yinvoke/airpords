@@ -20,7 +20,10 @@ import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
 import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -31,7 +34,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Battery5Bar
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
@@ -46,8 +53,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yin.podsdroid.LastPlace
@@ -64,11 +74,12 @@ fun appVersion(): String {
 
 // ───────────────────────── 其他 ─────────────────────────
 
-/** 「其他」：被移出首页的功能收纳块 + 常见问题、问题反馈、主页布局、自定义首页、语言、版本、更新与实验性功能 */
+/** 「其他」：被移出首页的功能收纳块 + 支持作者、常见问题、问题反馈、自定义主页、语言、版本、更新与实验性功能 */
 @Composable
 fun ColumnScope.VersionContent(
     state: UiState,
     actions: PodsActions,
+    onSupport: () -> Unit,
     onHomeCustom: () -> Unit,
     onOpenHomeItem: (HomeItem) -> Unit,
     onFeedback: () -> Unit,
@@ -107,7 +118,6 @@ fun ColumnScope.VersionContent(
                     ) { onOpenHomeItem(item) }
                 }
                 HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health)) { onOpenHomeItem(item) } }
-                HomeItem.SUPPORT -> add { LinkRow(stringResource(R.string.page_support)) { onOpenHomeItem(item) } }
             }
         }
     }
@@ -119,22 +129,18 @@ fun ColumnScope.VersionContent(
     }
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
+            add { LinkRow(stringResource(R.string.page_support), onClick = onSupport) }
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
             add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
             add {
-                ChoiceRow(
-                    stringResource(R.string.home_layout),
-                    options = listOf(0 to stringResource(R.string.home_layout_cards), 1 to stringResource(R.string.home_layout_list)),
-                    selected = if (state.settings.homeList) 1 else 0,
-                ) { actions.homeList(it == 1) }
-            }
-            add {
+                val layoutLabel = stringResource(if (state.settings.homeList) R.string.home_layout_list else R.string.home_layout_cards)
                 val hidden = state.settings.hiddenHomeItems.size
-                val summary = when {
+                val extra = when {
                     hidden > 0 -> stringResource(R.string.home_custom_hidden_count, hidden)
                     !state.settings.isHomeCustomDefault -> stringResource(R.string.home_custom_reordered)
                     else -> null
                 }
+                val summary = if (extra != null) "$layoutLabel · $extra" else layoutLabel
                 LinkRow(stringResource(R.string.page_home_custom), value = summary, onClick = onHomeCustom)
             }
             // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有
@@ -201,10 +207,11 @@ fun ColumnScope.VersionContent(
     ResetSection(actions.reset)
 }
 
-/** 「自定义首页」：调整首页入口的显示与顺序，隐藏的入口会自动收纳到「其他」顶部 */
+/** 「自定义主页」：顶部直观切换卡片 / 列表布局，下方带真实图标调整首页入口的显示与顺序 */
 @Composable
 fun ColumnScope.HomeCustomContent(
     settings: Settings,
+    onHomeList: (Boolean) -> Unit,
     onToggle: (HomeItem, Boolean) -> Unit,
     onMove: (HomeItem, Boolean) -> Unit,
     onReset: () -> Unit,
@@ -212,7 +219,37 @@ fun ColumnScope.HomeCustomContent(
     val p = LocalPalette.current
     val view = LocalView.current
     val order = settings.homeOrder
-    Spacer(Modifier.height(Ds.s4))
+
+    Caption(stringResource(R.string.home_layout))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Ds.Margin),
+        horizontalArrangement = Arrangement.spacedBy(Ds.s3),
+    ) {
+        HomeLayoutOption(
+            label = stringResource(R.string.home_layout_cards),
+            selected = !settings.homeList,
+            cards = true,
+            modifier = Modifier.weight(1f),
+        ) {
+            if (settings.homeList) {
+                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                onHomeList(false)
+            }
+        }
+        HomeLayoutOption(
+            label = stringResource(R.string.home_layout_list),
+            selected = settings.homeList,
+            cards = false,
+            modifier = Modifier.weight(1f),
+        ) {
+            if (!settings.homeList) {
+                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                onHomeList(true)
+            }
+        }
+    }
+
+    Caption(stringResource(R.string.home_custom_entries), note = stringResource(R.string.home_custom_entries_note))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(order.mapIndexed { index, item ->
             {
@@ -222,12 +259,12 @@ fun ColumnScope.HomeCustomContent(
                         HomeItem.FIND -> R.string.find_title
                         HomeItem.USAGE -> R.string.page_usage
                         HomeItem.BATTERY_HEALTH -> R.string.page_battery_health
-                        HomeItem.SUPPORT -> R.string.page_support
                     },
                 )
                 val visible = settings.showOnHome(item)
                 val canUp = index > 0
                 val canDown = index < order.lastIndex
+                val iconTint = if (visible) p.ink else p.ink3
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -239,43 +276,163 @@ fun ColumnScope.HomeCustomContent(
                         .padding(start = Ds.s5, end = Ds.s4, top = Ds.s1, bottom = Ds.s1),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    when (item) {
+                        HomeItem.POPUP -> Icon(painterResource(R.drawable.ic_tile_popup), null, Modifier.size(20.dp), tint = iconTint)
+                        HomeItem.FIND -> Icon(painterResource(R.drawable.ic_tile_find), null, Modifier.size(20.dp), tint = iconTint)
+                        HomeItem.USAGE -> Icon(Icons.Rounded.BarChart, null, Modifier.size(20.dp), tint = iconTint)
+                        HomeItem.BATTERY_HEALTH -> Icon(Icons.Outlined.Battery5Bar, null, Modifier.size(20.dp), tint = iconTint)
+                    }
+                    Spacer(Modifier.width(Ds.s3))
                     Text(title, Modifier.weight(1f), style = Ds.Body, color = if (visible) p.ink else p.ink2)
                     Spacer(Modifier.width(Ds.s2))
                     Box(
                         Modifier
-                            .size(32.dp)
+                            .size(30.dp)
                             .clip(Ds.FullShape)
+                            .background(if (canUp) p.ghost else Color.Transparent)
                             .clickable(enabled = canUp) {
                                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                 onMove(item, true)
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.home_custom_move_up), Modifier.size(20.dp), tint = if (canUp) p.ink2 else p.ink3.copy(alpha = 0.45f))
+                        Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.home_custom_move_up), Modifier.size(18.dp), tint = if (canUp) p.ink2 else p.ink3.copy(alpha = 0.4f))
                     }
+                    Spacer(Modifier.width(Ds.s1))
                     Box(
                         Modifier
-                            .size(32.dp)
+                            .size(30.dp)
                             .clip(Ds.FullShape)
+                            .background(if (canDown) p.ghost else Color.Transparent)
                             .clickable(enabled = canDown) {
                                 view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                                 onMove(item, false)
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.home_custom_move_down), Modifier.size(20.dp), tint = if (canDown) p.ink2 else p.ink3.copy(alpha = 0.45f))
+                        Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.home_custom_move_down), Modifier.size(18.dp), tint = if (canDown) p.ink2 else p.ink3.copy(alpha = 0.4f))
                     }
-                    Spacer(Modifier.width(Ds.s2))
+                    Spacer(Modifier.width(10.dp))
                     Switch(visible)
                 }
             }
         })
     }
     Hint(stringResource(R.string.home_custom_hint))
-    if (!settings.isHomeCustomDefault) {
+    if (settings.homeList || !settings.isHomeCustomDefault) {
         Spacer(Modifier.height(Ds.s5))
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
             BaseRow(stringResource(R.string.home_custom_reset), onClick = onReset) {}
+        }
+    }
+}
+
+/** 卡片 / 列表微缩示意图选择卡 */
+@Composable
+private fun HomeLayoutOption(
+    label: String,
+    selected: Boolean,
+    cards: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val p = LocalPalette.current
+    val previewShape = RoundedCornerShape(14.dp)
+    val miniCardShape = RoundedCornerShape(8.dp)
+    val barColor = if (selected) p.ink.copy(alpha = 0.22f) else p.ink3.copy(alpha = 0.5f)
+    val accentDot = if (selected) p.ink.copy(alpha = 0.45f) else p.ink3.copy(alpha = 0.6f)
+    Column(
+        modifier
+            .shadow(
+                if (p.dark) 0.dp else 14.dp, Ds.InnerShape, clip = false,
+                ambientColor = Color(0x55000000), spotColor = Color(0x55000000),
+            )
+            .clip(Ds.InnerShape)
+            .background(p.surface)
+            .border(if (selected) 1.8.dp else 1.dp, if (selected) p.ink else p.line, Ds.InnerShape)
+            .clickable(onClick = onClick)
+            .padding(Ds.s3),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(previewShape)
+                .background(p.ghost)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            if (cards) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    repeat(2) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(miniCardShape)
+                                .background(p.surface)
+                                .padding(7.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(Modifier.size(8.dp).background(accentDot, Ds.FullShape))
+                            Box(Modifier.fillMaxWidth(0.7f).height(4.dp).background(barColor, Ds.FullShape))
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .clip(miniCardShape)
+                        .background(p.surface)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    repeat(2) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).background(accentDot, Ds.FullShape))
+                            Spacer(Modifier.width(6.dp))
+                            Box(Modifier.fillMaxWidth(if (it == 0) 0.55f else 0.45f).height(4.dp).background(barColor, Ds.FullShape))
+                        }
+                    }
+                }
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(miniCardShape)
+                    .background(p.surface)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                listOf(0.6f, 0.45f, 0.52f).forEach { w ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(5.dp).background(barColor, Ds.FullShape))
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.fillMaxWidth(w).height(3.5.dp).background(barColor, Ds.FullShape))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Ds.s1),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                label,
+                style = Ds.Detail.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                color = if (selected) p.ink else p.ink2,
+            )
+            if (selected) {
+                Box(Modifier.size(18.dp).background(p.ink, Ds.FullShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, stringResource(R.string.selected), Modifier.size(12.dp), tint = p.onInk)
+                }
+            } else {
+                Box(Modifier.size(18.dp).border(1.2.dp, p.ink3, Ds.FullShape))
+            }
         }
     }
 }

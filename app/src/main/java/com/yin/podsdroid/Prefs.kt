@@ -13,7 +13,6 @@ enum class HomeItem(val key: String) {
     FIND("find"),
     USAGE("usage"),
     BATTERY_HEALTH("battery_health"),
-    SUPPORT("support"),
 }
 
 data class Settings(
@@ -151,8 +150,8 @@ class Prefs(context: Context) {
     }
 
     fun resetHomeItems() {
-        sp.edit().remove(K_HIDDEN_HOME).remove(K_HOME_ORDER).apply()
-        _settings.value = _settings.value.copy(hiddenHomeItems = emptySet(), homeOrder = HomeItem.entries)
+        sp.edit().putBoolean(K_HOME_LIST, false).remove(K_HIDDEN_HOME).remove(K_HOME_ORDER).apply()
+        _settings.value = _settings.value.copy(homeList = false, hiddenHomeItems = emptySet(), homeOrder = HomeItem.entries)
     }
 
     fun setHeadGestures(on: Boolean) {
