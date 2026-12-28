@@ -255,8 +255,9 @@
 
     <!-- More -->
     <string name="home_layout">Home Layout</string>
-    <string name="home_layout_cards">Cards</string>
+    <string name="home_layout_mixed">Mixed</string>
     <string name="home_layout_list">List</string>
+    <string name="home_layout_cards">Cards</string>
     <string name="language">Language / 语言</string>
     <string name="language_system">System Default</string>
     <string name="no_browser">No browser found to open the link</string>
@@ -319,6 +320,7 @@
     <string name="faq_a12">No. Only Apple devices can update the firmware. Put the AirPods in the case, connect it to power, and leave it next to an iPhone, iPad or Mac that\'s online. They\'ll update automatically after a while.</string>
 
     <!-- Support -->
+    <string name="support_card_subtitle">Free, open source &amp; ad-free · Buy me a coffee</string>
     <string name="support_intro">AirPords is free, open source and ad-free.\nIf you like it, give it a star on GitHub or buy the developer a coffee.</string>
     <string name="star_on_github">Star on GitHub</string>
     <string name="caption_wechat">WeChat Tip</string>
@@ -512,9 +514,8 @@
     <string name="home_custom_hidden_count">%1$d hidden</string>
     <string name="home_custom_reordered">Custom</string>
     <string name="home_custom_entries">Home entries</string>
-    <string name="home_custom_entries_note">Reorder with arrows; hidden entries move to the top of More</string>
+    <string name="home_custom_entries_note">Drag the right handle to reorder; hidden entries move to the top of More</string>
+    <string name="home_custom_drag">Drag to reorder</string>
     <string name="home_custom_hint">Audio, Controls &amp; Gestures, and More always stay on Home.</string>
-    <string name="home_custom_move_up">Move up</string>
-    <string name="home_custom_move_down">Move down</string>
     <string name="home_custom_reset">Restore Defaults</string>
 </resources>

@@ -35,7 +35,7 @@ class FeedbackControlsTest {
         batteryNotification = {}, connectPopup = {}, lowBattery = {}, debug = {}, hideRecents = {},
         smartScan = {}, batteryTime = {}, dismissLimited = {}, checkUpdate = {}, reset = {},
         ringCase = {}, prepareCase = {}, recordPlace = {}, resolvePlaceName = {},
-        homeList = {}, headGestures = {}, practiceHead = {}, headLearned = {},
+        homeLayout = {}, headGestures = {}, practiceHead = {}, headLearned = {},
     )
 
     private fun render() {

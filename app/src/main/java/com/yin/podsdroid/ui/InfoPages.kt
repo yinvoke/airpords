@@ -6,6 +6,7 @@ import android.os.LocaleList
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.res.stringResource
 import com.yin.podsdroid.HomeItem
+import com.yin.podsdroid.HomeLayout
 import com.yin.podsdroid.R
 import com.yin.podsdroid.Settings
 import com.yin.podsdroid.UiState
@@ -23,6 +24,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,28 +39,40 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Battery5Bar
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.notify.ConnectPopup
@@ -110,6 +124,7 @@ fun ColumnScope.VersionContent(
             if (s.showOnHome(item)) continue
             when (item) {
                 HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote) { onOpenHomeItem(item) } }
+                HomeItem.WIDGETS -> add { LinkRow(stringResource(R.string.page_widgets)) { onOpenHomeItem(item) } }
                 HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote) { onOpenHomeItem(item) } }
                 HomeItem.USAGE -> add {
                     LinkRow(
@@ -127,17 +142,24 @@ fun ColumnScope.VersionContent(
         Panel(Modifier.padding(horizontal = Ds.Margin)) { Rows(archivedRows) }
         Spacer(Modifier.height(Ds.s3))
     }
+    SupportBanner(onSupport)
+    Spacer(Modifier.height(Ds.s3))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
-            add { LinkRow(stringResource(R.string.page_support), onClick = onSupport) }
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
             add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
             add {
-                val layoutLabel = stringResource(if (state.settings.homeList) R.string.home_layout_list else R.string.home_layout_cards)
+                val layoutLabel = stringResource(
+                    when (state.settings.homeLayout) {
+                        HomeLayout.MIXED -> R.string.home_layout_mixed
+                        HomeLayout.LIST -> R.string.home_layout_list
+                        HomeLayout.CARDS -> R.string.home_layout_cards
+                    },
+                )
                 val hidden = state.settings.hiddenHomeItems.size
                 val extra = when {
                     hidden > 0 -> stringResource(R.string.home_custom_hidden_count, hidden)
-                    !state.settings.isHomeCustomDefault -> stringResource(R.string.home_custom_reordered)
+                    state.settings.homeOrder != HomeItem.entries -> stringResource(R.string.home_custom_reordered)
                     else -> null
                 }
                 val summary = if (extra != null) "$layoutLabel · $extra" else layoutLabel
@@ -207,11 +229,60 @@ fun ColumnScope.VersionContent(
     ResetSection(actions.reset)
 }
 
-/** 「自定义主页」：顶部直观切换卡片 / 列表布局，下方带真实图标调整首页入口的显示与顺序 */
+/** 「其他」页独立的彩色暖心「支持作者」卡片 */
+@Composable
+private fun SupportBanner(onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val bg = remember(p.dark) {
+        if (p.dark) Brush.horizontalGradient(listOf(Color(0xFF281C1E), Color(0xFF221A18)))
+        else Brush.horizontalGradient(listOf(Color(0xFFFFF8F6), Color(0xFFFFEFEA)))
+    }
+    val borderColor = if (p.dark) Color(0xFF422B2F) else Color(0xFFFFDFD6)
+    val badgeBg = remember { Brush.linearGradient(listOf(Color(0xFFFF6584), Color(0xFFFF8E53))) }
+    val subColor = if (p.dark) Color(0xFFC7A49E) else Color(0xFF7D5B56)
+    val arrowColor = if (p.dark) Color(0xFFA0706B) else Color(0xFFD6897D)
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Ds.Margin)
+            .shadow(
+                if (p.dark) 0.dp else 16.dp, Ds.CardShape, clip = false,
+                ambientColor = Color(0x38FF6B6B), spotColor = Color(0x38FF6B6B),
+            )
+            .clip(Ds.CardShape)
+            .background(bg)
+            .border(1.dp, borderColor, Ds.CardShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Ds.s5, vertical = Ds.s4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(Ds.FullShape).background(badgeBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Favorite, null, Modifier.size(20.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.page_support), style = Ds.FieldTitle, color = p.ink)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                stringResource(R.string.support_card_subtitle),
+                style = Ds.Label.copy(fontWeight = FontWeight.Normal),
+                color = subColor,
+            )
+        }
+        Spacer(Modifier.width(Ds.s2))
+        Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = arrowColor)
+    }
+}
+
+/** 「自定义主页」：顶部 3 种布局微缩示意图，下方按住拖拽排序 + 开关显隐 */
 @Composable
 fun ColumnScope.HomeCustomContent(
     settings: Settings,
-    onHomeList: (Boolean) -> Unit,
+    onHomeLayout: (HomeLayout) -> Unit,
     onToggle: (HomeItem, Boolean) -> Unit,
     onMove: (HomeItem, Boolean) -> Unit,
     onReset: () -> Unit,
@@ -219,107 +290,147 @@ fun ColumnScope.HomeCustomContent(
     val p = LocalPalette.current
     val view = LocalView.current
     val order = settings.homeOrder
+    val latestOrder by rememberUpdatedState(order)
+    val latestMove by rememberUpdatedState(onMove)
+    var dragging by remember { mutableStateOf<HomeItem?>(null) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val defaultStepPx = with(LocalDensity.current) { (Ds.Row + 1.dp).toPx() }
+    var stepPx by remember { mutableFloatStateOf(defaultStepPx) }
 
     Caption(stringResource(R.string.home_layout))
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Ds.Margin),
-        horizontalArrangement = Arrangement.spacedBy(Ds.s3),
+        horizontalArrangement = Arrangement.spacedBy(Ds.s2),
     ) {
-        HomeLayoutOption(
-            label = stringResource(R.string.home_layout_cards),
-            selected = !settings.homeList,
-            cards = true,
-            modifier = Modifier.weight(1f),
-        ) {
-            if (settings.homeList) {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                onHomeList(false)
-            }
-        }
-        HomeLayoutOption(
-            label = stringResource(R.string.home_layout_list),
-            selected = settings.homeList,
-            cards = false,
-            modifier = Modifier.weight(1f),
-        ) {
-            if (!settings.homeList) {
-                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                onHomeList(true)
+        listOf(
+            HomeLayout.MIXED to R.string.home_layout_mixed,
+            HomeLayout.LIST to R.string.home_layout_list,
+            HomeLayout.CARDS to R.string.home_layout_cards,
+        ).forEach { (layout, labelRes) ->
+            HomeLayoutOption(
+                label = stringResource(labelRes),
+                layout = layout,
+                selected = settings.homeLayout == layout,
+                modifier = Modifier.weight(1f),
+            ) {
+                if (settings.homeLayout != layout) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onHomeLayout(layout)
+                }
             }
         }
     }
 
     Caption(stringResource(R.string.home_custom_entries), note = stringResource(R.string.home_custom_entries_note))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(order.mapIndexed { index, item ->
-            {
-                val title = stringResource(
-                    when (item) {
-                        HomeItem.POPUP -> R.string.page_background
-                        HomeItem.FIND -> R.string.find_title
-                        HomeItem.USAGE -> R.string.page_usage
-                        HomeItem.BATTERY_HEALTH -> R.string.page_battery_health
-                    },
-                )
-                val visible = settings.showOnHome(item)
-                val canUp = index > 0
-                val canDown = index < order.lastIndex
-                val iconTint = if (visible) p.ink else p.ink3
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                            onToggle(item, !visible)
+        Column {
+            order.forEachIndexed { index, item ->
+                key(item) {
+                    val title = stringResource(
+                        when (item) {
+                            HomeItem.POPUP -> R.string.page_background
+                            HomeItem.WIDGETS -> R.string.page_widgets
+                            HomeItem.FIND -> R.string.find_title
+                            HomeItem.USAGE -> R.string.page_usage
+                            HomeItem.BATTERY_HEALTH -> R.string.page_battery_health
+                        },
+                    )
+                    val visible = settings.showOnHome(item)
+                    val isDragging = dragging == item
+                    val iconTint = if (visible) p.ink else p.ink3
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationY = dragY
+                                    scaleX = 1.015f
+                                    scaleY = 1.015f
+                                }
+                            }
+                            .background(if (isDragging) p.ghost else Color.Transparent)
+                            .onGloballyPositioned { coords ->
+                                if (coords.size.height > 0) stepPx = coords.size.height.toFloat()
+                            },
+                    ) {
+                        if (index > 0 && !isDragging) RowLine()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    onToggle(item, !visible)
+                                }
+                                .heightIn(min = Ds.Row)
+                                .padding(start = Ds.s5, end = Ds.s4),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            when (item) {
+                                HomeItem.POPUP -> Icon(painterResource(R.drawable.ic_tile_popup), null, Modifier.size(20.dp), tint = iconTint)
+                                HomeItem.WIDGETS -> Icon(Icons.Outlined.Widgets, null, Modifier.size(20.dp), tint = iconTint)
+                                HomeItem.FIND -> Icon(painterResource(R.drawable.ic_tile_find), null, Modifier.size(20.dp), tint = iconTint)
+                                HomeItem.USAGE -> Icon(Icons.Rounded.BarChart, null, Modifier.size(20.dp), tint = iconTint)
+                                HomeItem.BATTERY_HEALTH -> Icon(Icons.Outlined.Battery5Bar, null, Modifier.size(20.dp), tint = iconTint)
+                            }
+                            Spacer(Modifier.width(Ds.s3))
+                            Text(title, Modifier.weight(1f), style = Ds.Body, color = if (visible) p.ink else p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(Ds.s2))
+                            Switch(visible)
+                            Spacer(Modifier.width(Ds.s1))
+                            Box(
+                                Modifier
+                                    .size(width = 36.dp, height = 44.dp)
+                                    .pointerInput(item) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                dragging = item
+                                                dragY = 0f
+                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                            },
+                                            onDragEnd = {
+                                                dragging = null
+                                                dragY = 0f
+                                            },
+                                            onDragCancel = {
+                                                dragging = null
+                                                dragY = 0f
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragY += dragAmount.y
+                                                val threshold = stepPx * 0.55f
+                                                val cur = latestOrder
+                                                val curIdx = cur.indexOf(item)
+                                                if (dragY > threshold && curIdx in 0 until cur.lastIndex) {
+                                                    latestMove(item, false)
+                                                    dragY -= stepPx
+                                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                } else if (dragY < -threshold && curIdx > 0) {
+                                                    latestMove(item, true)
+                                                    dragY += stepPx
+                                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                }
+                                            },
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DragHandle,
+                                    stringResource(R.string.home_custom_drag),
+                                    Modifier.size(20.dp),
+                                    tint = if (isDragging) p.ink else p.ink3,
+                                )
+                            }
                         }
-                        .heightIn(min = Ds.Row)
-                        .padding(start = Ds.s5, end = Ds.s4, top = Ds.s1, bottom = Ds.s1),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    when (item) {
-                        HomeItem.POPUP -> Icon(painterResource(R.drawable.ic_tile_popup), null, Modifier.size(20.dp), tint = iconTint)
-                        HomeItem.FIND -> Icon(painterResource(R.drawable.ic_tile_find), null, Modifier.size(20.dp), tint = iconTint)
-                        HomeItem.USAGE -> Icon(Icons.Rounded.BarChart, null, Modifier.size(20.dp), tint = iconTint)
-                        HomeItem.BATTERY_HEALTH -> Icon(Icons.Outlined.Battery5Bar, null, Modifier.size(20.dp), tint = iconTint)
                     }
-                    Spacer(Modifier.width(Ds.s3))
-                    Text(title, Modifier.weight(1f), style = Ds.Body, color = if (visible) p.ink else p.ink2)
-                    Spacer(Modifier.width(Ds.s2))
-                    Box(
-                        Modifier
-                            .size(30.dp)
-                            .clip(Ds.FullShape)
-                            .background(if (canUp) p.ghost else Color.Transparent)
-                            .clickable(enabled = canUp) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                onMove(item, true)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.home_custom_move_up), Modifier.size(18.dp), tint = if (canUp) p.ink2 else p.ink3.copy(alpha = 0.4f))
-                    }
-                    Spacer(Modifier.width(Ds.s1))
-                    Box(
-                        Modifier
-                            .size(30.dp)
-                            .clip(Ds.FullShape)
-                            .background(if (canDown) p.ghost else Color.Transparent)
-                            .clickable(enabled = canDown) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-                                onMove(item, false)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.home_custom_move_down), Modifier.size(18.dp), tint = if (canDown) p.ink2 else p.ink3.copy(alpha = 0.4f))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Switch(visible)
                 }
             }
-        })
+        }
     }
     Hint(stringResource(R.string.home_custom_hint))
-    if (settings.homeList || !settings.isHomeCustomDefault) {
+    if (!settings.isHomeCustomDefault) {
         Spacer(Modifier.height(Ds.s5))
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
             BaseRow(stringResource(R.string.home_custom_reset), onClick = onReset) {}
@@ -327,113 +438,131 @@ fun ColumnScope.HomeCustomContent(
     }
 }
 
-/** 卡片 / 列表微缩示意图选择卡 */
+/** 卡片+列表 / 列表 / 纯卡片 三种微缩示意图选择卡 */
 @Composable
 private fun HomeLayoutOption(
     label: String,
+    layout: HomeLayout,
     selected: Boolean,
-    cards: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
-    val previewShape = RoundedCornerShape(14.dp)
-    val miniCardShape = RoundedCornerShape(8.dp)
+    val cardShape = RoundedCornerShape(20.dp)
+    val previewShape = RoundedCornerShape(12.dp)
+    val miniShape = RoundedCornerShape(6.dp)
     val barColor = if (selected) p.ink.copy(alpha = 0.22f) else p.ink3.copy(alpha = 0.5f)
     val accentDot = if (selected) p.ink.copy(alpha = 0.45f) else p.ink3.copy(alpha = 0.6f)
     Column(
         modifier
             .shadow(
-                if (p.dark) 0.dp else 14.dp, Ds.InnerShape, clip = false,
-                ambientColor = Color(0x55000000), spotColor = Color(0x55000000),
+                if (p.dark) 0.dp else 12.dp, cardShape, clip = false,
+                ambientColor = Color(0x4D000000), spotColor = Color(0x4D000000),
             )
-            .clip(Ds.InnerShape)
+            .clip(cardShape)
             .background(p.surface)
-            .border(if (selected) 1.8.dp else 1.dp, if (selected) p.ink else p.line, Ds.InnerShape)
+            .border(if (selected) 1.8.dp else 1.dp, if (selected) p.ink else p.line, cardShape)
             .clickable(onClick = onClick)
-            .padding(Ds.s3),
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
+        Box(
             Modifier
                 .fillMaxWidth()
                 .clip(previewShape)
                 .background(p.ghost)
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+                .padding(7.dp),
         ) {
-            if (cards) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    repeat(2) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                when (layout) {
+                    HomeLayout.MIXED -> {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            repeat(2) {
+                                Column(
+                                    Modifier.weight(1f).height(28.dp).clip(miniShape).background(p.surface).padding(5.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Box(Modifier.size(6.dp).background(accentDot, Ds.FullShape))
+                                    Box(Modifier.fillMaxWidth(0.75f).height(3.dp).background(barColor, Ds.FullShape))
+                                }
+                            }
+                        }
                         Column(
-                            Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(miniCardShape)
-                                .background(p.surface)
-                                .padding(7.dp),
+                            Modifier.fillMaxWidth().height(36.dp).clip(miniShape).background(p.surface).padding(horizontal = 6.dp, vertical = 5.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Box(Modifier.size(8.dp).background(accentDot, Ds.FullShape))
-                            Box(Modifier.fillMaxWidth(0.7f).height(4.dp).background(barColor, Ds.FullShape))
+                            listOf(0.65f, 0.48f, 0.56f).forEach { w ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(4.dp).background(barColor, Ds.FullShape))
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(Modifier.fillMaxWidth(w).height(3.dp).background(barColor, Ds.FullShape))
+                                }
+                            }
                         }
                     }
-                }
-            } else {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .clip(miniCardShape)
-                        .background(p.surface)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    repeat(2) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(6.dp).background(accentDot, Ds.FullShape))
-                            Spacer(Modifier.width(6.dp))
-                            Box(Modifier.fillMaxWidth(if (it == 0) 0.55f else 0.45f).height(4.dp).background(barColor, Ds.FullShape))
+                    HomeLayout.LIST -> {
+                        Column(
+                            Modifier.fillMaxWidth().height(28.dp).clip(miniShape).background(p.surface).padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            listOf(0.58f, 0.46f).forEach { w ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(4.5.dp).background(accentDot, Ds.FullShape))
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(Modifier.fillMaxWidth(w).height(3.dp).background(barColor, Ds.FullShape))
+                                }
+                            }
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().height(36.dp).clip(miniShape).background(p.surface).padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            listOf(0.65f, 0.48f, 0.56f).forEach { w ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(4.dp).background(barColor, Ds.FullShape))
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(Modifier.fillMaxWidth(w).height(3.dp).background(barColor, Ds.FullShape))
+                                }
+                            }
+                        }
+                    }
+                    HomeLayout.CARDS -> {
+                        repeat(2) { rowIdx ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                repeat(2) {
+                                    Column(
+                                        Modifier.weight(1f).height(if (rowIdx == 0) 32.dp else 32.dp).clip(miniShape).background(p.surface).padding(5.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Box(Modifier.size(6.dp).background(if (rowIdx == 0) accentDot else barColor, Ds.FullShape))
+                                        Box(Modifier.fillMaxWidth(0.7f).height(3.dp).background(barColor, Ds.FullShape))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .height(42.dp)
-                    .clip(miniCardShape)
-                    .background(p.surface)
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                listOf(0.6f, 0.45f, 0.52f).forEach { w ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(5.dp).background(barColor, Ds.FullShape))
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.fillMaxWidth(w).height(3.5.dp).background(barColor, Ds.FullShape))
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = Ds.s1),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                label,
-                style = Ds.Detail.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
-                color = if (selected) p.ink else p.ink2,
-            )
             if (selected) {
-                Box(Modifier.size(18.dp).background(p.ink, Ds.FullShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Check, stringResource(R.string.selected), Modifier.size(12.dp), tint = p.onInk)
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(16.dp)
+                        .background(p.ink, Ds.FullShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Check, stringResource(R.string.selected), Modifier.size(11.dp), tint = p.onInk)
                 }
-            } else {
-                Box(Modifier.size(18.dp).border(1.2.dp, p.ink3, Ds.FullShape))
             }
         }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            label,
+            style = Ds.Label.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+            color = if (selected) p.ink else p.ink2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

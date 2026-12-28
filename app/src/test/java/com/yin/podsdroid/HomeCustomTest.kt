@@ -7,10 +7,19 @@ import org.junit.Test
 
 class HomeCustomTest {
 
+    @Test fun decodeHomeLayoutSupportsNewAndLegacyValues() {
+        assertEquals(HomeLayout.MIXED, Prefs.decodeHomeLayout(null, legacyList = false))
+        assertEquals(HomeLayout.LIST, Prefs.decodeHomeLayout(null, legacyList = true))
+        assertEquals(HomeLayout.CARDS, Prefs.decodeHomeLayout("cards", legacyList = true))
+        assertEquals(HomeLayout.MIXED, Prefs.decodeHomeLayout("mixed", legacyList = true))
+        assertEquals(HomeLayout.LIST, Prefs.decodeHomeLayout("list", legacyList = false))
+        assertEquals(HomeLayout.MIXED, Prefs.decodeHomeLayout("invalid", legacyList = false))
+    }
+
     @Test fun encodeAndDecodeHiddenHomeItemsRoundTrip() {
-        val hidden = setOf(HomeItem.FIND, HomeItem.POPUP)
+        val hidden = setOf(HomeItem.FIND, HomeItem.WIDGETS, HomeItem.POPUP)
         val encoded = Prefs.encodeHiddenHome(hidden)
-        assertEquals("popup,find", encoded)
+        assertEquals("popup,widgets,find", encoded)
         assertEquals(hidden, Prefs.decodeHiddenHome(encoded))
     }
 
@@ -24,14 +33,14 @@ class HomeCustomTest {
     }
 
     @Test fun encodeAndDecodeHomeOrderFillsMissingAndDeduplicates() {
-        val custom = listOf(HomeItem.BATTERY_HEALTH, HomeItem.USAGE, HomeItem.POPUP, HomeItem.FIND)
+        val custom = listOf(HomeItem.BATTERY_HEALTH, HomeItem.WIDGETS, HomeItem.USAGE, HomeItem.POPUP, HomeItem.FIND)
         val encoded = Prefs.encodeHomeOrder(custom)
-        assertEquals("battery_health,usage,popup,find", encoded)
+        assertEquals("battery_health,widgets,usage,popup,find", encoded)
         assertEquals(custom, Prefs.decodeHomeOrder(encoded))
 
         assertEquals(HomeItem.entries, Prefs.decodeHomeOrder(null))
         assertEquals(
-            listOf(HomeItem.USAGE, HomeItem.POPUP, HomeItem.FIND, HomeItem.BATTERY_HEALTH),
+            listOf(HomeItem.USAGE, HomeItem.POPUP, HomeItem.WIDGETS, HomeItem.FIND, HomeItem.BATTERY_HEALTH),
             Prefs.decodeHomeOrder("usage,support,unknown,usage"),
         )
     }
@@ -41,9 +50,11 @@ class HomeCustomTest {
         assertTrue(def.isHomeCustomDefault)
         HomeItem.entries.forEach { assertTrue(def.showOnHome(it)) }
 
-        val hidden = Settings(hiddenHomeItems = setOf(HomeItem.FIND))
+        assertFalse(Settings(homeLayout = HomeLayout.CARDS).isHomeCustomDefault)
+
+        val hidden = Settings(hiddenHomeItems = setOf(HomeItem.WIDGETS))
         assertFalse(hidden.isHomeCustomDefault)
-        assertFalse(hidden.showOnHome(HomeItem.FIND))
+        assertFalse(hidden.showOnHome(HomeItem.WIDGETS))
         assertTrue(hidden.showOnHome(HomeItem.USAGE))
 
         val reordered = Settings(homeOrder = HomeItem.entries.reversed())
