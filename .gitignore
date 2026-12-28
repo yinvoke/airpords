@@ -34,6 +34,7 @@ __pycache__/
 !/design/readme/screenshots/**/head.jpg
 !/design/readme/screenshots/**/audio.jpg
 !/design/readme/screenshots/**/gestures.jpg
+!/design/readme/screenshots/**/battery.jpg
 !/design/readme/screenshots/**/popup.jpg
 
 # Local signing keys
