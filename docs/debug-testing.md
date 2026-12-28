@@ -10,10 +10,12 @@
 | 包名 | `com.yin.podsdroid` | `com.yin.podsdroid.alpha` |
 | 名字 | AirPords | AirPords Dev |
 | 图标 | 正常 | 琥珀色背景，底部有 DEV 标识 |
-| 版本号 | `0.7.1` | `0.7.1-alpha` |
+| 版本号 | `0.9.1` | `0.9.1-557038a`（示例） |
 
 两个包可以同时装在一台手机上，测试不会动到正式包的数据和设置。
 调试包的桌面入口是 `com.yin.podsdroid.alpha/.DevLauncher`，指向 `com.yin.podsdroid.MainActivity`。检查图标时，在手机桌面确认正式版为白底 AirPords，调试版为琥珀底 AirPords Dev。
+
+Debug 版本号由 Gradle 自动拼成 `<版本号>-<Git 短提交 ID>`。后缀只标识 HEAD，不能体现未提交的修改。给维护者安装时，先将改动合入 `develop`，再从该分支构建。没有 Git 元数据的源码包使用 `-unknown`。
 
 ## 1. 构建
 
@@ -48,6 +50,13 @@ adb shell dumpsys activity activities | grep -m1 topResumedActivity
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+在「其他」页查看版本号，或用下面两条命令核对手机上的版本后缀和本地提交 ID。
+
+```bash
+adb shell dumpsys package com.yin.podsdroid.alpha | grep versionName
+git rev-parse --short=7 HEAD
 ```
 
 小米 / HyperOS 会在手机上弹「USB 安装」确认框，十秒左右没点就报
