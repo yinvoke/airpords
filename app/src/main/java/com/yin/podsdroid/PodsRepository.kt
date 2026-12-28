@@ -517,6 +517,8 @@ class PodsRepository(private val app: Application) {
 
     fun setBatteryTime(on: Boolean) = prefs.setBatteryTime(on)
 
+    fun setUsageAnalysis(on: Boolean) = prefs.setUsageAnalysis(on)
+
     /** 清空本机保存的使用分析历史记录（不影响已学到的满电续航曲线） */
     fun clearUsage() {
         usageTracker.clear()
@@ -1263,6 +1265,7 @@ class PodsRepository(private val app: Application) {
 
         state.distinctUntilChangedBy {
             listOf(
+                it.settings.usageAnalysis,
                 it.aap.connection,
                 it.aap.info?.modelNumber,
                 wornEars(it),
@@ -1271,10 +1274,11 @@ class PodsRepository(private val app: Application) {
                 it.batteryTime?.right?.full,
             )
         }.collectLatest { s ->
+            val enabled = s.settings.usageAnalysis
             val connected = s.aap.connection is AapConnection.Connected
             val worn = connected && wornEars(s).any { it == true }
             val full = resolveFullCharge(s)
-            if (!worn && !s.limited) {
+            if (!enabled || (!worn && !s.limited)) {
                 val today = LocalDate.now()
                 val shouldFlush = usageTracker.record(
                     nowMs = SystemClock.elapsedRealtime(),

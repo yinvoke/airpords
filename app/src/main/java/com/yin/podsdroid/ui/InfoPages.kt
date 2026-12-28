@@ -66,7 +66,13 @@ fun ColumnScope.VersionContent(
     Spacer(Modifier.height(Ds.s4))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
-            add { LinkRow(stringResource(R.string.page_usage), onClick = onUsage) }
+            add {
+                LinkRow(
+                    stringResource(R.string.page_usage),
+                    value = if (state.settings.usageAnalysis) null else stringResource(R.string.usage_off),
+                    onClick = onUsage,
+                )
+            }
             add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
             add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
             add {

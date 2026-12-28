@@ -489,10 +489,17 @@
     <string name="usage_full_empty_title">Learning battery life</string>
     <string name="usage_full_empty_body">After about one full discharge cycle, full-charge endurance per mode will appear here automatically.</string>
     <string name="usage_storage_title">Stored Locally Only</string>
-    <string name="usage_storage_body">Listening time, volume ranges, and battery estimates stay in this app\'s private local storage and are never uploaded. No media content is tracked; entries older than 30 days are trimmed automatically.</string>
-    <string name="usage_storage_foot">Cleared on uninstall or app reset</string>
-    <string name="usage_clear_action">Clear data</string>
+    <string name="usage_storage_body">This app only records listening time and volume levels. All usage data stays locally on your phone, is never uploaded to any server, and data older than 30 days is cleared automatically.</string>
+    <string name="usage_clear_action">Clear usage data</string>
     <string name="usage_clear_title">Clear usage data?</string>
-    <string name="usage_clear_body">Removes saved daily listening time and volume history on this device. Learned battery endurance is kept.</string>
+    <string name="usage_clear_body">Removes saved daily listening time and volume history on this phone. Learned battery endurance is kept.</string>
     <string name="usage_clear_confirm">Clear</string>
+    <string name="usage_off">Off</string>
+    <string name="usage_disable_action">Turn off analysis</string>
+    <string name="usage_enable_action">Turn on analysis</string>
+    <string name="usage_disable_title">Turn off Usage Analysis?</string>
+    <string name="usage_disable_body">Once turned off, usage data will no longer be recorded, Usage Analysis will be unavailable, and local historical usage data will be cleared.</string>
+    <string name="usage_disable_confirm">Turn Off</string>
+    <string name="usage_paused_title">Usage Analysis is Off</string>
+    <string name="usage_paused_body">Listening time and volume are no longer recorded. Turn it back on anytime to start tracking again.</string>
 </resources>
