@@ -77,13 +77,6 @@ internal fun earTimeText(time: EarTime?): String = when (time) {
     is EarTime.Left -> minutesText(time.minutes)
 }
 
-/** 列表布局里那一行：「左 3.5 小时 · 右 4 小时」。字体放大到一行放不下时，只在两只耳机之间换行 */
-@Composable
-internal fun earTimesText(time: BatteryTime?): String =
-    if (time?.needsUse == true) stringResource(R.string.time_needs_use)
-    else stringResource(R.string.time_pair, earTimeText(time?.left?.time), earTimeText(time?.right?.time))
-        .split(" · ").joinToString(" · ") { ear -> ear.replace(' ', '\u00a0').toList().joinToString("\u2060") }
-
 /** [minutes] 是 [com.yin.podsdroid.shownMinutes] 取整过的 */
 @Composable
 private fun minutesText(minutes: Int): String = when {
