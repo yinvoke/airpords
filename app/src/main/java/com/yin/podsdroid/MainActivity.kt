@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
             headLearned = repo::headLearned,
             dismissLimited = repo.prefs::dismissLimitedHint,
             checkUpdate = { repo.checkAppUpdate() },
+            clearUsage = repo::clearUsage,
             reset = repo::resetApp,
         )
         setContent {
@@ -95,7 +96,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val state by repo.state.collectAsStateWithLifecycle()
-                PodsScreen(state, repo.logs, repo.headLive, actions, granted) {
+                PodsScreen(state, repo.logs, repo.headLive, actions, granted, repo.usage) {
                     repo.diagnostics.record(Event.BT_PERMISSION_REQUEST)
                     launcher.launch(permissions)
                 }

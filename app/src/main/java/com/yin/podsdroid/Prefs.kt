@@ -173,6 +173,24 @@ class Prefs(context: Context) {
 
     private fun batteryUseKey(address: String, left: Boolean) = K_BATTERY_USE + (if (left) "l_" else "r_") + address
 
+    /** 最近存过放电曲线的耳机地址，断开状态下「使用分析」也能展示满电续航 */
+    fun savedBatteryUseAddress(): String? = sp.all.keys
+        .firstOrNull { it.startsWith(K_BATTERY_USE + "l_") || it.startsWith(K_BATTERY_USE + "r_") }
+        ?.removePrefix(K_BATTERY_USE + "l_")
+        ?.removePrefix(K_BATTERY_USE + "r_")
+
+    /** 上次连上的耳机型号与蓝牙地址，断开状态下「使用分析」用来读取满电续航 */
+    fun lastHeadset(): Pair<String, String?>? =
+        sp.getString(K_LAST_ADDRESS, null)?.let { it to sp.getString(K_LAST_MODEL, null) }
+
+    fun saveLastHeadset(address: String, model: String?) {
+        val prev = lastHeadset()
+        if (prev?.first == address && (model == null || prev.second == model)) return
+        sp.edit().putString(K_LAST_ADDRESS, address).apply {
+            if (model != null) putString(K_LAST_MODEL, model)
+        }.apply()
+    }
+
     /** 上次查到的最新固件版本，以及查询时间（毫秒） */
     fun cachedFirmware(model: String): Pair<String?, Long> =
         sp.getString("fw_$model", null) to sp.getLong("fw_at_$model", 0)
@@ -252,6 +270,8 @@ class Prefs(context: Context) {
         private const val K_WIDGET_GLASS = "widget_glass"
         private const val K_LAST_NAME = "last_device_name"
         private const val K_LAST_PRO = "last_device_pro"
+        private const val K_LAST_ADDRESS = "last_device_address"
+        private const val K_LAST_MODEL = "last_device_model"
         private const val K_BATTERY = "battery_notification"
         private const val K_POPUP = "connect_popup"
         private const val K_LOW = "low_battery_alert"

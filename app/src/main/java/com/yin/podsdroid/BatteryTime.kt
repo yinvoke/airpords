@@ -1,6 +1,7 @@
 package com.yin.podsdroid
 
 import com.yin.podsdroid.aap.AapConnection
+import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.aap.PodPlacement
 import kotlin.math.abs
@@ -194,6 +195,9 @@ internal class DischargeCurve(model: String?) {
             listOf("A2083", "A2084") to Official(4.5, 5.0),
             listOf("A2096", "A3184", "A3454") to Official(20.0),
         ).flatMap { (models, hours) -> models.map { it to hours } }.toMap()
+
+        /** 该型号官方标称的降噪（或标准）满电续航（分钟） */
+        fun officialAncMinutes(model: String?): Int? = OFFICIAL[model]?.anc?.times(60.0)?.roundToInt()
 
         /** 存的内容坏了、还没学过，都从头开始 */
         fun decode(s: String?, model: String?) = DischargeCurve(model).apply {
@@ -429,6 +433,31 @@ internal class BatteryTimer(
         }
         return BatteryTime(left, right)
     }
+}
+
+/** 从已保存的左右耳放电曲线算出各模式满电预计续航；耳机没连着时也能读取 */
+internal fun fullChargeInfo(model: String?, leftSaved: String?, rightSaved: String?): FullChargeInfo? {
+    fun byMode(saved: String?): Pair<List<Int>, Boolean>? {
+        val curve = DischargeCurve.decode(saved?.substringBefore('|'), model)
+        val anc = curve.remaining(100, emptyMap(), DischargeCurve.ANC) ?: return null
+        val list = List(DischargeCurve.MODES) { m ->
+            val sec = if (m == DischargeCurve.ANC) anc else curve.remaining(100, emptyMap(), m) ?: anc
+            shownMinutes(sec / 60.0, null)
+        }
+        return list to curve.rough
+    }
+    val left = byMode(leftSaved)
+    val right = byMode(rightSaved)
+    val official = DischargeCurve.officialAncMinutes(model)
+    if (left == null && right == null && official == null) return null
+    return FullChargeInfo(
+        leftByMode = left?.first,
+        rightByMode = right?.first,
+        officialAncMin = official,
+        supportsAnc = AirPodsModels.supportsAnc(model),
+        rough = (left?.second == true) || (right?.second == true),
+        modelName = AirPodsModels.nameOf(model),
+    )
 }
 
 /** 左、右耳各自是不是戴着。不知道主耳在哪边、两只又不一样时分不清是哪只，都是 null */
