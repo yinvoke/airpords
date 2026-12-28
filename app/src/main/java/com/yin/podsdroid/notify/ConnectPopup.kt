@@ -155,7 +155,9 @@ object ConnectPopup {
                 // 连接过程中别的状态（各项设置、设备信息……）会连着变几十次，那些不该打断弹窗的动画
                 val content by remember { app.repo.state.map { it.popupContent() }.distinctUntilChanged() }
                     .collectAsState(initialContent)
-                PodsTheme(fillBackground = false) {
+                val themeMode by remember { app.repo.prefs.settings.map { it.themeMode }.distinctUntilChanged() }
+                    .collectAsState(app.repo.prefs.settings.value.themeMode)
+                PodsTheme(themeMode = themeMode, fillBackground = false) {
                     // 收起动画放完后再把窗口拿掉
                     LaunchedEffect(visible.isIdle, visible.currentState) {
                         if (visible.isIdle && !visible.currentState) dismissNow(app)

@@ -7,6 +7,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** 应用外观主题 */
+enum class ThemeMode(val key: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark"),
+}
+
 /** 主页布局样式 */
 enum class HomeLayout(val key: String) {
     /** 硬件双卡 + 下方列表（默认） */
@@ -53,6 +60,8 @@ data class Settings(
     val homeOrder: List<HomeItem> = HomeItem.entries,
     /** 首页被用户隐藏的功能入口，默认为空（全部显示） */
     val hiddenHomeItems: Set<HomeItem> = emptySet(),
+    /** 外观主题：跟随系统（默认）、浅色、深色 */
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** 来电响铃时点头接听、摇头拒接。没有电话权限时不起作用 */
     val headGestures: Boolean = false,
     /** 点头和摇头都学会过：「头部姿势」页不再一进来就教 */
@@ -72,6 +81,7 @@ class Prefs(context: Context) {
             decodeHomeLayout(sp.getString(K_HOME_LAYOUT, null), sp.getBoolean(K_HOME_LIST, false)),
             decodeHomeOrder(sp.getString(K_HOME_ORDER, null)),
             decodeHiddenHome(sp.getString(K_HIDDEN_HOME, null)),
+            decodeThemeMode(sp.getString(K_THEME_MODE, null)),
             sp.getBoolean(K_HEAD, false), sp.getBoolean(K_HEAD_LEARNED, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -151,12 +161,12 @@ class Prefs(context: Context) {
         _settings.value = _settings.value.copy(hiddenHomeItems = next)
     }
 
-    fun moveHomeItem(item: HomeItem, up: Boolean) {
+    fun moveHomeItem(item: HomeItem, toIndex: Int) {
         val cur = _settings.value.homeOrder.toMutableList()
-        val idx = cur.indexOf(item)
-        val target = if (up) idx - 1 else idx + 1
-        if (idx < 0 || target !in cur.indices) return
-        cur[idx] = cur[target].also { cur[target] = cur[idx] }
+        val from = cur.indexOf(item)
+        if (from < 0 || toIndex !in cur.indices || from == toIndex) return
+        cur.removeAt(from)
+        cur.add(toIndex, item)
         sp.edit().putString(K_HOME_ORDER, encodeHomeOrder(cur)).apply()
         _settings.value = _settings.value.copy(homeOrder = cur)
     }
@@ -164,6 +174,11 @@ class Prefs(context: Context) {
     fun resetHomeItems() {
         sp.edit().remove(K_HOME_LAYOUT).putBoolean(K_HOME_LIST, false).remove(K_HIDDEN_HOME).remove(K_HOME_ORDER).apply()
         _settings.value = _settings.value.copy(homeLayout = HomeLayout.MIXED, hiddenHomeItems = emptySet(), homeOrder = HomeItem.entries)
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        sp.edit().putString(K_THEME_MODE, mode.key).apply()
+        _settings.value = _settings.value.copy(themeMode = mode)
     }
 
     fun setHeadGestures(on: Boolean) {
@@ -312,6 +327,9 @@ class Prefs(context: Context) {
                 if (n.size == 3) n[0] to (n[1] to n[2]) else null
             }.toMap()
 
+        internal fun decodeThemeMode(raw: String?): ThemeMode =
+            ThemeMode.entries.firstOrNull { it.key == raw } ?: ThemeMode.SYSTEM
+
         internal fun decodeHomeLayout(raw: String?, legacyList: Boolean): HomeLayout =
             HomeLayout.entries.firstOrNull { it.key == raw }
                 ?: if (legacyList) HomeLayout.LIST else HomeLayout.MIXED
@@ -340,6 +358,7 @@ class Prefs(context: Context) {
         private const val K_HOME_LAYOUT = "home_layout"
         private const val K_HOME_ORDER = "home_item_order"
         private const val K_HIDDEN_HOME = "hidden_home_items"
+        private const val K_THEME_MODE = "theme_mode"
         private const val K_HEAD = "head_gestures"
         private const val K_HEAD_LEARNED = "head_learned"
         private const val K_CASE_ADDRESS = "last_case_address"

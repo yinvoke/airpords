@@ -9,6 +9,7 @@ import com.yin.podsdroid.HomeItem
 import com.yin.podsdroid.HomeLayout
 import com.yin.podsdroid.R
 import com.yin.podsdroid.Settings
+import com.yin.podsdroid.ThemeMode
 import com.yin.podsdroid.UiState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
@@ -21,26 +22,31 @@ import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Battery5Bar
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DragHandle
@@ -57,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,14 +72,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.notify.ConnectPopup
@@ -118,62 +128,85 @@ fun ColumnScope.VersionContent(
             .onFailure { Toast.makeText(ctx, R.string.no_browser, Toast.LENGTH_SHORT).show() }
     }
 
-    val archivedRows = buildList<@Composable () -> Unit> {
+    val featureBlockRows = buildList<@Composable () -> Unit> {
         val s = state.settings
+        add {
+            val layoutLabel = stringResource(
+                when (s.homeLayout) {
+                    HomeLayout.MIXED -> R.string.home_layout_mixed
+                    HomeLayout.LIST -> R.string.home_layout_list
+                    HomeLayout.CARDS -> R.string.home_layout_cards
+                },
+            )
+            val hidden = s.hiddenHomeItems.size
+            val extra = when {
+                hidden > 0 -> stringResource(R.string.home_custom_hidden_count, hidden)
+                s.homeOrder != HomeItem.entries -> stringResource(R.string.home_custom_reordered)
+                else -> null
+            }
+            val summary = if (extra != null) "$layoutLabel · $extra" else layoutLabel
+            LinkRow(stringResource(R.string.page_home_custom), value = summary, icon = R.drawable.ic_tile_custom, onClick = onHomeCustom)
+        }
+        // 与首页互斥：未在首页显示的功能才收纳到「其他」里，两处不重复展示
         for (item in s.homeOrder) {
             if (s.showOnHome(item)) continue
             when (item) {
-                HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote) { onOpenHomeItem(item) } }
-                HomeItem.WIDGETS -> add { LinkRow(stringResource(R.string.page_widgets)) { onOpenHomeItem(item) } }
-                HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote) { onOpenHomeItem(item) } }
+                HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup) { onOpenHomeItem(item) } }
+                HomeItem.WIDGETS -> add { LinkRow(stringResource(R.string.page_widgets), icon = R.drawable.ic_tile_widgets) { onOpenHomeItem(item) } }
+                HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find) { onOpenHomeItem(item) } }
                 HomeItem.USAGE -> add {
                     LinkRow(
                         stringResource(R.string.page_usage),
                         value = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
+                        icon = R.drawable.ic_tile_usage,
                     ) { onOpenHomeItem(item) }
                 }
-                HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health)) { onOpenHomeItem(item) } }
+                HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health), icon = R.drawable.ic_tile_battery) { onOpenHomeItem(item) } }
             }
+        }
+        // 控制通道打不开的机型才有：一直开着，不能关，只是告诉用户现在用的是兼容模式；点它时说明为什么关不了
+        if (state.oldSystem) add {
+            BaseRow(
+                stringResource(R.string.compat_scan),
+                note = stringResource(R.string.limited_body),
+                badge = stringResource(R.string.experimental_badge),
+                icon = R.drawable.ic_tile_power,
+                onClick = { Toast.makeText(ctx, R.string.compat_scan_locked, Toast.LENGTH_SHORT).show() },
+            ) { Switch(true) }
+        }
+        // 兼容模式的电量全靠一直扫广播，不提供省电的选项
+        if (!state.oldSystem) add {
+            ToggleRow(
+                stringResource(R.string.smart_scan),
+                s.smartScan,
+                note = stringResource(R.string.smart_scan_note),
+                badge = stringResource(R.string.experimental_badge),
+                icon = R.drawable.ic_tile_power,
+                onChange = actions.smartScan,
+            )
         }
     }
 
     Spacer(Modifier.height(Ds.s4))
-    if (archivedRows.isNotEmpty()) {
-        Panel(Modifier.padding(horizontal = Ds.Margin)) { Rows(archivedRows) }
-        Spacer(Modifier.height(Ds.s3))
-    }
     SupportBanner(onSupport)
     Spacer(Modifier.height(Ds.s3))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(buildList {
-            add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
-            add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
-            add {
-                val layoutLabel = stringResource(
-                    when (state.settings.homeLayout) {
-                        HomeLayout.MIXED -> R.string.home_layout_mixed
-                        HomeLayout.LIST -> R.string.home_layout_list
-                        HomeLayout.CARDS -> R.string.home_layout_cards
-                    },
-                )
-                val hidden = state.settings.hiddenHomeItems.size
-                val extra = when {
-                    hidden > 0 -> stringResource(R.string.home_custom_hidden_count, hidden)
-                    state.settings.homeOrder != HomeItem.entries -> stringResource(R.string.home_custom_reordered)
-                    else -> null
-                }
-                val summary = if (extra != null) "$layoutLabel · $extra" else layoutLabel
-                LinkRow(stringResource(R.string.page_home_custom), value = summary, onClick = onHomeCustom)
-            }
-            // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有
-            if (Build.VERSION.SDK_INT >= 33) add { LanguageRow() }
-        })
-    }
+    Panel(Modifier.padding(horizontal = Ds.Margin)) { Rows(featureBlockRows) }
     Spacer(Modifier.height(Ds.s3))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(listOf(
             {
-                BaseRow(stringResource(R.string.current_version), onClick = {
+                // 当前版本与检查更新合并一行：默认显示版本号，单击检查更新，快速五连击切换调试模式
+                val updateText = when {
+                    state.checkingUpdate -> stringResource(R.string.checking)
+                    else -> when (result) {
+                        is AppUpdate.Result.UpToDate -> stringResource(R.string.up_to_date)
+                        is AppUpdate.Result.Available -> stringResource(R.string.found_version, result.version)
+                        AppUpdate.Result.NoRelease -> stringResource(R.string.no_release)
+                        is AppUpdate.Result.Failed -> stringResource(R.string.check_failed)
+                        null -> version
+                    }
+                }
+                UpdateLinkRow(stringResource(R.string.check_update), value = updateText) {
                     val now = SystemClock.uptimeMillis()
                     taps = if (now - lastTap < 600) taps + 1 else 1
                     lastTap = now
@@ -181,24 +214,10 @@ fun ColumnScope.VersionContent(
                         taps = 0
                         actions.debug(!debug)
                         Toast.makeText(ctx, if (debug) R.string.debug_off else R.string.debug_on, Toast.LENGTH_SHORT).show()
+                    } else if (taps == 1) {
+                        actions.checkUpdate()
                     }
-                }) { Text(version, style = Ds.Body, color = p.ink2) }
-            },
-            {
-                UpdateLinkRow(
-                    stringResource(R.string.check_update),
-                    value = when {
-                        state.checkingUpdate -> stringResource(R.string.checking)
-                        else -> when (result) {
-                            is AppUpdate.Result.UpToDate -> stringResource(R.string.up_to_date)
-                            is AppUpdate.Result.Available -> stringResource(R.string.found_version, result.version)
-                            AppUpdate.Result.NoRelease -> stringResource(R.string.no_release)
-                            is AppUpdate.Result.Failed -> stringResource(R.string.check_failed)
-                            null -> null
-                        }
-                    },
-                    onClick = actions.checkUpdate,
-                )
+                }
             },
             // 更新日志就是 GitHub 上各个 Release 的说明，不在 App 里另写一份
             { LinkRow(stringResource(R.string.changelog)) { open(AppUpdate.RELEASES_URL) } },
@@ -206,24 +225,36 @@ fun ColumnScope.VersionContent(
         ))
     }
     UpdateSection(result, state.checkingUpdate, actions.checkUpdate, ::open)
-    Caption(stringResource(R.string.caption_experimental))
+    Spacer(Modifier.height(Ds.s3))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Rows(buildList {
-            // 控制通道打不开的机型才有：一直开着，不能关，只是告诉用户现在用的是兼容模式；点它时说明为什么关不了
-            if (state.oldSystem) add {
-                BaseRow(
-                    stringResource(R.string.compat_scan), note = stringResource(R.string.limited_body),
-                    onClick = { Toast.makeText(ctx, R.string.compat_scan_locked, Toast.LENGTH_SHORT).show() },
-                ) { Switch(true) }
+            // 应用内切换语言靠系统的「应用语言」接口，Android 13 才有
+            if (Build.VERSION.SDK_INT >= 33) add { LanguageRow() }
+            add {
+                ChoiceRow(
+                    stringResource(R.string.theme_mode),
+                    options = listOf(
+                        0 to stringResource(R.string.theme_system),
+                        1 to stringResource(R.string.theme_light),
+                        2 to stringResource(R.string.theme_dark),
+                    ),
+                    selected = when (state.settings.themeMode) {
+                        ThemeMode.SYSTEM -> 0
+                        ThemeMode.LIGHT -> 1
+                        ThemeMode.DARK -> 2
+                    },
+                ) {
+                    actions.themeMode(
+                        when (it) {
+                            1 -> ThemeMode.LIGHT
+                            2 -> ThemeMode.DARK
+                            else -> ThemeMode.SYSTEM
+                        },
+                    )
+                }
             }
-            // 兼容模式的电量全靠一直扫广播，不提供省电的选项
-            if (!state.oldSystem) add {
-                ToggleRow(
-                    stringResource(R.string.smart_scan), state.settings.smartScan,
-                    note = stringResource(R.string.smart_scan_note),
-                    onChange = actions.smartScan,
-                )
-            }
+            add { LinkRow(stringResource(R.string.page_faq), onClick = onFaq) }
+            add { LinkRow(stringResource(R.string.page_feedback), onClick = onFeedback) }
         })
     }
     ResetSection(actions.reset)
@@ -278,24 +309,16 @@ private fun SupportBanner(onClick: () -> Unit) {
     }
 }
 
-/** 「自定义主页」：顶部 3 种布局微缩示意图，下方按住拖拽排序 + 开关显隐 */
+/** 「自定义主页」：顶部 3 种布局微缩示意图，下方按所选布局展示列表或 2 列卡片拖拽排序 */
 @Composable
 fun ColumnScope.HomeCustomContent(
     settings: Settings,
     onHomeLayout: (HomeLayout) -> Unit,
     onToggle: (HomeItem, Boolean) -> Unit,
-    onMove: (HomeItem, Boolean) -> Unit,
+    onMove: (HomeItem, Int) -> Unit,
     onReset: () -> Unit,
 ) {
-    val p = LocalPalette.current
     val view = LocalView.current
-    val order = settings.homeOrder
-    val latestOrder by rememberUpdatedState(order)
-    val latestMove by rememberUpdatedState(onMove)
-    var dragging by remember { mutableStateOf<HomeItem?>(null) }
-    var dragY by remember { mutableFloatStateOf(0f) }
-    val defaultStepPx = with(LocalDensity.current) { (Ds.Row + 1.dp).toPx() }
-    var stepPx by remember { mutableFloatStateOf(defaultStepPx) }
 
     Caption(stringResource(R.string.home_layout))
     Row(
@@ -322,19 +345,58 @@ fun ColumnScope.HomeCustomContent(
     }
 
     Caption(stringResource(R.string.home_custom_entries), note = stringResource(R.string.home_custom_entries_note))
+    if (settings.homeLayout == HomeLayout.CARDS) {
+        HomeCustomCardGrid(settings, onToggle, onMove)
+    } else {
+        HomeCustomList(settings, onToggle, onMove)
+    }
+    Hint(stringResource(R.string.home_custom_hint))
+    if (!settings.isHomeCustomDefault) {
+        Spacer(Modifier.height(Ds.s5))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            BaseRow(stringResource(R.string.home_custom_reset), onClick = onReset) {}
+        }
+    }
+}
+
+private fun homeItemTitleRes(item: HomeItem) = when (item) {
+    HomeItem.POPUP -> R.string.page_background
+    HomeItem.WIDGETS -> R.string.page_widgets
+    HomeItem.FIND -> R.string.find_title
+    HomeItem.USAGE -> R.string.page_usage
+    HomeItem.BATTERY_HEALTH -> R.string.page_battery_health
+}
+
+private fun homeItemIconRes(item: HomeItem) = when (item) {
+    HomeItem.POPUP -> R.drawable.ic_tile_popup
+    HomeItem.WIDGETS -> R.drawable.ic_tile_widgets
+    HomeItem.FIND -> R.drawable.ic_tile_find
+    HomeItem.USAGE -> R.drawable.ic_tile_usage
+    HomeItem.BATTERY_HEALTH -> R.drawable.ic_tile_battery
+}
+
+/** 列表拖拽排序（适用于「卡片+列表」与「列表」布局） */
+@Composable
+private fun HomeCustomList(
+    settings: Settings,
+    onToggle: (HomeItem, Boolean) -> Unit,
+    onMove: (HomeItem, Int) -> Unit,
+) {
+    val p = LocalPalette.current
+    val view = LocalView.current
+    val order = settings.homeOrder
+    val latestOrder by rememberUpdatedState(order)
+    val latestMove by rememberUpdatedState(onMove)
+    var dragging by remember { mutableStateOf<HomeItem?>(null) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val defaultStepPx = with(LocalDensity.current) { (Ds.Row + 1.dp).toPx() }
+    var stepPx by remember { mutableFloatStateOf(defaultStepPx) }
+
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Column {
             order.forEachIndexed { index, item ->
                 key(item) {
-                    val title = stringResource(
-                        when (item) {
-                            HomeItem.POPUP -> R.string.page_background
-                            HomeItem.WIDGETS -> R.string.page_widgets
-                            HomeItem.FIND -> R.string.find_title
-                            HomeItem.USAGE -> R.string.page_usage
-                            HomeItem.BATTERY_HEALTH -> R.string.page_battery_health
-                        },
-                    )
+                    val title = stringResource(homeItemTitleRes(item))
                     val visible = settings.showOnHome(item)
                     val isDragging = dragging == item
                     val iconTint = if (visible) p.ink else p.ink3
@@ -366,13 +428,7 @@ fun ColumnScope.HomeCustomContent(
                                 .padding(start = Ds.s5, end = Ds.s4),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            when (item) {
-                                HomeItem.POPUP -> Icon(painterResource(R.drawable.ic_tile_popup), null, Modifier.size(20.dp), tint = iconTint)
-                                HomeItem.WIDGETS -> Icon(Icons.Outlined.Widgets, null, Modifier.size(20.dp), tint = iconTint)
-                                HomeItem.FIND -> Icon(painterResource(R.drawable.ic_tile_find), null, Modifier.size(20.dp), tint = iconTint)
-                                HomeItem.USAGE -> Icon(Icons.Rounded.BarChart, null, Modifier.size(20.dp), tint = iconTint)
-                                HomeItem.BATTERY_HEALTH -> Icon(Icons.Outlined.Battery5Bar, null, Modifier.size(20.dp), tint = iconTint)
-                            }
+                            Icon(painterResource(homeItemIconRes(item)), null, Modifier.size(20.dp), tint = iconTint)
                             Spacer(Modifier.width(Ds.s3))
                             Text(title, Modifier.weight(1f), style = Ds.Body, color = if (visible) p.ink else p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.width(Ds.s2))
@@ -388,14 +444,8 @@ fun ColumnScope.HomeCustomContent(
                                                 dragY = 0f
                                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                             },
-                                            onDragEnd = {
-                                                dragging = null
-                                                dragY = 0f
-                                            },
-                                            onDragCancel = {
-                                                dragging = null
-                                                dragY = 0f
-                                            },
+                                            onDragEnd = { dragging = null; dragY = 0f },
+                                            onDragCancel = { dragging = null; dragY = 0f },
                                             onDrag = { change, dragAmount ->
                                                 change.consume()
                                                 dragY += dragAmount.y
@@ -403,11 +453,11 @@ fun ColumnScope.HomeCustomContent(
                                                 val cur = latestOrder
                                                 val curIdx = cur.indexOf(item)
                                                 if (dragY > threshold && curIdx in 0 until cur.lastIndex) {
-                                                    latestMove(item, false)
+                                                    latestMove(item, curIdx + 1)
                                                     dragY -= stepPx
                                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                 } else if (dragY < -threshold && curIdx > 0) {
-                                                    latestMove(item, true)
+                                                    latestMove(item, curIdx - 1)
                                                     dragY += stepPx
                                                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                 }
@@ -429,11 +479,142 @@ fun ColumnScope.HomeCustomContent(
             }
         }
     }
-    Hint(stringResource(R.string.home_custom_hint))
-    if (!settings.isHomeCustomDefault) {
-        Spacer(Modifier.height(Ds.s5))
-        Panel(Modifier.padding(horizontal = Ds.Margin)) {
-            BaseRow(stringResource(R.string.home_custom_reset), onClick = onReset) {}
+}
+
+/** 2 列卡片网格 2D 拖拽排序（适用于「卡片」布局，轻点开关显隐，拖动任意换位） */
+@Composable
+private fun HomeCustomCardGrid(
+    settings: Settings,
+    onToggle: (HomeItem, Boolean) -> Unit,
+    onMove: (HomeItem, Int) -> Unit,
+) {
+    val p = LocalPalette.current
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val order = settings.homeOrder
+    val latestOrder by rememberUpdatedState(order)
+    val latestMove by rememberUpdatedState(onMove)
+    var dragging by remember { mutableStateOf<HomeItem?>(null) }
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+
+    val gap = Ds.s3
+    val cardHeight = 96.dp
+    val rowsCount = (order.size + 1) / 2
+    val totalHeight = cardHeight * rowsCount + gap * (rowsCount - 1).coerceAtLeast(0)
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Ds.Margin)
+            .height(totalHeight),
+    ) {
+        val cardWidth = (maxWidth - gap) / 2
+        val stepXPx = with(density) { (cardWidth + gap).toPx() }
+        val stepYPx = with(density) { (cardHeight + gap).toPx() }
+
+        order.forEachIndexed { index, item ->
+            key(item) {
+                val visible = settings.showOnHome(item)
+                val isDragging = dragging == item
+                val col = index % 2
+                val row = index / 2
+                val targetOffset = IntOffset((col * stepXPx).roundToInt(), (row * stepYPx).roundToInt())
+                val animOffset by animateIntOffsetAsState(targetOffset, label = "cardPos")
+                val shownOffset = if (isDragging) {
+                    IntOffset((targetOffset.x + dragX).roundToInt(), (targetOffset.y + dragY).roundToInt())
+                } else animOffset
+
+                Box(
+                    Modifier
+                        .offset { shownOffset }
+                        .width(cardWidth)
+                        .height(cardHeight)
+                        .zIndex(if (isDragging) 2f else 0f)
+                        .graphicsLayer {
+                            if (isDragging) {
+                                scaleX = 1.04f
+                                scaleY = 1.04f
+                            }
+                        }
+                        .shadow(
+                            if (p.dark) 0.dp else if (isDragging) 22.dp else 14.dp, Ds.InnerShape, clip = false,
+                            ambientColor = Color(0x55000000), spotColor = Color(0x55000000),
+                        )
+                        .clip(Ds.InnerShape)
+                        .background(if (isDragging) p.surface else if (visible) p.surface else p.surface.copy(alpha = 0.72f))
+                        .then(if (isDragging) Modifier.border(1.5.dp, p.ink, Ds.InnerShape) else Modifier)
+                        .clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            onToggle(item, !visible)
+                        }
+                        .pointerInput(item) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    dragging = item
+                                    dragX = 0f
+                                    dragY = 0f
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                },
+                                onDragEnd = { dragging = null; dragX = 0f; dragY = 0f },
+                                onDragCancel = { dragging = null; dragX = 0f; dragY = 0f },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragX += dragAmount.x
+                                    dragY += dragAmount.y
+                                    val cur = latestOrder
+                                    val curIdx = cur.indexOf(item)
+                                    if (curIdx < 0) return@detectDragGestures
+                                    val curCol = curIdx % 2
+                                    val curRow = curIdx / 2
+                                    val dCol = (dragX / stepXPx).roundToInt()
+                                    val dRow = (dragY / stepYPx).roundToInt()
+                                    if (dCol != 0 || dRow != 0) {
+                                        val nextCol = (curCol + dCol).coerceIn(0, 1)
+                                        val nextRow = (curRow + dRow).coerceIn(0, (cur.size - 1) / 2)
+                                        val nextIdx = (nextRow * 2 + nextCol).coerceIn(0, cur.lastIndex)
+                                        if (nextIdx != curIdx) {
+                                            val actualDCol = (nextIdx % 2) - curCol
+                                            val actualDRow = (nextIdx / 2) - curRow
+                                            latestMove(item, nextIdx)
+                                            dragX -= actualDCol * stepXPx
+                                            dragY -= actualDRow * stepYPx
+                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        .padding(start = Ds.s4, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                ) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.SpaceBetween) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Box(Modifier.size(32.dp).background(p.ghost, Ds.FullShape), contentAlignment = Alignment.Center) {
+                                Icon(painterResource(homeItemIconRes(item)), null, Modifier.size(18.dp), tint = if (visible) p.ink else p.ink3)
+                            }
+                            Switch(visible)
+                        }
+                        Spacer(Modifier.height(Ds.s3))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(homeItemTitleRes(item)),
+                                Modifier.weight(1f),
+                                style = Ds.FieldTitle,
+                                color = if (visible) p.ink else p.ink2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(Ds.s1))
+                            Icon(
+                                Icons.Rounded.DragHandle,
+                                stringResource(R.string.home_custom_drag),
+                                Modifier.size(18.dp),
+                                tint = if (isDragging) p.ink else p.ink3,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -451,8 +632,10 @@ private fun HomeLayoutOption(
     val cardShape = RoundedCornerShape(20.dp)
     val previewShape = RoundedCornerShape(12.dp)
     val miniShape = RoundedCornerShape(6.dp)
-    val barColor = if (selected) p.ink.copy(alpha = 0.22f) else p.ink3.copy(alpha = 0.5f)
-    val accentDot = if (selected) p.ink.copy(alpha = 0.45f) else p.ink3.copy(alpha = 0.6f)
+    val barColor = if (selected) p.ink.copy(alpha = 0.28f) else p.ink2.copy(alpha = 0.34f)
+    val accentDot = if (selected) p.ink.copy(alpha = 0.55f) else p.ink2.copy(alpha = 0.48f)
+    val miniBg = p.surface
+    val miniBorder = if (p.dark) p.line else Color(0x12000000)
     Column(
         modifier
             .shadow(
@@ -479,7 +662,7 @@ private fun HomeLayoutOption(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             repeat(2) {
                                 Column(
-                                    Modifier.weight(1f).height(28.dp).clip(miniShape).background(p.surface).padding(5.dp),
+                                    Modifier.weight(1f).height(28.dp).clip(miniShape).background(miniBg).border(0.6.dp, miniBorder, miniShape).padding(5.dp),
                                     verticalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Box(Modifier.size(6.dp).background(accentDot, Ds.FullShape))
@@ -488,7 +671,7 @@ private fun HomeLayoutOption(
                             }
                         }
                         Column(
-                            Modifier.fillMaxWidth().height(36.dp).clip(miniShape).background(p.surface).padding(horizontal = 6.dp, vertical = 5.dp),
+                            Modifier.fillMaxWidth().height(36.dp).clip(miniShape).background(miniBg).border(0.6.dp, miniBorder, miniShape).padding(horizontal = 6.dp, vertical = 5.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             listOf(0.65f, 0.48f, 0.56f).forEach { w ->
@@ -502,7 +685,7 @@ private fun HomeLayoutOption(
                     }
                     HomeLayout.LIST -> {
                         Column(
-                            Modifier.fillMaxWidth().height(28.dp).clip(miniShape).background(p.surface).padding(horizontal = 6.dp, vertical = 5.dp),
+                            Modifier.fillMaxWidth().height(28.dp).clip(miniShape).background(miniBg).border(0.6.dp, miniBorder, miniShape).padding(horizontal = 6.dp, vertical = 5.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             listOf(0.58f, 0.46f).forEach { w ->
@@ -514,7 +697,7 @@ private fun HomeLayoutOption(
                             }
                         }
                         Column(
-                            Modifier.fillMaxWidth().height(36.dp).clip(miniShape).background(p.surface).padding(horizontal = 6.dp, vertical = 5.dp),
+                            Modifier.fillMaxWidth().height(36.dp).clip(miniShape).background(miniBg).border(0.6.dp, miniBorder, miniShape).padding(horizontal = 6.dp, vertical = 5.dp),
                             verticalArrangement = Arrangement.SpaceBetween,
                         ) {
                             listOf(0.65f, 0.48f, 0.56f).forEach { w ->
@@ -531,11 +714,11 @@ private fun HomeLayoutOption(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 repeat(2) {
                                     Column(
-                                        Modifier.weight(1f).height(if (rowIdx == 0) 32.dp else 32.dp).clip(miniShape).background(p.surface).padding(5.dp),
+                                        Modifier.weight(1f).height(32.dp).clip(miniShape).background(miniBg).border(0.6.dp, miniBorder, miniShape).padding(5.dp),
                                         verticalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Box(Modifier.size(6.dp).background(if (rowIdx == 0) accentDot else barColor, Ds.FullShape))
-                                        Box(Modifier.fillMaxWidth(0.7f).height(3.dp).background(barColor, Ds.FullShape))
+                                        Box(Modifier.size(7.dp).background(if (rowIdx == 0) accentDot else barColor, Ds.FullShape))
+                                        Box(Modifier.fillMaxWidth(0.72f).height(3.dp).background(barColor, Ds.FullShape))
                                     }
                                 }
                             }
@@ -666,7 +849,11 @@ fun ColumnScope.FaqContent() {
 fun ColumnScope.SupportContent() {
     val p = LocalPalette.current
     val ctx = LocalContext.current
+    val view = LocalView.current
     val repoUrl = "https://github.com/${AppUpdate.REPO}"
+    // 0 = 微信，1 = 支付宝
+    var channel by rememberSaveable { mutableIntStateOf(0) }
+
     Spacer(Modifier.height(Ds.s4))
     Text(
         stringResource(R.string.support_intro),
@@ -682,13 +869,65 @@ fun ColumnScope.SupportContent() {
             }
         })
     }
-    Caption(stringResource(R.string.caption_wechat))
+    Caption(stringResource(R.string.caption_tip))
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        // 赞赏码本身是白底的，深色模式下也保持白底才扫得出来
-        Image(
-            painterResource(R.drawable.reward_code), stringResource(R.string.wechat_code),
-            Modifier.fillMaxWidth().padding(Ds.s2).clip(Ds.InnerShape).aspectRatio(1f),
-        )
+        Column(Modifier.padding(Ds.s2)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(Ds.FullShape)
+                    .background(p.ghost)
+                    .padding(3.dp),
+            ) {
+                listOf(
+                    0 to R.string.tip_wechat,
+                    1 to R.string.tip_alipay,
+                ).forEach { (id, labelRes) ->
+                    val on = channel == id
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(Ds.FullShape)
+                            .background(if (on) p.ink else Color.Transparent)
+                            .clickable {
+                                if (!on) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                                    channel = id
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(labelRes),
+                            style = Ds.Detail.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
+                            color = if (on) p.onInk else p.ink2,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(Ds.s2))
+            AnimatedContent(
+                targetState = channel,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                label = "tipChannel",
+            ) { current ->
+                // 赞赏码本身是浅底，深色模式下也保持白底方便扫码
+                val res = if (current == 1) R.drawable.reward_code_alipay else R.drawable.reward_code
+                val desc = stringResource(if (current == 1) R.string.alipay_code else R.string.wechat_code)
+                val ratio = if (current == 1) 2f / 3f else 1f
+                Image(
+                    painterResource(res),
+                    desc,
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(Ds.InnerShape)
+                        .background(Color.White)
+                        .aspectRatio(ratio),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+        }
     }
-    Hint(stringResource(R.string.wechat_hint))
+    Hint(stringResource(if (channel == 1) R.string.alipay_hint else R.string.wechat_hint))
 }

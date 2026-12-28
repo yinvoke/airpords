@@ -16,6 +16,7 @@ import android.os.SystemClock
 import com.yin.podsdroid.HomeItem
 import com.yin.podsdroid.HomeLayout
 import com.yin.podsdroid.LastPlace
+import com.yin.podsdroid.ThemeMode
 import com.yin.podsdroid.R
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -63,13 +64,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Battery5Bar
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -162,10 +158,12 @@ class PodsActions(
     val homeLayout: (HomeLayout) -> Unit,
     /** 首页某个功能入口是否显示 */
     val homeItemVisible: (HomeItem, Boolean) -> Unit = { _, _ -> },
-    /** 调整首页可自定义入口的顺序 */
-    val moveHomeItem: (HomeItem, Boolean) -> Unit = { _, _ -> },
+    /** 调整首页可自定义入口的顺序（移动到目标索引） */
+    val moveHomeItem: (HomeItem, Int) -> Unit = { _, _ -> },
     /** 恢复首页默认显示与顺序 */
     val resetHomeItems: () -> Unit = {},
+    /** 切换外观主题（跟随系统 / 浅色 / 深色） */
+    val themeMode: (ThemeMode) -> Unit = {},
     /** 来电时用头部姿势；打开前要先拿到电话权限 */
     val headGestures: (Boolean) -> Unit,
     /** 学头部姿势的画面打开 / 离开：请耳机开始 / 停止上报头部动作 */
@@ -192,7 +190,9 @@ fun PodsScreen(
     val p = LocalPalette.current
     var page by rememberSaveable { mutableStateOf(Page.Main) }
     var feedbackFrom by rememberSaveable { mutableStateOf(Page.Main) }
+    var featureFrom by rememberSaveable { mutableStateOf(Page.Main) }
     val openFeedback = { feedbackFrom = page; page = Page.Feedback }
+    val openFeature: (Page, Page) -> Unit = { target, from -> featureFrom = from; page = target }
     if (!granted && page != Page.Feedback) {
         PermissionScreen(onRequest, openFeedback)
         return
@@ -202,17 +202,12 @@ fun PodsScreen(
     var limitedHidden by rememberSaveable { mutableStateOf(false) }
     val connected = state.aap.connection is AapConnection.Connected
 
-    fun returnOf(item: HomeItem) = if (state.settings.showOnHome(item)) Page.Main else Page.Version
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
         Page.Faq, Page.HomeCustom, Page.Support -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
-        Page.Widgets -> returnOf(HomeItem.WIDGETS)
-        Page.Background -> returnOf(HomeItem.POPUP)
-        Page.Find -> returnOf(HomeItem.FIND)
-        Page.Usage -> returnOf(HomeItem.USAGE)
-        Page.BatteryHealth -> returnOf(HomeItem.BATTERY_HEALTH)
+        Page.Background, Page.Widgets, Page.Find, Page.Usage, Page.BatteryHealth -> featureFrom
         else -> Page.Main
     } }
     // 这几页只有连着耳机才有意义，断开了就回上一级
@@ -228,40 +223,47 @@ fun PodsScreen(
         AnimatedContent(page, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "page") { current ->
             val back = { page = Page.Main }
             when (current) {
-                Page.Main -> MainPage(state, mainScroll, limitedHidden, { limitedHidden = true }, actions) { if (it == Page.Feedback) openFeedback() else page = it }
+                Page.Main -> MainPage(state, mainScroll, limitedHidden, { limitedHidden = true }, actions) { target ->
+                    when (target) {
+                        Page.Feedback -> openFeedback()
+                        Page.Background, Page.Widgets, Page.Find, Page.Usage, Page.BatteryHealth -> openFeature(target, Page.Main)
+                        else -> page = target
+                    }
+                }
                 Page.Feedback -> SubPage(stringResource(R.string.page_feedback), { page = feedbackFrom }) {
                     FeedbackContent(actions.feedbackSnapshot) { page = feedbackFrom }
                 }
-                Page.Find -> FindPage(state, actions) { page = returnOf(HomeItem.FIND) }
+                Page.Find -> FindPage(state, actions) { page = featureFrom }
                 Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) { page = Page.Head } }
                 Page.Head -> HeadPage(state.settings, head, actions) { page = Page.Gestures }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
-                Page.Background -> SubPage(stringResource(R.string.page_background), { page = returnOf(HomeItem.POPUP) }) { BackgroundContent(state, actions) }
+                Page.Background -> SubPage(stringResource(R.string.page_background), { page = featureFrom }) { BackgroundContent(state, actions) }
                 Page.Battery -> SubPage(stringResource(R.string.battery_time), back) { BatteryTimeContent(state) }
                 Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
-                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = returnOf(HomeItem.WIDGETS) }) { WidgetsContent(state) }
+                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = featureFrom }) { WidgetsContent(state) }
                 Page.Support -> SubPage(stringResource(R.string.page_support), { page = Page.Version }) { SupportContent() }
                 Page.Version -> SubPage(stringResource(R.string.page_other), back) {
                     val openItem: (HomeItem) -> Unit = { item ->
-                        page = when (item) {
+                        val target = when (item) {
                             HomeItem.POPUP -> Page.Background
                             HomeItem.WIDGETS -> Page.Widgets
                             HomeItem.FIND -> Page.Find
                             HomeItem.USAGE -> Page.Usage
                             HomeItem.BATTERY_HEALTH -> Page.BatteryHealth
                         }
+                        openFeature(target, Page.Version)
                     }
                     VersionContent(state, actions, { page = Page.Support }, { page = Page.HomeCustom }, openItem, openFeedback) { page = Page.Faq }
                 }
                 Page.HomeCustom -> SubPage(stringResource(R.string.page_home_custom), { page = Page.Version }) {
                     HomeCustomContent(state.settings, actions.homeLayout, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
                 }
-                Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = returnOf(HomeItem.USAGE) }) {
+                Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = featureFrom }) {
                     UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
                 }
-                Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = returnOf(HomeItem.BATTERY_HEALTH) }) {
+                Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = featureFrom }) {
                     BatteryHealthContent(state, usage, actions.batteryTime)
                 }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
@@ -773,12 +775,12 @@ private fun DeviceTiles(state: UiState, onOpen: (Page) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Ds.s3),
     ) {
         val tile = Modifier.weight(1f).fillMaxHeight()
-        IconTile(stringResource(R.string.page_audio), tile, icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) }
-        if (hasGestures(state)) IconTile(stringResource(R.string.page_gestures), tile, icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) }
+        IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), tile) { onOpen(Page.Audio) }
+        if (hasGestures(state)) IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), tile) { onOpen(Page.Gestures) }
     }
 }
 
-/** 纯卡片布局：全部入口以 2 列纵卡网格展示，遵循用户自定义显隐与顺序，末尾固定保留「其他」 */
+/** 卡片布局：全部入口以 2 列纵卡网格展示，遵循用户自定义显隐与拖拽排序，末尾固定保留「其他」 */
 @Composable
 private fun HomeCardGrid(
     state: UiState,
@@ -790,35 +792,35 @@ private fun HomeCardGrid(
     val s = state.settings
     val tiles = buildList<@Composable (Modifier) -> Unit> {
         if (connected) {
-            add { m -> IconTile(stringResource(R.string.page_audio), m, icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) } }
-            if (hasGestures(state)) add { m -> IconTile(stringResource(R.string.page_gestures), m, icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) } }
+            add { m -> IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), m) { onOpen(Page.Audio) } }
+            if (hasGestures(state)) add { m -> IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), m) { onOpen(Page.Gestures) } }
         }
         for (item in s.homeOrder) {
             if (!s.showOnHome(item)) continue
             when (item) {
-                HomeItem.POPUP -> add { m -> IconTile(stringResource(R.string.page_background), m, icon = R.drawable.ic_tile_popup, note = popupNote) { onOpen(Page.Background) } }
-                HomeItem.WIDGETS -> add { m -> IconTile(stringResource(R.string.page_widgets), m, iconVector = Icons.Outlined.Widgets) { onOpen(Page.Widgets) } }
-                HomeItem.FIND -> if (showFind(state)) add { m -> IconTile(stringResource(R.string.find_title), m, icon = R.drawable.ic_tile_find, note = placeNote) { onOpen(Page.Find) } }
+                HomeItem.POPUP -> add { m -> IconTile(R.drawable.ic_tile_popup, stringResource(R.string.page_background), m, note = popupNote) { onOpen(Page.Background) } }
+                HomeItem.WIDGETS -> add { m -> IconTile(R.drawable.ic_tile_widgets, stringResource(R.string.page_widgets), m) { onOpen(Page.Widgets) } }
+                HomeItem.FIND -> if (showFind(state)) add { m -> IconTile(R.drawable.ic_tile_find, stringResource(R.string.find_title), m, note = placeNote) { onOpen(Page.Find) } }
                 HomeItem.USAGE -> add { m ->
                     IconTile(
+                        R.drawable.ic_tile_usage,
                         stringResource(R.string.page_usage),
                         m,
-                        iconVector = Icons.Rounded.BarChart,
                         note = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
                     ) { onOpen(Page.Usage) }
                 }
-                HomeItem.BATTERY_HEALTH -> add { m -> IconTile(stringResource(R.string.page_battery_health), m, iconVector = Icons.Outlined.Battery5Bar) { onOpen(Page.BatteryHealth) } }
+                HomeItem.BATTERY_HEALTH -> add { m -> IconTile(R.drawable.ic_tile_battery, stringResource(R.string.page_battery_health), m) { onOpen(Page.BatteryHealth) } }
             }
         }
         add { m ->
             IconTile(
+                R.drawable.ic_tile_more,
                 stringResource(R.string.page_other),
                 m,
-                iconVector = Icons.Rounded.MoreHoriz,
                 note = state.newAppVersion?.let { stringResource(R.string.app_update_available) },
             ) { onOpen(Page.Version) }
         }
-        if (s.debug) add { m -> IconTile(stringResource(R.string.page_logs), m, iconVector = Icons.Rounded.Terminal) { onOpen(Page.Logs) } }
+        if (s.debug) add { m -> IconTile(R.drawable.ic_tile_logs, stringResource(R.string.page_logs), m) { onOpen(Page.Logs) } }
     }
     val topGap = if (!connected && !state.limited) Ds.s3 else Ds.s5
     Column(
@@ -856,26 +858,26 @@ private fun HomeUtilityPanel(
                 if (!s.showOnHome(item)) continue
                 when (item) {
                     HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup) { onOpen(Page.Background) } }
-                    HomeItem.WIDGETS -> add { LinkRow(stringResource(R.string.page_widgets), iconVector = Icons.Outlined.Widgets) { onOpen(Page.Widgets) } }
+                    HomeItem.WIDGETS -> add { LinkRow(stringResource(R.string.page_widgets), icon = R.drawable.ic_tile_widgets) { onOpen(Page.Widgets) } }
                     HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find) { onOpen(Page.Find) } }
                     HomeItem.USAGE -> add {
                         LinkRow(
                             stringResource(R.string.page_usage),
                             value = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
-                            iconVector = Icons.Rounded.BarChart,
+                            icon = R.drawable.ic_tile_usage,
                         ) { onOpen(Page.Usage) }
                     }
-                    HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health), iconVector = Icons.Outlined.Battery5Bar) { onOpen(Page.BatteryHealth) } }
+                    HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health), icon = R.drawable.ic_tile_battery) { onOpen(Page.BatteryHealth) } }
                 }
             }
             add {
                 UpdateLinkRow(
                     stringResource(R.string.page_other),
                     state.newAppVersion?.let { stringResource(R.string.app_update_available) },
-                    iconVector = Icons.Rounded.MoreHoriz,
+                    icon = R.drawable.ic_tile_more,
                 ) { onOpen(Page.Version) }
             }
-            if (s.debug) add { LinkRow(stringResource(R.string.page_logs), iconVector = Icons.Rounded.Terminal) { onOpen(Page.Logs) } }
+            if (s.debug) add { LinkRow(stringResource(R.string.page_logs), icon = R.drawable.ic_tile_logs) { onOpen(Page.Logs) } }
         })
     }
 }
