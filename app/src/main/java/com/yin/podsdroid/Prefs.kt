@@ -20,6 +20,8 @@ data class Settings(
     val lowBatteryAlert: Boolean = true,
     /** 电量优化（实验性）：只在界面开着时扫描耳机广播，见 [com.yin.podsdroid.ble.BleScanner]。兼容模式下不起作用，见 [UiState.smartScan] */
     val smartScan: Boolean = true,
+    /** 电量预估（实验性）：估算耳机剩余可用时长并在主页显示入口 */
+    val batteryTime: Boolean = true,
     /** 主页的兼容模式提示被用户关掉了 */
     val limitedHintDismissed: Boolean = false,
     /** 耳机连上和断开时记下手机的位置，见 [LastPlace] */
@@ -38,7 +40,7 @@ class Prefs(context: Context) {
 
     private val _settings = MutableStateFlow(
         Settings(sp.getBoolean(K_BATTERY, true), sp.getBoolean(K_POPUP, true), sp.getBoolean(K_DEBUG, false), sp.getBoolean(K_HIDE_RECENTS, false), sp.getBoolean(K_LOW, true), sp.getBoolean(K_SMART_SCAN, true),
-            sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false), sp.getBoolean(K_HOME_LIST, false),
+            sp.getBoolean(K_BATTERY_TIME, true), sp.getBoolean(K_LIMITED_HINT_DISMISSED, false), sp.getBoolean(K_RECORD_PLACE, false), sp.getBoolean(K_HOME_LIST, false),
             sp.getBoolean(K_HEAD, false), sp.getBoolean(K_HEAD_LEARNED, false)),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -85,6 +87,11 @@ class Prefs(context: Context) {
     fun setSmartScan(on: Boolean) {
         sp.edit().putBoolean(K_SMART_SCAN, on).apply()
         _settings.value = _settings.value.copy(smartScan = on)
+    }
+
+    fun setBatteryTime(on: Boolean) {
+        sp.edit().putBoolean(K_BATTERY_TIME, on).apply()
+        _settings.value = _settings.value.copy(batteryTime = on)
     }
 
     fun dismissLimitedHint() {
@@ -251,6 +258,7 @@ class Prefs(context: Context) {
         private const val K_DEBUG = "debug"
         private const val K_HIDE_RECENTS = "hide_recents"
         private const val K_SMART_SCAN = "smart_scan"
+        private const val K_BATTERY_TIME = "battery_time"
         private const val K_LIMITED_HINT_DISMISSED = "limited_hint_dismissed"
         private const val K_LIMITED_BUILD = "limited_build"
         private const val K_WORKED_BUILD = "worked_build"

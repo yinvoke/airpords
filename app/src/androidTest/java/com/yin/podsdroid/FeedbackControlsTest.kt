@@ -33,7 +33,7 @@ class FeedbackControlsTest {
         modeShown = {}, ignoredModeTap = { _, _ -> }, control = { id, v, _ -> controls.add(id to v) },
         eq = { _, _, _ -> }, rename = {}, find = { false }, clearLogs = {}, feedbackSnapshot = { error("unused") },
         batteryNotification = {}, connectPopup = {}, lowBattery = {}, debug = {}, hideRecents = {},
-        smartScan = {}, dismissLimited = {}, checkUpdate = {}, reset = {},
+        smartScan = {}, batteryTime = {}, dismissLimited = {}, checkUpdate = {}, reset = {},
         ringCase = {}, prepareCase = {}, recordPlace = {}, resolvePlaceName = {},
         homeList = {}, headGestures = {}, practiceHead = {}, headLearned = {},
     )

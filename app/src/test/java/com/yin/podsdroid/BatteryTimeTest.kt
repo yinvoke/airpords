@@ -234,4 +234,17 @@ class BatteryTimeTest {
         now += 5 * 3_600_000
         assertEquals(before, t.update(state(79, 79), now))
     }
+
+    @Test fun disabledSettingPausesAndHidesEstimate() {
+        val t = timer()
+        var now = t.use(100, 80, 0)
+        val before = t.update(state(80, 80), now)!!
+        assertTrue(before.left.time is EarTime.Left)
+        // 关闭开关后返回 null，且关着期间的时间不计入放电统计
+        assertNull(t.update(state(80, 80).copy(settings = Settings(batteryTime = false)), now))
+        now += 5 * 3_600_000
+        assertNull(t.update(state(79, 79).copy(settings = Settings(batteryTime = false)), now))
+        // 重新开启后立刻恢复估算，没有被关闭期间的 5 小时拉偏
+        assertEquals(before, t.update(state(79, 79), now))
+    }
 }

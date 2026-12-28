@@ -355,6 +355,8 @@
     <string name="compat_scan">兼容模式</string>
     <string name="compat_scan_locked">该选项不支持关闭，关闭后将无法正常使用</string>
     <string name="smart_scan_note">通过优化通信策略降低电量消耗，打开后如遇异常可关闭</string>
+    <string name="battery_estimate">电量预估</string>
+    <string name="battery_estimate_note">根据使用习惯估算剩余可用时长，关闭后主页不再显示</string>
     <string name="lock_title">在最近任务里锁定</string>
     <string name="got_it">知道了</string>
     <string name="lock_steps_xiaomi">1. 从屏幕底部上滑并停住，打开最近任务\n2. 长按 AirPords 的卡片\n3. 点锁形图标，卡片上出现小锁就好了</string>

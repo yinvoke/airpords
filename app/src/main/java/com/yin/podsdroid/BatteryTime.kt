@@ -394,8 +394,8 @@ internal class BatteryTimer(
         val address = (s.aap.connection as? AapConnection.Connected)?.address
         val info = s.aap.info
         val battery = s.aap.battery
-        if (address == null || info == null || battery == null || s.aap.ear == null || (battery.left ?: battery.right) == null) {
-            // 换通道时也会断一下，记录留着，接回来继续
+        if (!s.settings.batteryTime || address == null || info == null || battery == null || s.aap.ear == null || (battery.left ?: battery.right) == null) {
+            // 关闭开关或换通道断一下时暂停计入，之前记好的留着，恢复后继续
             headset?.buds?.forEach { it.update(null) }
             shown.fill(null)
             return null
