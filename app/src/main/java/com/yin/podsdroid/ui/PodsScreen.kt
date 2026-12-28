@@ -66,7 +66,6 @@ import androidx.compose.material.icons.outlined.Battery5Bar
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
@@ -204,7 +203,7 @@ fun PodsScreen(
     fun returnOf(item: HomeItem) = if (state.settings.showOnHome(item)) Page.Main else Page.Version
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
-        Page.Faq, Page.HomeCustom -> Page.Version
+        Page.Faq, Page.HomeCustom, Page.Support -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
         Page.Widgets -> Page.Background
@@ -212,7 +211,6 @@ fun PodsScreen(
         Page.Find -> returnOf(HomeItem.FIND)
         Page.Usage -> returnOf(HomeItem.USAGE)
         Page.BatteryHealth -> returnOf(HomeItem.BATTERY_HEALTH)
-        Page.Support -> returnOf(HomeItem.SUPPORT)
         else -> Page.Main
     } }
     // 这几页只有连着耳机才有意义，断开了就回上一级
@@ -242,7 +240,7 @@ fun PodsScreen(
                 Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
                 Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Background }) { WidgetsContent(state) }
-                Page.Support -> SubPage(stringResource(R.string.page_support), { page = returnOf(HomeItem.SUPPORT) }) { SupportContent() }
+                Page.Support -> SubPage(stringResource(R.string.page_support), { page = Page.Version }) { SupportContent() }
                 Page.Version -> SubPage(stringResource(R.string.page_other), back) {
                     val openItem: (HomeItem) -> Unit = { item ->
                         page = when (item) {
@@ -250,13 +248,12 @@ fun PodsScreen(
                             HomeItem.FIND -> Page.Find
                             HomeItem.USAGE -> Page.Usage
                             HomeItem.BATTERY_HEALTH -> Page.BatteryHealth
-                            HomeItem.SUPPORT -> Page.Support
                         }
                     }
-                    VersionContent(state, actions, { page = Page.HomeCustom }, openItem, openFeedback) { page = Page.Faq }
+                    VersionContent(state, actions, { page = Page.Support }, { page = Page.HomeCustom }, openItem, openFeedback) { page = Page.Faq }
                 }
                 Page.HomeCustom -> SubPage(stringResource(R.string.page_home_custom), { page = Page.Version }) {
-                    HomeCustomContent(state.settings, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
+                    HomeCustomContent(state.settings, actions.homeList, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
                 }
                 Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = returnOf(HomeItem.USAGE) }) {
                     UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
@@ -340,10 +337,10 @@ private fun MainPage(
             val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
             if (list) {
                 if (connected) DeviceRows(state, onOpen)
-                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, iconWell = false, onOpen = onOpen)
+                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
             } else {
                 if (connected) DeviceTiles(state, onOpen)
-                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, iconWell = true, onOpen = onOpen)
+                HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
             }
         }
     }
@@ -781,7 +778,6 @@ private fun HomeUtilityPanel(
     popupNote: String?,
     placeNote: String?,
     hasDeviceGroup: Boolean,
-    iconWell: Boolean,
     onOpen: (Page) -> Unit,
 ) {
     val connected = state.aap.connection is AapConnection.Connected
@@ -796,18 +792,16 @@ private fun HomeUtilityPanel(
             for (item in s.homeOrder) {
                 if (!s.showOnHome(item)) continue
                 when (item) {
-                    HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup, iconWell = iconWell) { onOpen(Page.Background) } }
-                    HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find, iconWell = iconWell) { onOpen(Page.Find) } }
+                    HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup) { onOpen(Page.Background) } }
+                    HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find) { onOpen(Page.Find) } }
                     HomeItem.USAGE -> add {
                         LinkRow(
                             stringResource(R.string.page_usage),
                             value = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
                             iconVector = Icons.Rounded.BarChart,
-                            iconWell = iconWell,
                         ) { onOpen(Page.Usage) }
                     }
-                    HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health), iconVector = Icons.Outlined.Battery5Bar, iconWell = iconWell) { onOpen(Page.BatteryHealth) } }
-                    HomeItem.SUPPORT -> add { LinkRow(stringResource(R.string.page_support), iconVector = Icons.Rounded.FavoriteBorder, iconWell = iconWell) { onOpen(Page.Support) } }
+                    HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health), iconVector = Icons.Outlined.Battery5Bar) { onOpen(Page.BatteryHealth) } }
                 }
             }
             add {
@@ -815,10 +809,9 @@ private fun HomeUtilityPanel(
                     stringResource(R.string.page_other),
                     state.newAppVersion?.let { stringResource(R.string.app_update_available) },
                     iconVector = Icons.Rounded.MoreHoriz,
-                    iconWell = iconWell,
                 ) { onOpen(Page.Version) }
             }
-            if (s.debug) add { LinkRow(stringResource(R.string.page_logs), iconVector = Icons.Rounded.Terminal, iconWell = iconWell) { onOpen(Page.Logs) } }
+            if (s.debug) add { LinkRow(stringResource(R.string.page_logs), iconVector = Icons.Rounded.Terminal) { onOpen(Page.Logs) } }
         })
     }
 }

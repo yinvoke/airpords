@@ -39,24 +39,22 @@ internal fun UpdateLinkRow(
     title: String,
     value: String?,
     iconVector: ImageVector? = null,
-    iconWell: Boolean = false,
     onClick: () -> Unit,
 ) {
     if (value == null) {
-        LinkRow(title, iconVector = iconVector, iconWell = iconWell, onClick = onClick)
+        LinkRow(title, iconVector = iconVector, onClick = onClick)
         return
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val measurer = rememberTextMeasurer()
-        val leading = if (iconVector != null) (if (iconWell) 30.dp else 20.dp) + Ds.s3 else 0.dp
-        val startPad = if (iconVector != null && iconWell) Ds.s4 else Ds.s5
-        val available = maxWidth - startPad - Ds.s5 - leading - Ds.s3 - Ds.s1 - 16.dp
+        val leading = if (iconVector != null) 20.dp + Ds.s3 else 0.dp
+        val available = maxWidth - Ds.s5 * 2 - leading - Ds.s3 - Ds.s1 - 16.dp
         val needed = measurer.measure(title, Ds.Body).size.width + measurer.measure(value, Ds.Body).size.width
         if (needed > with(LocalDensity.current) { available.roundToPx() }) {
-            BaseRow(title, onClick, note = value, iconVector = iconVector, iconWell = iconWell) {
+            BaseRow(title, onClick, note = value, iconVector = iconVector) {
                 Icon(Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = LocalPalette.current.ink3)
             }
-        } else LinkRow(title, value, iconVector = iconVector, iconWell = iconWell, onClick = onClick)
+        } else LinkRow(title, value, iconVector = iconVector, onClick = onClick)
     }
 }
 

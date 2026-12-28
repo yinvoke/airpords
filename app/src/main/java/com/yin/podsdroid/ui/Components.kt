@@ -170,32 +170,19 @@ fun BaseRow(
     note: String? = null,
     @DrawableRes icon: Int? = null,
     iconVector: ImageVector? = null,
-    /** 图标外面包一层浅灰圆形底托 */
-    iconWell: Boolean = false,
     trailing: @Composable RowScope.() -> Unit,
 ) {
-    val p = LocalPalette.current
-    val hasIcon = icon != null || iconVector != null
     Row(
         Modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = Ds.Row)
-            .padding(start = if (hasIcon && iconWell) Ds.s4 else Ds.s5, end = Ds.s5),
+            .padding(horizontal = Ds.s5),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (hasIcon) {
-            val drawIcon: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { sz ->
-                if (icon != null) Icon(painterResource(icon), null, Modifier.size(sz), tint = titleColor)
-                else if (iconVector != null) Icon(iconVector, null, Modifier.size(sz), tint = titleColor)
-            }
-            if (iconWell) {
-                Box(Modifier.size(30.dp).background(p.ghost, Ds.FullShape), contentAlignment = Alignment.Center) {
-                    drawIcon(18.dp)
-                }
-            } else {
-                drawIcon(20.dp)
-            }
+        if (icon != null || iconVector != null) {
+            if (icon != null) Icon(painterResource(icon), null, Modifier.size(20.dp), tint = titleColor)
+            else if (iconVector != null) Icon(iconVector, null, Modifier.size(20.dp), tint = titleColor)
             Spacer(Modifier.width(Ds.s3))
         }
         if (note != null) {
@@ -272,11 +259,10 @@ fun LinkRow(
     lines: Int = 1,
     @DrawableRes icon: Int? = null,
     iconVector: ImageVector? = null,
-    iconWell: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
-    BaseRow(title, icon = icon, iconVector = iconVector, iconWell = iconWell, onClick = onClick) {
+    BaseRow(title, icon = icon, iconVector = iconVector, onClick = onClick) {
         if (value != null) {
             Text(
                 value, style = Ds.Body, color = p.ink2, maxLines = lines, overflow = TextOverflow.Ellipsis,
