@@ -83,11 +83,10 @@ fun ColumnScope.BatteryHealthContent(
             }
         }
         FullChargeTablePanel(fullCharge)
-        Hint(stringResource(R.string.battery_health_hint))
     }
 
     if (!state.oldSystem) {
-        Spacer(Modifier.height(Ds.s5))
+        Spacer(Modifier.height(Ds.s3))
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
             ToggleRow(
                 stringResource(R.string.battery_estimate),
@@ -96,6 +95,9 @@ fun ColumnScope.BatteryHealthContent(
                 onChange = onBatteryTime,
             )
         }
+    }
+    if (fullCharge?.hasLearned == true) {
+        Hint(stringResource(R.string.battery_health_hint))
     }
 }
 

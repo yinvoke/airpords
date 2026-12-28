@@ -436,7 +436,7 @@
     <!-- Usage Analysis -->
     <string name="page_usage">Usage Analysis</string>
     <string name="page_battery_health">Battery Health</string>
-    <string name="battery_health_hint">Estimated from actual discharge patterns during daily use. Accuracy improves over time.</string>
+    <string name="battery_health_hint">Estimated from daily use, improving over time</string>
     <string name="usage_period_day">Day</string>
     <string name="usage_period_week">7 Days</string>
     <string name="usage_period_month">30 Days</string>
@@ -498,10 +498,12 @@
     <string name="usage_off">Off</string>
     <string name="usage_disable_action">Turn Off Usage Analysis</string>
     <string name="usage_enable_action">Turn On Usage Analysis</string>
-    <string name="usage_turn_on">Turn On</string>
     <string name="usage_disable_title">Turn off Usage Analysis?</string>
     <string name="usage_disable_body">Once turned off, usage data will no longer be recorded, Usage Analysis will be unavailable, and local historical usage data will be cleared.</string>
     <string name="usage_disable_confirm">Turn Off</string>
     <string name="usage_paused_title">Usage Analysis is Off</string>
-    <string name="usage_paused_body">Listening time and volume are no longer recorded. Turn it back on anytime to start tracking again.</string>
+    <string name="usage_paused_body">Listening time and volume are not being recorded, and previous local usage data has been cleared.</string>
+    <string name="usage_disabled_point_1">View daily, weekly, and 30-day listening trends</string>
+    <string name="usage_disabled_point_2">Track safe volume ranges with hearing guidance</string>
+    <string name="usage_disabled_point_3">Stored locally only, never uploaded, auto-cleared after 30 days</string>
 </resources>
