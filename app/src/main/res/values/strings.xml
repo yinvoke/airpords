@@ -489,9 +489,6 @@
     <string name="usage_full_empty_title">Learning battery life</string>
     <string name="usage_full_empty_body">After about one full discharge cycle, full-charge endurance per mode will appear here automatically.</string>
     <string name="usage_storage_title">Stored Locally Only</string>
-    <string name="usage_storage_meta_one_day">1 day stored · 30-day retention</string>
-    <string name="usage_storage_meta_days">%1$d days stored · 30-day retention</string>
-    <string name="usage_storage_meta_empty">30-day rolling retention</string>
     <string name="usage_storage_body">Listening time, volume ranges, and battery estimates stay in this app\'s private local storage and are never uploaded. No media content is tracked; entries older than 30 days are trimmed automatically.</string>
     <string name="usage_storage_foot">Cleared on uninstall or app reset</string>
     <string name="usage_clear_action">Clear data</string>

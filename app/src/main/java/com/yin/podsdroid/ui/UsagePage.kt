@@ -948,16 +948,7 @@ private fun LocalStorageNotice(recordedDays: Int, onClear: () -> Unit) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp), tint = p.ink)
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.usage_storage_title), Modifier.weight(1f), style = Ds.Foot.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = p.ink)
-            Text(
-                when {
-                    recordedDays <= 0 -> stringResource(R.string.usage_storage_meta_empty)
-                    recordedDays == 1 -> stringResource(R.string.usage_storage_meta_one_day)
-                    else -> stringResource(R.string.usage_storage_meta_days, recordedDays)
-                },
-                style = Ds.Foot.copy(fontSize = 11.5.sp, fontFeatureSettings = "tnum"),
-                color = p.ink2,
-            )
+            Text(stringResource(R.string.usage_storage_title), style = Ds.Foot.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = p.ink)
         }
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.usage_storage_body), style = Ds.Foot.copy(lineHeight = 18.sp), color = p.ink2)
