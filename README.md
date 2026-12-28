@@ -70,6 +70,7 @@
 <br>
 <table>
   <tr>
+    <td align="center"><img src="design/readme/screenshots/battery.jpg" width="210" alt="预计可用：双耳剩余时间、分格耗尽条和各模式可用对照"><br>预计可用</td>
     <td align="center"><img src="design/readme/screenshots/audio.jpg" width="210" alt="音频与路径：个性化音量、对话感知、均衡器和麦克风"><br>音频与路径</td>
     <td align="center"><img src="design/readme/screenshots/gestures.jpg" width="210" alt="控制与手势：按住耳柄切换的模式和通话控制"><br>控制与手势</td>
   </tr>

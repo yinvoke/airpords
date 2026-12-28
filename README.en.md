@@ -70,6 +70,7 @@ AirPods models support different settings. The app only shows the ones yours sup
 <br>
 <table>
   <tr>
+    <td align="center"><img src="design/readme/screenshots/en/battery.jpg" width="210" alt="Time left: per-ear remaining time, depletion timeline, and endurance by mode"><br>Time left</td>
     <td align="center"><img src="design/readme/screenshots/en/audio.jpg" width="210" alt="Audio: Personalized Volume, Conversation Awareness, equalizer and microphone"><br>Audio</td>
     <td align="center"><img src="design/readme/screenshots/en/gestures.jpg" width="210" alt="Controls and gestures: the modes the stem cycles through, and call controls"><br>Controls &amp; Gestures</td>
   </tr>
