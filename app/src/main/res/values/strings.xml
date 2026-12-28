@@ -388,7 +388,6 @@
     <string name="time_full">Full charge</string>
     <string name="time_per_ten" formatted="false">Per 10%</string>
     <string name="caption_by_mode">In each mode</string>
-    <string name="caption_full_by_mode">Full charge by mode</string>
     <string name="caption_battery_life">Battery life</string>
     <string name="ch_status">AirPods Battery</string>
     <string name="ch_status_desc">Shows the battery level while your AirPods are connected</string>

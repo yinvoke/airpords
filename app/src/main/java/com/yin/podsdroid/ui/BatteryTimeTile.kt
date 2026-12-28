@@ -209,7 +209,7 @@ private fun EarTimeValue(
 
 // ───────────────────────── 「预计可用」二级页 ─────────────────────────
 
-/** 顶部双耳剩余与分格耗尽条一体卡，下方依次展示「各模式可用」和「充满电预计续航」两张紧凑静态对照表 */
+/** 顶部双耳剩余与分格耗尽条一体卡，下方展示「各模式可用」紧凑静态对照表 */
 @Composable
 internal fun BatteryTimeContent(state: UiState) {
     val p = LocalPalette.current
@@ -325,36 +325,10 @@ internal fun BatteryTimeContent(state: UiState) {
             right = right?.byMode?.get(mode.ordinal)?.let { minutesText(it) },
             mode = mode,
             now = mode == currentMode,
-            showCurrentPill = mode == currentMode,
-        )
-    }
-    val fullRows = if (needsUse) emptyList() else if (supportsAnc) {
-        modeOrder.map { mode ->
-            EarLine(
-                title = stringResource(mode.labelRes),
-                left = left?.fullByMode?.get(mode.ordinal)?.let { minutesText(it) },
-                right = right?.fullByMode?.get(mode.ordinal)?.let { minutesText(it) },
-                mode = mode,
-                now = mode == currentMode,
-                showCurrentPill = false,
-            )
-        }
-    } else {
-        listOf(
-            EarLine(
-                title = stringResource(R.string.time_full),
-                left = left?.full?.let { minutesText(it) },
-                right = right?.full?.let { minutesText(it) },
-            ),
         )
     }
 
-    EarTables(
-        listOf(
-            stringResource(R.string.caption_by_mode) to byModeRows,
-            stringResource(R.string.caption_full_by_mode) to fullRows,
-        ),
-    )
+    EarTables(listOf(stringResource(R.string.caption_by_mode) to byModeRows))
 
     if (isRough) {
         Hint(stringResource(R.string.time_rough_hint))
@@ -499,14 +473,13 @@ private fun SegmentedCapsuleBar(filled: Int, activeColor: Color, modifier: Modif
     }
 }
 
-/** @param now 正在用的模式，整行加粗；[showCurrentPill] 仅在「各模式可用」中显示黑底「当前」徽标 */
+/** @param now 正在用的模式，整行加粗并显示黑底「当前」徽标 */
 private class EarLine(
     val title: String,
     val left: String?,
     val right: String?,
     val mode: ListeningMode? = null,
     val now: Boolean = false,
-    val showCurrentPill: Boolean = false,
 )
 
 /** 几张左右耳紧凑对照表，各张的列宽统一对齐；纯静态不可点击 */
@@ -528,7 +501,7 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
         widest(lines.mapNotNull { it.left } + ears[0]) + Ds.s3,
         widest(lines.mapNotNull { it.right } + ears[1]) + Ds.s3,
     )
-    val badgeRoom = if (lines.any { it.showCurrentPill }) widest(listOf(currentBadge), CurrentPillStyle) + 18.dp else 0.dp
+    val badgeRoom = if (lines.any { it.now }) widest(listOf(currentBadge), CurrentPillStyle) + 18.dp else 0.dp
     val room = LocalConfiguration.current.screenWidthDp.dp - Ds.Margin * 2 - 36.dp - columns[0] - columns[1] - badgeRoom
     val icons = widest(lines.map { it.title }, CompactTitleStrong) + CompactIcon + 9.dp <= room
 
@@ -572,7 +545,7 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (line.showCurrentPill) {
+                            if (line.now) {
                                 Spacer(Modifier.width(6.dp))
                                 Box(
                                     Modifier
