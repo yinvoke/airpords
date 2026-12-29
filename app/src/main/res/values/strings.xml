@@ -392,10 +392,9 @@
     <string name="time_hours_minutes">%1$dh %2$dm</string>
     <string name="time_hours_compact">%1$d hr</string>
     <string name="time_minutes_compact">%1$d min</string>
-    <string name="time_hours_minutes_compact">%1$dh %2$dm</string>
-    <string name="time_both_under_ten_min">Both under 10 min</string>
-    <string name="time_under_ten_min">Under 10 min</string>
-    <string name="time_under_ten_min_compact">Under 10 min</string>
+    <string name="time_both_under_twenty_min">Both under 20 min</string>
+    <string name="time_under_twenty_min">Under 20 min</string>
+    <string name="time_under_twenty_min_compact">Under 20 min</string>
     <string name="time_not_worn">Not worn</string>
     <string name="time_estimating">Learning</string>
     <string name="time_estimating_sub">Needs more use</string>

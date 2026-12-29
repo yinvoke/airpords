@@ -37,7 +37,7 @@ class UsageDisplayTest {
         ),
     )
 
-    @Test fun underTenMinutesOnBothEars() {
+    @Test fun underTwentyMinutesOnBothEars() {
         val state = batteryState(leftMin = 0, rightMin = 0, leftLevel = 7, rightLevel = 8)
         compose.setContent {
             PodsTheme {
@@ -47,23 +47,23 @@ class UsageDisplayTest {
                 }
             }
         }
-        val short = compose.activity.getString(R.string.time_under_ten_min)
-        compose.onNodeWithText(compose.activity.getString(R.string.time_both_under_ten_min)).assertIsDisplayed()
+        val short = compose.activity.getString(R.string.time_under_twenty_min)
+        compose.onNodeWithText(compose.activity.getString(R.string.time_both_under_twenty_min)).assertIsDisplayed()
         // 双耳主数值、两条电量条、四个模式的左右耳。
         compose.onAllNodesWithText(short).assertCountEquals(12)
         compose.onAllNodesWithText(short).onFirst().assertIsDisplayed()
     }
 
-    @Test fun quarterHourAndTenMinuteEstimatesDisplayWithoutExtraRounding() {
+    @Test fun twentyMinuteStepsDisplayWithoutExtraRounding() {
         val state = batteryState(
-            leftMin = 135,
-            rightMin = 105,
-            leftModes = listOf(180, 270, 135, 135),
-            rightModes = listOf(120, 285, 105, 105),
+            leftMin = 140,
+            rightMin = 100,
+            leftModes = listOf(240, 200, 140, 140),
+            rightModes = listOf(220, 160, 100, 100),
         )
         val fullCharge = FullChargeInfo(
-            leftByMode = listOf(1185, 1140, 1110, 1185),
-            rightByMode = listOf(1110, 1080, 1050, 1110),
+            leftByMode = listOf(1200, 1180, 1140, 1180),
+            rightByMode = listOf(1140, 1100, 1080, 1100),
             supportsAnc = true,
             rough = false,
         )
@@ -78,20 +78,24 @@ class UsageDisplayTest {
             }
         }
         val res = compose.activity
-        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 2, 15)).onFirst().assertIsDisplayed()
-        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 1, 45)).onFirst().assertIsDisplayed()
-        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 4, 30)).onFirst().performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 4, 45)).onFirst().performScrollTo().assertIsDisplayed()
-        // 整小时省略分钟（180 分钟 -> 3 小时，120 分钟 -> 2 小时）
-        compose.onAllNodesWithText(res.getString(R.string.time_hours, "3")).onFirst().performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText(res.getString(R.string.time_hours, "2")).onFirst().performScrollTo().assertIsDisplayed()
-        // AirPods Max 满电续航：19 小时 45 分 / 18 小时 30 分
-        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 19, 45)).onFirst().performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 18, 30)).onFirst().performScrollTo().assertIsDisplayed()
+        // 主页胶囊满 1 小时仅展示小时数（2 小时 / 1 小时）
+        val capsuleLeft = res.getString(R.string.time_hours_compact, 2).replace(' ', '\u00a0')
+        val capsuleRight = res.getString(R.string.time_hours_compact, 1).replace(' ', '\u00a0')
+        compose.onNodeWithText(capsuleLeft, substring = true).assertIsDisplayed()
+        compose.onNodeWithText(capsuleRight, substring = true).assertIsDisplayed()
+        // 详情页保留完整 20 分钟一档（2 小时 20 分 / 1 小时 40 分）
+        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 2, 20)).onFirst().assertIsDisplayed()
+        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 1, 40)).onFirst().assertIsDisplayed()
+        // 整小时省略分钟（240 分钟 -> 4 小时），搭配 3 小时 40 分
+        compose.onAllNodesWithText(res.getString(R.string.time_hours, "4")).onFirst().performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 3, 40)).onFirst().performScrollTo().assertIsDisplayed()
+        // AirPods Max 满电续航：19 小时 40 分 / 18 小时 20 分
+        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 19, 40)).onFirst().performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText(res.getString(R.string.time_hours_minutes, 18, 20)).onFirst().performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun lastHourTenMinuteStepsDisplayWithoutExtraRounding() {
-        val state = batteryState(leftMin = 20, rightMin = 10, leftLevel = 12, rightLevel = 7)
+    @Test fun underOneHourTwentyMinuteStepsDisplayWithoutExtraRounding() {
+        val state = batteryState(leftMin = 40, rightMin = 20, leftLevel = 14, rightLevel = 8)
         compose.setContent {
             PodsTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -101,12 +105,12 @@ class UsageDisplayTest {
             }
         }
         val res = compose.activity
+        compose.onAllNodesWithText(res.getString(R.string.time_minutes, 40)).onFirst().assertIsDisplayed()
         compose.onAllNodesWithText(res.getString(R.string.time_minutes, 20)).onFirst().assertIsDisplayed()
-        compose.onAllNodesWithText(res.getString(R.string.time_minutes, 10)).onFirst().assertIsDisplayed()
     }
 
-    @Test fun lastHourAndSingleUnderTenMinutesDisplaySeparately() {
-        val state = batteryState(leftMin = 0, rightMin = 10, leftLevel = 4, rightLevel = 9)
+    @Test fun singleUnderTwentyMinutesDisplaysSeparately() {
+        val state = batteryState(leftMin = 20, rightMin = 0, leftLevel = 9, rightLevel = 4)
         compose.setContent {
             PodsTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -116,9 +120,9 @@ class UsageDisplayTest {
             }
         }
         val res = compose.activity
-        compose.onNodeWithText(res.getString(R.string.time_both_under_ten_min)).assertDoesNotExist()
-        compose.onAllNodesWithText(res.getString(R.string.time_under_ten_min)).onFirst().assertIsDisplayed()
-        compose.onAllNodesWithText(res.getString(R.string.time_minutes, 10)).onFirst().assertIsDisplayed()
+        compose.onNodeWithText(res.getString(R.string.time_both_under_twenty_min)).assertDoesNotExist()
+        compose.onAllNodesWithText(res.getString(R.string.time_minutes, 20)).onFirst().assertIsDisplayed()
+        compose.onAllNodesWithText(res.getString(R.string.time_under_twenty_min)).onFirst().assertIsDisplayed()
     }
 
     @Test fun moderateVolumeShowsMatchingGuidance() {

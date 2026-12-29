@@ -391,10 +391,9 @@
     <string name="time_hours_minutes">%1$d 小时 %2$d 分</string>
     <string name="time_hours_compact">%1$d小时</string>
     <string name="time_minutes_compact">%1$d分钟</string>
-    <string name="time_hours_minutes_compact">%1$d小时%2$d分</string>
-    <string name="time_both_under_ten_min">双耳均不足 10 分钟</string>
-    <string name="time_under_ten_min">不足 10 分钟</string>
-    <string name="time_under_ten_min_compact">不足10分钟</string>
+    <string name="time_both_under_twenty_min">双耳均不足 20 分钟</string>
+    <string name="time_under_twenty_min">不足 20 分钟</string>
+    <string name="time_under_twenty_min_compact">不足20分钟</string>
     <string name="time_not_worn">未佩戴</string>
     <string name="time_estimating">评估中</string>
     <string name="time_estimating_sub">还需使用一会儿</string>
