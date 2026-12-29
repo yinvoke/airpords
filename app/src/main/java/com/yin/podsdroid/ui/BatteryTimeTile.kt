@@ -59,7 +59,7 @@ import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
 import kotlin.math.roundToInt
 
-/** 「2 小时 15 分」「50 分钟」「不足 10 分钟」，算不出来时写原因；null 是刚连上、还没读到。要用一段时间才能预估的另外提示，见 [BatteryTime.needsUse] */
+/** 「2 小时 20 分」「40 分钟」「不足 20 分钟」，算不出来时写原因；null 是刚连上、还没读到。要用一段时间才能预估的另外提示，见 [BatteryTime.needsUse] */
 @Composable
 internal fun earTimeText(time: EarTime?, compact: Boolean = false): String = when (time) {
     null -> "—"
@@ -69,21 +69,17 @@ internal fun earTimeText(time: EarTime?, compact: Boolean = false): String = whe
     is EarTime.Left -> minutesText(time.minutes, compact = compact)
 }
 
-/** [minutes] 已由 [com.yin.podsdroid.shownMinutes] 按档位取整，UI 不再二次取整；0 表示不足 10 分钟 */
+/**
+ * [minutes] 已由 [com.yin.podsdroid.shownMinutes] 按 20 分钟一档取整，UI 不再二次取整；0 表示不足 20 分钟。
+ * [compact] 用于主页胶囊：满 1 小时只展示小时数（点进详情看具体分钟），不足 1 小时展示分钟数。
+ */
 @Composable
 internal fun minutesText(minutes: Int, compact: Boolean = false): String = when {
-    minutes <= 0 -> stringResource(if (compact) R.string.time_under_ten_min_compact else R.string.time_under_ten_min)
+    minutes <= 0 -> stringResource(if (compact) R.string.time_under_twenty_min_compact else R.string.time_under_twenty_min)
     minutes < 60 -> stringResource(if (compact) R.string.time_minutes_compact else R.string.time_minutes, minutes)
-    minutes % 60 == 0 -> if (compact) {
-        stringResource(R.string.time_hours_compact, minutes / 60)
-    } else {
-        stringResource(R.string.time_hours, "${minutes / 60}")
-    }
-    else -> stringResource(
-        if (compact) R.string.time_hours_minutes_compact else R.string.time_hours_minutes,
-        minutes / 60,
-        minutes % 60,
-    )
+    compact -> stringResource(R.string.time_hours_compact, minutes / 60)
+    minutes % 60 == 0 -> stringResource(R.string.time_hours, "${minutes / 60}")
+    else -> stringResource(R.string.time_hours_minutes, minutes / 60, minutes % 60)
 }
 
 // ───────────────────────── 主页「预计可用」胶囊入口 ─────────────────────────
@@ -158,7 +154,7 @@ private fun CapsuleSummary(
     if (left is EarTime.Left && right is EarTime.Left && left.minutes <= 0 && right.minutes <= 0) {
         val minLevel = listOfNotNull(leftLevel, rightLevel).minOrNull()
         Text(
-            stringResource(R.string.time_both_under_ten_min),
+            stringResource(R.string.time_both_under_twenty_min),
             modifier = modifier,
             style = CapsuleSummaryStyle,
             color = levelColor(minLevel, charging = false) ?: p.ink,
@@ -231,7 +227,7 @@ private fun capsuleValueColor(time: EarTime?, level: Int?): Color {
     }
 }
 
-/** 数字突出，单位小一号、灰色（小时和分钟的数字都突出）；不足 10 分钟或非数值状态用清晰文案展示 */
+/** 数字突出，单位小一号、灰色（小时和分钟的数字都突出）；不足 20 分钟或非数值状态用清晰文案展示 */
 @Composable
 private fun EarTimeValue(
     time: EarTime?,
