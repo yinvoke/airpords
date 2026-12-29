@@ -1036,11 +1036,11 @@ private fun UsageSummaryCard(summary: PeriodSummary) {
 }
 
 private val SUMMARY_METRIC_REGEX = Regex(
-    """\d{2}:00–\d{2}:00|[+-]?\d+%|(?:<\s*)?\d+\s*小时(?:\s*\d+\s*分)?|(?:<\s*)?\d+\s*分钟|\d+h(?:\s*\d+m)?|\d+\s*(?:hr|min)\b|\d+\s*(?:天|days?)""",
+    """\d{2}:00–\d{2}:00|[+-]?\d+%|(?:<\s*)?\d+\s*小时(?:\s*\d+\s*分)?|(?:<\s*)?\d+\s*分钟|\d+h(?:\s*\d+m)?|\d+\s*(?:hr|min)\b|\d+\s*(?:天|days?|left|right)\b""",
 )
 
-/** 自动轻高亮小结中的关键时长、时段与百分比数值，使扫描层次更清晰 */
-private fun highlightSummaryMetrics(text: String, accent: Color) = buildAnnotatedString {
+/** 自动轻高亮小结中的关键时长、时段、天数与百分比数值，使扫描层次更清晰 */
+internal fun highlightSummaryMetrics(text: String, accent: Color) = buildAnnotatedString {
     var cursor = 0
     for (match in SUMMARY_METRIC_REGEX.findAll(text)) {
         if (match.range.first > cursor) append(text.substring(cursor, match.range.first))

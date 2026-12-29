@@ -260,9 +260,13 @@ class UsageDisplayTest {
         control(R.string.usage_newer).performClick()
         control(R.string.usage_newer).performClick()
         control(R.string.usage_newer).assertIsNotEnabled()
-        compose.onNodeWithText(res.getString(R.string.posture_month_delta, 30, 20, -20)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(res.getString(R.string.posture_down_days, 30, 30)).assertExists()
-        compose.onNodeWithText(res.getString(R.string.posture_tilt_days, 3, 30, 0)).assertExists()
+        val expectedSummary = res.getString(R.string.posture_month_down_more, 30) +
+            res.getString(R.string.posture_summary_sep_major) +
+            res.getString(R.string.posture_down_days, 30, 30) +
+            res.getString(R.string.posture_summary_sep_minor) +
+            res.getString(R.string.posture_tilt_left_more, 30, 0) +
+            res.getString(R.string.posture_summary_end)
+        compose.onNodeWithText(expectedSummary).performScrollTo().assertIsDisplayed()
         control(R.string.posture_tilt).performScrollTo().performTouchInput { swipe(centerRight, centerLeft, 400) }
         control(R.string.posture_down).assert(SemanticsMatcher("date") {
             it.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription].startsWith("11/30")
