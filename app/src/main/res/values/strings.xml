@@ -325,6 +325,10 @@
     <string name="faq_a12">No. Firmware updates require an Apple device. Place your AirPods in their charging case connected to power next to an online iPhone, iPad, or Mac to update automatically.</string>
 
     <!-- Support -->
+    <string name="support_invite_title">Thanks for using AirPords</string>
+    <string name="support_invite_body">If AirPords makes using your earbuds easier, you can buy the developer a coffee. All features are free either way.</string>
+    <string name="support_invite_close">Close</string>
+    <string name="support_invite_action">Leave a tip</string>
     <string name="support_card_subtitle">Free, open source &amp; ad-free · Your support keeps updates going</string>
     <string name="support_intro">AirPords is free, open source and ad-free.\nIf you like it, give it a star on GitHub or buy the developer a coffee.</string>
     <string name="star_on_github">Star on GitHub</string>

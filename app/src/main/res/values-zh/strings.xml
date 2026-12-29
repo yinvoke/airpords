@@ -324,6 +324,10 @@
     <string name="faq_a12">不能，固件只能通过 Apple 设备更新。将耳机放入充电盒并接通电源，放在联网的 iPhone、iPad 或 Mac 旁边，过一段时间会自动更新。</string>
 
     <!-- Support -->
+    <string name="support_invite_title">谢谢你使用 AirPords</string>
+    <string name="support_invite_body">如果 AirPords 让你用耳机更方便了，欢迎请作者喝杯咖啡。赞赏完全自愿，不影响任何功能。</string>
+    <string name="support_invite_close">关闭</string>
+    <string name="support_invite_action">去赞赏</string>
     <string name="support_card_subtitle">免费开源无广告，你的支持是作者更新的最大动力</string>
     <string name="support_intro">AirPords 免费、开源，没有广告。\n觉得好用的话，去 GitHub 点个 Star，或者请作者喝杯咖啡。</string>
     <string name="star_on_github">去 GitHub 点个 Star</string>

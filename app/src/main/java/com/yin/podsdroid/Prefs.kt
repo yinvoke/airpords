@@ -86,6 +86,19 @@ class Prefs(context: Context) {
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
+    /** 只在主页进入前台时检查。与使用分析分开，关闭分析或清除记录不会再次邀请。 */
+    fun takeSupportInvite(now: Long = System.currentTimeMillis()): Boolean {
+        if (sp.getBoolean(K_SUPPORT_INVITED, false)) return false
+        val first = sp.getLong(K_FIRST_HOME, -1L)
+        if (first < 0L || now < first) {
+            sp.edit { putLong(K_FIRST_HOME, now) }
+            return false
+        }
+        if (now - first < 48 * 60 * 60 * 1000L) return false
+        sp.edit { putBoolean(K_SUPPORT_INVITED, true) }
+        return true
+    }
+
     fun setBatteryNotification(on: Boolean) {
         sp.edit().putBoolean(K_BATTERY, on).apply()
         _settings.value = _settings.value.copy(batteryNotification = on)
@@ -379,6 +392,8 @@ class Prefs(context: Context) {
         private const val K_SMART_SCAN = "smart_scan"
         private const val K_BATTERY_TIME = "battery_time"
         private const val K_USAGE_ANALYSIS = "usage_analysis"
+        private const val K_FIRST_HOME = "first_home_ms"
+        private const val K_SUPPORT_INVITED = "support_invited"
         private const val K_LIMITED_HINT_DISMISSED = "limited_hint_dismissed"
         private const val K_LIMITED_BUILD = "limited_build"
         private const val K_WORKED_BUILD = "worked_build"
