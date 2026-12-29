@@ -18,8 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,44 +135,77 @@ private fun FullChargeTablePanel(fullCharge: FullChargeInfo) {
         )
     }
 
+    val leftLabel = stringResource(R.string.left)
+    val rightLabel = stringResource(R.string.right)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val valueStyleStrong = Ds.Detail.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val titleStyleStrong = Ds.Detail.copy(fontWeight = FontWeight.SemiBold)
+    fun widest(texts: List<String>, style: TextStyle) =
+        with(density) { texts.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp() }
+
+    val leftCol = maxOf(68.dp, widest(rows.mapNotNull { it.left } + leftLabel, valueStyleStrong) + Ds.s3)
+    val rightCol = maxOf(68.dp, widest(rows.mapNotNull { it.right } + rightLabel, valueStyleStrong) + Ds.s3)
+    val room = LocalConfiguration.current.screenWidthDp.dp - Ds.Margin * 2 - 36.dp - leftCol - rightCol
+    val titleWidth = widest(rows.map { it.title }, titleStyleStrong)
+    val showIcons = titleWidth + 26.dp <= room
+    val stacked = titleWidth > room
+
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.usage_full_modes_title), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
-            Text(stringResource(R.string.left), Modifier.width(68.dp), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End)
-            Text(stringResource(R.string.right), Modifier.width(68.dp), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End)
+            if (!stacked) {
+                Text(leftLabel, Modifier.width(leftCol), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                Text(rightLabel, Modifier.width(rightCol), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+            }
         }
         Column(Modifier.padding(bottom = 6.dp)) {
             rows.forEachIndexed { idx, row ->
                 if (idx > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(p.line))
                 val textColor = if (row.strong) p.ink else p.ink2
                 val weight = if (row.strong) FontWeight.SemiBold else FontWeight.Normal
+                val valStyle = Ds.Detail.copy(fontSize = 13.5.sp, fontWeight = weight, fontFeatureSettings = "tnum")
+                if (stacked) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                        Text(row.title, style = Ds.Detail.copy(fontWeight = weight), color = p.ink)
+                        listOf(leftLabel to row.left, rightLabel to row.right).forEach { (ear, value) ->
+                            Row(Modifier.fillMaxWidth()) {
+                                Text(ear, Modifier.weight(1f), style = Ds.Foot, color = p.ink2)
+                                Text(value ?: "—", style = valStyle, color = if (value == null) p.ink3 else textColor, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                    return@forEachIndexed
+                }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 42.dp).padding(horizontal = 18.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (row.mode != null) {
+                    if (showIcons && row.mode != null) {
                         ModeIcon(row.mode, textColor, Modifier.size(17.dp))
                         Spacer(Modifier.width(9.dp))
                     }
                     Text(row.title, Modifier.weight(1f), style = Ds.Detail.copy(fontWeight = weight), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         row.left ?: "—",
-                        Modifier.width(68.dp),
-                        style = Ds.Detail.copy(fontSize = 13.5.sp, fontWeight = weight, fontFeatureSettings = "tnum"),
+                        Modifier.width(leftCol),
+                        style = valStyle,
                         color = if (row.left == null) p.ink3 else textColor,
                         textAlign = TextAlign.End,
                         maxLines = 1,
+                        softWrap = false,
                     )
                     Text(
                         row.right ?: "—",
-                        Modifier.width(68.dp),
-                        style = Ds.Detail.copy(fontSize = 13.5.sp, fontWeight = weight, fontFeatureSettings = "tnum"),
+                        Modifier.width(rightCol),
+                        style = valStyle,
                         color = if (row.right == null) p.ink3 else textColor,
                         textAlign = TextAlign.End,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
