@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,23 +60,31 @@ import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
 import kotlin.math.roundToInt
 
-/** 「3.5 小时」「小于半小时」，算不出来时写原因；null 是刚连上、还没读到。要用一段时间才能预估的另外提示，见 [BatteryTime.needsUse] */
+/** 「2 小时 15 分」「50 分钟」「不足 10 分钟」，算不出来时写原因；null 是刚连上、还没读到。要用一段时间才能预估的另外提示，见 [BatteryTime.needsUse] */
 @Composable
-internal fun earTimeText(time: EarTime?): String = when (time) {
+internal fun earTimeText(time: EarTime?, compact: Boolean = false): String = when (time) {
     null -> "—"
     EarTime.Learning -> stringResource(R.string.time_estimating)
     EarTime.NotWorn -> stringResource(R.string.time_not_worn)
     EarTime.Charging -> stringResource(R.string.charging)
-    is EarTime.Left -> minutesText(time.minutes)
+    is EarTime.Left -> minutesText(time.minutes, compact = compact)
 }
 
-/** [minutes] 是 [com.yin.podsdroid.shownMinutes] 取整过的 */
+/** [minutes] 已由 [com.yin.podsdroid.shownMinutes] 按档位取整，UI 不再二次取整；0 表示不足 10 分钟 */
 @Composable
-internal fun minutesText(minutes: Int): String = when {
-    minutes < 30 -> stringResource(R.string.time_under_half_hour)
-    minutes < 60 -> stringResource(R.string.time_minutes, minutes)
-    // 1 小时以上都是半小时的整数倍
-    else -> stringResource(R.string.time_hours, if (minutes % 60 == 0) "${minutes / 60}" else "${minutes / 60}.5")
+internal fun minutesText(minutes: Int, compact: Boolean = false): String = when {
+    minutes <= 0 -> stringResource(if (compact) R.string.time_under_ten_min_compact else R.string.time_under_ten_min)
+    minutes < 60 -> stringResource(if (compact) R.string.time_minutes_compact else R.string.time_minutes, minutes)
+    minutes % 60 == 0 -> if (compact) {
+        stringResource(R.string.time_hours_compact, minutes / 60)
+    } else {
+        stringResource(R.string.time_hours, "${minutes / 60}")
+    }
+    else -> stringResource(
+        if (compact) R.string.time_hours_minutes_compact else R.string.time_hours_minutes,
+        minutes / 60,
+        minutes % 60,
+    )
 }
 
 // ───────────────────────── 主页「预计可用」胶囊入口 ─────────────────────────
@@ -110,6 +120,7 @@ internal fun BatteryTimeCapsule(state: UiState, modifier: Modifier = Modifier, o
             style = Ds.Detail,
             color = p.ink2,
             maxLines = 1,
+            softWrap = false,
         )
         Spacer(Modifier.width(Ds.s3))
         if (time?.needsUse == true) {
@@ -123,13 +134,12 @@ internal fun BatteryTimeCapsule(state: UiState, modifier: Modifier = Modifier, o
                 overflow = TextOverflow.Ellipsis,
             )
         } else {
-            Text(
-                capsuleSummaryText(time?.left?.time, leftLevel, time?.right?.time, rightLevel),
+            CapsuleSummary(
+                left = time?.left?.time,
+                leftLevel = leftLevel,
+                right = time?.right?.time,
+                rightLevel = rightLevel,
                 modifier = Modifier.weight(1f),
-                style = Ds.Detail.copy(fontSize = 13.5.sp, fontFeatureSettings = "tnum"),
-                textAlign = TextAlign.End,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.width(Ds.s1))
@@ -138,30 +148,72 @@ internal fun BatteryTimeCapsule(state: UiState, modifier: Modifier = Modifier, o
 }
 
 @Composable
-private fun capsuleSummaryText(
+private fun CapsuleSummary(
     left: EarTime?,
     leftLevel: Int?,
     right: EarTime?,
     rightLevel: Int?,
-): AnnotatedString {
+    modifier: Modifier = Modifier,
+) {
     val p = LocalPalette.current
-    if (left is EarTime.Left && right is EarTime.Left && left.minutes < 30 && right.minutes < 30) {
-        return AnnotatedString(stringResource(R.string.time_both_under_half_hour), spanStyle = SpanStyle(color = p.ink))
+    if (left is EarTime.Left && right is EarTime.Left && left.minutes <= 0 && right.minutes <= 0) {
+        val minLevel = listOfNotNull(leftLevel, rightLevel).minOrNull()
+        Text(
+            stringResource(R.string.time_both_under_ten_min),
+            modifier = modifier,
+            style = CapsuleSummaryStyle,
+            color = levelColor(minLevel, charging = false) ?: p.ink,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
     }
+
     val lShort = stringResource(R.string.left_short)
     val rShort = stringResource(R.string.right_short)
-    val lText = earTimeText(left)
-    val rText = earTimeText(right)
+    val lText = earTimeText(left, compact = true)
+    val rText = earTimeText(right, compact = true)
     val lColor = capsuleValueColor(left, leftLevel)
     val rColor = capsuleValueColor(right, rightLevel)
-    return buildAnnotatedString {
-        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Normal)) { append("$lShort\u00a0") }
-        withStyle(SpanStyle(color = lColor, fontWeight = FontWeight.Normal)) {
-            append(lText.replace(' ', '\u00a0'))
-        }
-        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Normal)) { append(" · $rShort\u00a0") }
-        withStyle(SpanStyle(color = rColor, fontWeight = FontWeight.Normal)) {
-            append(rText.replace(' ', '\u00a0'))
+
+    fun earSpan(short: String, value: String, color: Color) = buildAnnotatedString {
+        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Normal)) { append("$short\u00a0") }
+        withStyle(SpanStyle(color = color, fontWeight = FontWeight.Normal)) { append(value.replace(' ', '\u00a0')) }
+    }
+
+    val leftSpan = earSpan(lShort, lText, lColor)
+    val rightSpan = earSpan(rShort, rText, rColor)
+    val singleLine = buildAnnotatedString {
+        append(leftSpan)
+        withStyle(SpanStyle(color = p.ink2, fontWeight = FontWeight.Normal)) { append(" · ") }
+        append(rightSpan)
+    }
+
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterEnd) {
+        val availPx = constraints.maxWidth
+        val fitsOneLine = measurer.measure(singleLine, CapsuleSummaryStyle, maxLines = 1, softWrap = false).size.width <= availPx
+        if (fitsOneLine) {
+            Text(
+                singleLine,
+                modifier = Modifier.fillMaxWidth(),
+                style = CapsuleSummaryStyle,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                softWrap = false,
+            )
+        } else {
+            // 极窄屏或大字号时按左右耳分行，避免「小时」或单耳文案被截断到两行
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(leftSpan, style = CapsuleSummaryStyle.copy(lineHeight = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(rightSpan, style = CapsuleSummaryStyle.copy(lineHeight = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -176,7 +228,7 @@ private fun capsuleValueColor(time: EarTime?, level: Int?): Color {
     }
 }
 
-/** 数字放大，单位小一号、灰色；没有数字时用 [words] 写原因 */
+/** 数字突出，单位小一号、灰色（小时和分钟的数字都突出）；不足 10 分钟或非数值状态用清晰文案展示 */
 @Composable
 private fun EarTimeValue(
     time: EarTime?,
@@ -188,15 +240,63 @@ private fun EarTimeValue(
 ) {
     val p = LocalPalette.current
     val text = earTimeText(time)
-    if (time !is EarTime.Left || time.minutes < 30) return Text(text, modifier, style = words, color = wordsColor)
-    val unit = text.indexOfLast { it.isDigit() } + 1
-    Text(
-        buildAnnotatedString {
+    val measurer = rememberTextMeasurer()
+
+    if (time !is EarTime.Left || time.minutes <= 0) {
+        val color = if (time is EarTime.Left) valueColor else wordsColor
+        val candidates = listOf(words.fontSize, 16.sp, 14.5.sp)
+        BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+            val availPx = constraints.maxWidth
+            val chosen = candidates.firstOrNull { fs ->
+                measurer.measure(text, words.copy(fontSize = fs), maxLines = 1, softWrap = false).size.width <= availPx
+            } ?: candidates.last()
+            Text(
+                text,
+                style = words.copy(fontSize = chosen),
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
+
+    val candidates = listOf(size to 13.sp, 25.sp to 12.5.sp, 22.sp to 12.sp, 19.sp to 11.5.sp)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+        val availPx = constraints.maxWidth
+        fun buildStyled(unitSize: TextUnit) = buildAnnotatedString {
             append(text)
-            addStyle(Ds.Label.toSpanStyle().copy(color = p.ink2, letterSpacing = 0.sp), unit, text.length)
-        },
-        modifier, style = Ds.Num.copy(fontSize = size), color = valueColor, maxLines = 1, softWrap = false,
-    )
+            val unitStyle = Ds.Label.toSpanStyle().copy(
+                fontSize = unitSize,
+                color = p.ink2,
+                letterSpacing = 0.sp,
+            )
+            var i = 0
+            while (i < text.length) {
+                if (text[i].isDigit()) {
+                    i++
+                } else {
+                    val start = i
+                    while (i < text.length && !text[i].isDigit()) i++
+                    addStyle(unitStyle, start, i)
+                }
+            }
+        }
+        val (chosenNum, chosenUnit) = candidates.firstOrNull { (numFs, unitFs) ->
+            val styled = buildStyled(unitFs)
+            measurer.measure(styled, Ds.Num.copy(fontSize = numFs), maxLines = 1, softWrap = false).size.width <= availPx
+        } ?: candidates.last()
+
+        Text(
+            buildStyled(chosenUnit),
+            style = Ds.Num.copy(fontSize = chosenNum),
+            color = valueColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 // ───────────────────────── 「预计可用」二级页 ─────────────────────────
@@ -265,12 +365,14 @@ internal fun BatteryTimeContent(state: UiState) {
                 }
                 Spacer(Modifier.height(Ds.s3))
                 if (needsUse) {
+                    val estLabel = stringResource(R.string.time_estimating)
+                    val endCol = measureTrackEndWidth(listOf(estLabel))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (left?.time == EarTime.Learning) {
-                            DepletionTrackRow(stringResource(R.string.left_short), filled = 0, activeColor = p.ink, endText = stringResource(R.string.time_estimating), endMuted = true)
+                            DepletionTrackRow(stringResource(R.string.left_short), filled = 0, activeColor = p.ink, endText = estLabel, endMuted = true, endWidth = endCol)
                         }
                         if (right?.time == EarTime.Learning) {
-                            DepletionTrackRow(stringResource(R.string.right_short), filled = 0, activeColor = p.ink, endText = stringResource(R.string.time_estimating), endMuted = true)
+                            DepletionTrackRow(stringResource(R.string.right_short), filled = 0, activeColor = p.ink, endText = estLabel, endMuted = true, endWidth = endCol)
                         }
                     }
                     Spacer(Modifier.height(Ds.s3))
@@ -286,9 +388,14 @@ internal fun BatteryTimeContent(state: UiState) {
                         Text(stringResource(R.string.time_learning_note), style = Ds.Label.copy(fontWeight = FontWeight.Normal), color = p.ink2)
                     }
                 } else {
+                    val endLabels = listOfNotNull(
+                        trackEndText(left),
+                        trackEndText(right),
+                    )
+                    val endCol = measureTrackEndWidth(endLabels)
                     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                        EarDepletionTrack(stringResource(R.string.left_short), left, leftLevel)
-                        EarDepletionTrack(stringResource(R.string.right_short), right, rightLevel)
+                        EarDepletionTrack(stringResource(R.string.left_short), left, leftLevel, endCol)
+                        EarDepletionTrack(stringResource(R.string.right_short), right, rightLevel, endCol)
                     }
                 }
             }
@@ -328,7 +435,7 @@ private fun EarHeroCell(
         EarTime.Learning -> stringResource(R.string.time_estimating_sub)
         else -> null
     }
-    Column(modifier.padding(horizontal = Ds.s5)) {
+    Column(modifier.padding(horizontal = Ds.s4)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(ear, style = Ds.Label, color = p.ink2)
             if (charging) {
@@ -368,12 +475,31 @@ private fun EarHeroCell(
     }
 }
 
+@Composable
+private fun trackEndText(ear: EarBattery?): String? = when (val t = ear?.time) {
+    EarTime.Learning -> stringResource(R.string.time_estimating)
+    is EarTime.Left -> minutesText(t.minutes)
+    else -> null
+}
+
+@Composable
+private fun measureTrackEndWidth(labels: List<String>): Dp {
+    if (labels.isEmpty()) return 56.dp
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val widest = with(density) {
+        labels.maxOf { measurer.measure(it, TrackEndStrongStyle, maxLines = 1, softWrap = false).size.width }.toDp()
+    }
+    return maxOf(56.dp, widest + 2.dp)
+}
+
 /** 充电中与未佩戴的耳机不展示在耗尽时间条中 */
 @Composable
 private fun EarDepletionTrack(
     shortLabel: String,
     ear: EarBattery?,
     level: Int?,
+    endWidth: Dp,
 ) {
     val p = LocalPalette.current
     when (val t = ear?.time) {
@@ -383,6 +509,7 @@ private fun EarDepletionTrack(
             activeColor = p.ink,
             endText = stringResource(R.string.time_estimating),
             endMuted = true,
+            endWidth = endWidth,
         )
         is EarTime.Left -> {
             val filled = (((level ?: 0) / 100f) * SEGMENT_COUNT).roundToInt().coerceIn(1, SEGMENT_COUNT)
@@ -393,6 +520,7 @@ private fun EarDepletionTrack(
                 activeColor = color,
                 endText = minutesText(t.minutes),
                 endMuted = false,
+                endWidth = endWidth,
             )
         }
         else -> {}
@@ -406,6 +534,7 @@ private fun DepletionTrackRow(
     activeColor: Color,
     endText: String,
     endMuted: Boolean,
+    endWidth: Dp,
 ) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -415,14 +544,12 @@ private fun DepletionTrackRow(
         Spacer(Modifier.width(10.dp))
         Text(
             endText,
-            Modifier.widthIn(min = 52.dp),
-            style = Ds.Foot.copy(
-                fontWeight = if (endMuted) FontWeight.Medium else FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-            ),
+            Modifier.width(endWidth),
+            style = if (endMuted) TrackEndMutedStyle else TrackEndStrongStyle,
             color = if (endMuted) p.ink2 else p.ink,
             textAlign = TextAlign.End,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -495,6 +622,8 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
                     style = Ds.Foot.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                     color = p.ink2,
                     textAlign = TextAlign.End,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -507,11 +636,24 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
                     val valueColor = if (line.now) p.ink else p.ink2
                     if (stacked) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
-                            Text(line.title, style = titleStyle, color = valueColor)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(line.title, style = titleStyle, color = p.ink)
+                                if (line.now) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Box(
+                                        Modifier
+                                            .clip(Ds.FullShape)
+                                            .background(p.ink)
+                                            .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                                    ) {
+                                        Text(currentBadge, style = CurrentPillStyle, color = p.onInk, maxLines = 1)
+                                    }
+                                }
+                            }
                             listOf(line.left, line.right).forEachIndexed { i, value ->
                                 Row(Modifier.fillMaxWidth()) {
                                     Text(ears[i], Modifier.weight(1f), style = Ds.Foot, color = p.ink2)
-                                    Text(value ?: "—", style = valStyle, color = valueColor)
+                                    Text(value ?: "—", style = valStyle, color = if (value == null) p.ink3 else valueColor, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -554,6 +696,7 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
                                 color = if (text == null) p.ink3 else valueColor,
                                 textAlign = TextAlign.End,
                                 maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -565,6 +708,9 @@ private fun EarTables(tables: List<Pair<String, List<EarLine>>>) {
 
 private const val SEGMENT_COUNT = 22
 private val CompactIcon = 17.dp
+private val CapsuleSummaryStyle = Ds.Detail.copy(fontSize = 13.5.sp, fontFeatureSettings = "tnum")
+private val TrackEndStrongStyle = Ds.Foot.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+private val TrackEndMutedStyle = Ds.Foot.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 private val CompactTitle = Ds.Detail
 private val CompactTitleStrong = Ds.Detail.copy(fontWeight = FontWeight.SemiBold)
 private val CompactValue = Ds.Detail.copy(fontSize = 13.5.sp, fontFeatureSettings = "tnum")
