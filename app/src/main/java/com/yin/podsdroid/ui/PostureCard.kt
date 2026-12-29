@@ -114,6 +114,8 @@ internal fun PostureCard(
         val statusTag = when {
             !connected -> stringResource(R.string.posture_status_disconnected)
             !worn(state.aap.ear) -> stringResource(R.string.posture_status_not_worn)
+            live.phase == PosturePhase.CHECKING -> stringResource(R.string.checking)
+            live.preparing -> null
             else -> stringResource(R.string.usage_off)
         }
         val introBody = when {
@@ -138,7 +140,7 @@ internal fun PostureCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        PosturePill(statusTag, p.ink2, p.ghost)
+                        if (statusTag != null) PosturePill(statusTag, p.ink2, p.ghost)
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(

@@ -67,6 +67,8 @@ class FeedbackControlsTest {
     private fun checkMotion() {
         tap(R.string.posture_monitor)
         compose.onNodeWithText(label(R.string.posture_checking)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.checking)).assertExists()
+        compose.onNodeWithText(label(R.string.usage_off)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.posture_prepare)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.posture_start)).assertDoesNotExist()
     }
