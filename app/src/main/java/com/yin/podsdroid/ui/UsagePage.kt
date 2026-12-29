@@ -4,6 +4,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,18 +68,20 @@ import com.yin.podsdroid.UsageBar
 import com.yin.podsdroid.UsagePeriod
 import com.yin.podsdroid.UsageSnapshot
 import com.yin.podsdroid.summarizeUsage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 private enum class UsageChartTab { DURATION, VOLUME }
 
-/** 「使用分析」页：听力健康、头部姿态与本地存储说明 */
+/** 「使用分析」页：聆听概览、趋势图表、独立使用小结、头部姿态与本地存储说明 */
 @Composable
 fun ColumnScope.UsageContent(
     usageFlow: StateFlow<UsageSnapshot>,
@@ -165,10 +167,19 @@ fun ColumnScope.UsageContent(
         }
     }
 
-    // 1. 听力健康：1×2 核心指标 + 统一「时长 / 音量」交互图卡 + 内嵌健康建议
+    // 1. 聆听概览：1×2 核心指标（可点选联动下方图表）+ 纯净趋势图卡
     Caption(stringResource(R.string.usage_health_caption))
-    HealthKpiRow(summary)
-    HealthChartCard(
+    UsageKpiRow(
+        summary = summary,
+        activeTab = chartTab,
+        onSelectTab = {
+            if (chartTab != it) {
+                chartTab = it
+                selectedBar = null
+            }
+        },
+    )
+    UsageTrendCard(
         summary = summary,
         tab = chartTab,
         selectedBar = safeSelected,
@@ -179,8 +190,13 @@ fun ColumnScope.UsageContent(
         onSelectBar = { selectedBar = it },
     )
 
+    // 2. 独立「使用小结」卡片：与图表分离，基于佩戴时长与个人音量基线变化
+    UsageSummaryCard(summary)
+
+    // 3. 头部姿态
     posture(summary)
 
+    // 4. 本地存储说明与关闭入口
     LocalStorageNotice(
         recordedDays = snapshot.recordedDays,
         onClear = { confirmClear = true },
@@ -290,9 +306,13 @@ private fun PeriodSwitcher(selected: UsagePeriod, onSelect: (UsagePeriod) -> Uni
 }
 
 @Composable
-private fun HealthKpiRow(summary: PeriodSummary) {
+private fun UsageKpiRow(
+    summary: PeriodSummary,
+    activeTab: UsageChartTab,
+    onSelectTab: (UsageChartTab) -> Unit,
+) {
     val p = LocalPalette.current
-    val loudWarn = summary.highVolSec >= 10 * 60
+    val view = LocalView.current
     val delta = summary.deltaPercent
     val vsLabel = when (summary.period) {
         UsagePeriod.DAY -> stringResource(R.string.usage_vs_yesterday)
@@ -316,6 +336,19 @@ private fun HealthKpiRow(summary: PeriodSummary) {
         }
     }
 
+    val volSub = if (summary.avgVolume != null && summary.peakVolume != null) {
+        val peak = stringResource(R.string.usage_peak_inline, summary.peakVolume)
+        val volDelta = summary.volumeDeltaFromPrevious
+        val secondLine = when {
+            volDelta != null -> stringResource(R.string.usage_volume_period_delta, vsLabel, signedPercent(volDelta))
+            summary.baselineVolume != null -> stringResource(R.string.usage_vol_baseline_inline, summary.baselineVolume)
+            else -> null
+        }
+        if (secondLine != null) "$peak\n$secondLine" else peak
+    } else {
+        stringResource(R.string.usage_vol_empty_short)
+    }
+
     Row(
         Modifier
             .fillMaxWidth()
@@ -323,19 +356,37 @@ private fun HealthKpiRow(summary: PeriodSummary) {
             .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(Ds.s3),
     ) {
-        // 左：使用时长
-        KpiTile(Modifier.weight(1f).fillMaxHeight()) {
+        // 左：使用时长（轻点切换至时长趋势）
+        KpiTile(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            active = activeTab == UsageChartTab.DURATION,
+            onClick = {
+                if (activeTab != UsageChartTab.DURATION) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onSelectTab(UsageChartTab.DURATION)
+                }
+            },
+        ) {
             Text(stringResource(R.string.usage_card_time), Modifier.heightIn(min = 18.dp), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
             Spacer(Modifier.height(10.dp))
             DurationKpiValue(summary.totalWearSec)
             Spacer(Modifier.height(8.dp))
-            Text(useSub, style = Ds.Foot.copy(fontFeatureSettings = "tnum"), color = p.ink2)
+            Text(useSub, style = Ds.Foot.copy(fontFeatureSettings = "tnum", lineHeight = 17.sp), color = p.ink2)
         }
-        // 右：平均音量
-        KpiTile(Modifier.weight(1f).fillMaxHeight()) {
+        // 右：平均音量（轻点切换至音量趋势，仅展示相对变化，不作医学定性）
+        KpiTile(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            active = activeTab == UsageChartTab.VOLUME,
+            onClick = {
+                if (activeTab != UsageChartTab.VOLUME) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                    onSelectTab(UsageChartTab.VOLUME)
+                }
+            },
+        ) {
             Row(Modifier.fillMaxWidth().heightIn(min = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.usage_card_volume), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
-                summary.avgVolume?.let { vol -> VolumeBadge(vol) }
+                Text(stringResource(R.string.usage_card_volume), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                summary.volumeVsBaseline?.let { diff -> VolumeTrendBadge(diff) }
             }
             Spacer(Modifier.height(10.dp))
             if (summary.avgVolume != null) {
@@ -352,38 +403,23 @@ private fun HealthKpiRow(summary: PeriodSummary) {
                 Text("—", style = Ds.Num.copy(fontSize = 25.sp), color = p.ink3)
             }
             Spacer(Modifier.height(8.dp))
-            if (summary.period == UsagePeriod.MONTH && summary.avgVolume != null && summary.previousVolume != null) {
-                Text(stringResource(R.string.usage_volume_delta, summary.avgVolume - summary.previousVolume), style = Ds.Foot, color = p.ink2)
-            }
-            if (summary.avgVolume != null && summary.peakVolume != null) {
-                val highText = if (summary.highVolSec == 0) stringResource(R.string.usage_no_loud)
-                else stringResource(R.string.usage_high_vol_inline, formatDurationPrecise(summary.highVolSec))
-                Text(
-                    buildAnnotatedString {
-                        append(stringResource(R.string.usage_peak_inline, summary.peakVolume))
-                        append(" · ")
-                        withStyle(
-                            SpanStyle(
-                                color = if (loudWarn) p.warn else p.ink2,
-                                fontWeight = if (loudWarn) FontWeight.SemiBold else FontWeight.Normal,
-                            ),
-                        ) {
-                            append(highText)
-                        }
-                    },
-                    style = Ds.Foot.copy(fontFeatureSettings = "tnum"),
-                    color = p.ink2,
-                )
-            } else {
-                Text(stringResource(R.string.usage_vol_empty_short), style = Ds.Foot, color = p.ink2)
-            }
+            Text(volSub, style = Ds.Foot.copy(fontFeatureSettings = "tnum", lineHeight = 17.sp), color = p.ink2)
         }
     }
 }
 
 @Composable
-private fun KpiTile(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun KpiTile(
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val p = LocalPalette.current
+    val borderColor by animateColorAsState(
+        if (active) p.ink.copy(alpha = if (p.dark) 0.28f else 0.16f) else Color.Transparent,
+        label = "kpiBorder",
+    )
     Column(
         modifier
             .heightIn(min = 114.dp)
@@ -393,20 +429,23 @@ private fun KpiTile(modifier: Modifier = Modifier, content: @Composable ColumnSc
             )
             .clip(Ds.InnerShape)
             .background(p.surface)
+            .border(1.dp, borderColor, Ds.InnerShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = Ds.s4, vertical = 18.dp),
         content = content,
     )
 }
 
+/** 仅相对个人历史基线展示中性趋势，不用红绿灯医学判定 */
 @Composable
-private fun VolumeBadge(volume: Int) {
+private fun VolumeTrendBadge(diff: Int) {
     val p = LocalPalette.current
-    val (label, fg, bg) = when {
-        volume < 60 -> Triple(stringResource(R.string.usage_vol_safe), p.on, p.on.copy(alpha = if (p.dark) 0.16f else 0.12f))
-        volume < 80 -> Triple(stringResource(R.string.usage_vol_mod), p.ink, p.ghost)
-        else -> Triple(stringResource(R.string.usage_vol_loud), p.warn, p.warn.copy(alpha = if (p.dark) 0.18f else 0.14f))
+    val label = if (abs(diff) < 3) {
+        stringResource(R.string.usage_vol_trend_steady)
+    } else {
+        stringResource(R.string.usage_vol_trend_delta, signedPercent(diff))
     }
-    StatusPill(label, fg, bg)
+    StatusPill(label, p.ink2, p.ghost)
 }
 
 @Composable
@@ -417,12 +456,17 @@ private fun StatusPill(text: String, fg: Color, bg: Color) {
             .background(bg)
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
-        Text(text, style = Ds.Foot.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp), color = fg, maxLines = 1)
+        Text(
+            text,
+            style = Ds.Foot.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, fontFeatureSettings = "tnum"),
+            color = fg,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
-private fun HealthChartCard(
+private fun UsageTrendCard(
     summary: PeriodSummary,
     tab: UsageChartTab,
     selectedBar: Int?,
@@ -458,12 +502,16 @@ private fun HealthChartCard(
         }
         UsageChartTab.VOLUME -> when {
             activeBar != null -> activeBar.avgVolume?.let { v ->
-                val tier = when {
-                    v < 60 -> stringResource(R.string.usage_vol_safe)
-                    v < 80 -> stringResource(R.string.usage_vol_mod)
-                    else -> stringResource(R.string.usage_vol_loud)
+                val base = stringResource(R.string.usage_vol_avg_short, v)
+                val baseline = summary.baselineVolume
+                if (baseline != null) {
+                    val diff = v - baseline
+                    val cmp = if (abs(diff) < 3) stringResource(R.string.usage_vol_trend_steady)
+                    else stringResource(R.string.usage_vol_trend_delta, signedPercent(diff))
+                    "$base · $cmp"
+                } else {
+                    base
                 }
-                "${stringResource(R.string.usage_vol_avg_short, v)} · $tier"
             } ?: stringResource(R.string.usage_vol_empty_short)
             summary.avgVolume != null -> stringResource(if (summary.period == UsagePeriod.MONTH) R.string.usage_tap_curve_hint else R.string.usage_tap_bar_hint)
             else -> ""
@@ -471,14 +519,35 @@ private fun HealthChartCard(
     }
 
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
-        // 顶部标题 + 右上角「时长 / 音量」切换
+        // 顶部标题 + 选中时可一键回总览 + 右上角「时长 / 音量」切换
         Row(
             Modifier.fillMaxWidth().padding(start = Ds.s5, end = 18.dp, top = 16.dp, bottom = 6.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(Ds.s2),
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(title, style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .then(
+                        if (activeBar != null) Modifier.clickable {
+                            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                            onSelectBar(null)
+                        } else Modifier,
+                    ),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        title,
+                        Modifier.weight(1f, fill = false),
+                        style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold),
+                        color = p.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (activeBar != null) {
+                        StatusPill(stringResource(R.string.usage_back_overview), p.ink2, p.ghost)
+                    }
+                }
                 if (subtitle.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
                     Text(subtitle, style = Ds.Foot.copy(fontFeatureSettings = "tnum"), color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -519,7 +588,7 @@ private fun HealthChartCard(
             }
         }
 
-        // 统一时间轴交互柱状图
+        // 统一时间轴交互趋势图（时长/音量均只呈现趋势，不画强医学警戒线）
         UsageBarChart(
             summary = summary,
             tab = tab,
@@ -540,33 +609,26 @@ private fun HealthChartCard(
             }
             val comparable = if (tab == UsageChartTab.DURATION) summary.previousWearSec != null else summary.previousVolume != null
             if (comparable) {
-                Row(Modifier.padding(horizontal = Ds.s5).padding(bottom = Ds.s3), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = Ds.s5).padding(bottom = Ds.s4), verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.width(24.dp).height(2.dp)) {
-                        drawLine(p.ink2, Offset.Zero, Offset(size.width, 0f), 1.5.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+                        drawLine(
+                            p.ink2, Offset.Zero, Offset(size.width, 0f), 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
+                        )
                     }
                     Spacer(Modifier.width(Ds.s2))
                     val label = if (activeBar == null) R.string.usage_previous_total else R.string.usage_previous_day
-                    Text(stringResource(label, previous ?: stringResource(R.string.posture_empty)), style = Ds.Foot, color = p.ink2)
+                    Text(stringResource(label, previous ?: stringResource(R.string.posture_empty)), style = Ds.Foot.copy(fontFeatureSettings = "tnum"), color = p.ink2)
                 }
             }
         }
 
-        // 空状态或音量三档对应块
+        // 空状态说明
         if (tab == UsageChartTab.DURATION && summary.totalWearSec == 0) {
             EmptyNoteBlock(stringResource(R.string.usage_empty_title), stringResource(R.string.usage_empty_body))
-        } else if (tab == UsageChartTab.VOLUME) {
-            if (summary.avgVolume == null) {
-                EmptyNoteBlock(stringResource(R.string.usage_vol_empty_title), stringResource(R.string.usage_vol_empty_body))
-            } else {
-                RowLine()
-                VolumeTiersRow(summary.volTierPercents)
-            }
+        } else if (tab == UsageChartTab.VOLUME && summary.avgVolume == null) {
+            EmptyNoteBlock(stringResource(R.string.usage_vol_empty_title), stringResource(R.string.usage_vol_empty_body))
         }
-
-        // 卡片底部内嵌「健康建议」
-        RowLine()
-        HealthAdviceBlock(summary.advice)
     }
 }
 
@@ -598,17 +660,18 @@ private fun UsageBarChart(
         val hrs = maxDurationMin / 60f
         stringResource(R.string.time_hours, hrs.roundToInt().toString())
     }
+    val volRef = summary.baselineVolume ?: summary.avgVolume
     val refLabel = when {
-        tab == UsageChartTab.VOLUME -> stringResource(R.string.usage_vol_limit)
-        avgMin > 0f -> stringResource(R.string.usage_avg_line, formatDurationPrecise(summary.dailyAvgSec))
+        tab == UsageChartTab.VOLUME && summary.baselineVolume != null -> stringResource(R.string.usage_vol_baseline_line, summary.baselineVolume)
+        tab == UsageChartTab.VOLUME && summary.avgVolume != null -> stringResource(R.string.usage_vol_avg_line, summary.avgVolume)
+        tab == UsageChartTab.DURATION && avgMin > 0f -> stringResource(R.string.usage_avg_line, formatDurationPrecise(summary.dailyAvgSec))
         else -> null
     }
     val refRatio = when {
-        tab == UsageChartTab.VOLUME -> 0.8f
-        avgMin > 0f -> (avgMin / maxDurationMin).coerceIn(0f, 1f)
+        tab == UsageChartTab.VOLUME && volRef != null -> (volRef / 100f).coerceIn(0f, 1f)
+        tab == UsageChartTab.DURATION && avgMin > 0f -> (avgMin / maxDurationMin).coerceIn(0f, 1f)
         else -> null
     }
-    val refColor = if (tab == UsageChartTab.VOLUME) p.warn else p.ink2
     val dense = summary.period != UsagePeriod.WEEK
 
     Column(Modifier.fillMaxWidth().padding(start = Ds.s5, end = Ds.s5, top = 4.dp, bottom = 14.dp)) {
@@ -618,8 +681,10 @@ private fun UsageBarChart(
                     .fillMaxWidth()
                     .height(126.dp)
                     .inspectChart(
-                        summary, stringResource(if (tab == UsageChartTab.DURATION) R.string.usage_card_time else R.string.usage_card_volume),
-                        selectedBar, onSelect,
+                        summary,
+                        stringResource(if (tab == UsageChartTab.DURATION) R.string.usage_card_time else R.string.usage_card_volume),
+                        selectedBar,
+                        onSelect,
                     ),
             ) {
                 val topPad = 18.dp.toPx()
@@ -632,11 +697,11 @@ private fun UsageBarChart(
                 drawLine(gridLine, Offset(0f, topPad + plotH * 0.5f), Offset(size.width, topPad + plotH * 0.5f), 1.dp.toPx())
                 drawLine(gridLine, Offset(0f, bottomY), Offset(size.width, bottomY), 1.dp.toPx())
 
-                // 参考虚线（80% 警戒线 / 日均线）
+                // 中性参考虚线（平时音量均值 / 日均时长）
                 if (refRatio != null) {
                     val y = bottomY - plotH * refRatio
                     drawLine(
-                        color = if (tab == UsageChartTab.VOLUME) p.warn.copy(alpha = 0.72f) else p.ink3,
+                        color = p.ink3,
                         start = Offset(0f, y),
                         end = Offset(size.width, y),
                         strokeWidth = 1.dp.toPx(),
@@ -662,16 +727,7 @@ private fun UsageBarChart(
                         ratio?.let { r -> Offset(x, bottomY - plotH * r) }
                     }
                     val hasLineData = if (tab == UsageChartTab.DURATION) summary.totalWearSec > 0 else summary.avgVolume != null
-                    val lineColor = if (tab == UsageChartTab.VOLUME) {
-                        val avg = summary.avgVolume ?: 0
-                        when {
-                            avg >= 80 -> p.warn
-                            avg < 60 -> p.on
-                            else -> p.ink
-                        }
-                    } else {
-                        p.ink
-                    }
+                    val lineColor = p.ink
 
                     if (hasLineData) {
                         // 把连续非空点分组画平滑曲线 + 柔和渐变底面积
@@ -706,7 +762,7 @@ private fun UsageBarChart(
                             drawPath(
                                 path = fillPath,
                                 brush = Brush.verticalGradient(
-                                    0f to lineColor.copy(alpha = if (p.dark) 0.22f else 0.14f),
+                                    0f to lineColor.copy(alpha = if (p.dark) 0.22f else 0.12f),
                                     1f to Color.Transparent,
                                     startY = topPad,
                                     endY = bottomY,
@@ -717,17 +773,6 @@ private fun UsageBarChart(
                                 color = lineColor,
                                 style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round),
                             )
-                        }
-
-                        // 音量曲线中高于 80% 的点用橙色圆点标出
-                        if (tab == UsageChartTab.VOLUME) {
-                            bars.forEachIndexed { idx, bar ->
-                                val pt = points[idx] ?: return@forEachIndexed
-                                if ((bar.avgVolume ?: 0) >= 80) {
-                                    drawCircle(p.surface, 4.dp.toPx(), pt)
-                                    drawCircle(p.warn, 2.8.dp.toPx(), pt)
-                                }
-                            }
                         }
                     }
 
@@ -750,18 +795,8 @@ private fun UsageBarChart(
                         val x = padX + selIdx * stepX
                         drawLine(p.ink3, Offset(x, topPad), Offset(x, bottomY), 1.dp.toPx())
                         points.getOrNull(selIdx)?.let { pt ->
-                            val dotColor = if (tab == UsageChartTab.VOLUME) {
-                                val v = bars[selIdx].avgVolume ?: 0
-                                when {
-                                    v < 60 -> p.on
-                                    v < 80 -> p.ink
-                                    else -> p.warn
-                                }
-                            } else {
-                                p.ink
-                            }
                             drawCircle(p.surface, 5.5.dp.toPx(), pt)
-                            drawCircle(dotColor, 3.8.dp.toPx(), pt)
+                            drawCircle(p.ink, 3.8.dp.toPx(), pt)
                         }
                     }
                 } else {
@@ -792,25 +827,14 @@ private fun UsageBarChart(
                             )
                         } else {
                             val h = max(stubH * 1.5f, plotH * ratio)
-                            val baseColor = if (tab == UsageChartTab.DURATION) {
-                                p.ink
-                            } else {
-                                val v = bar.avgVolume ?: 0
-                                when {
-                                    v < 60 -> p.on
-                                    v < 80 -> p.ink
-                                    else -> p.warn
-                                }
-                            }
                             val alpha = when {
                                 isSel -> 1f
                                 dim -> 0.22f
-                                tab == UsageChartTab.VOLUME -> 0.88f
                                 bar.isCurrent -> 1f
-                                else -> 0.76f
+                                else -> 0.78f
                             }
                             drawRoundRect(
-                                color = baseColor.copy(alpha = alpha),
+                                color = p.ink.copy(alpha = alpha),
                                 topLeft = Offset(x, bottomY - h),
                                 size = Size(barW, h),
                                 cornerRadius = radius,
@@ -820,6 +844,30 @@ private fun UsageBarChart(
                 }
             }
 
+            // 顶部左侧参考虚线图例（永远不遮挡柱子与曲线）
+            if (refLabel != null && refRatio != null) {
+                Row(
+                    Modifier.align(Alignment.TopStart).padding(top = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Canvas(Modifier.width(14.dp).height(2.dp)) {
+                        drawLine(
+                            p.ink3,
+                            Offset(0f, size.height / 2f),
+                            Offset(size.width, size.height / 2f),
+                            1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())),
+                        )
+                    }
+                    Text(
+                        refLabel,
+                        style = Ds.Foot.copy(fontSize = 10.5.sp, fontFeatureSettings = "tnum"),
+                        color = p.ink2,
+                        maxLines = 1,
+                    )
+                }
+            }
             // 顶部右侧刻度文字
             Text(
                 maxScaleLabel,
@@ -827,24 +875,6 @@ private fun UsageBarChart(
                 style = Ds.Foot.copy(fontSize = 10.5.sp, fontFeatureSettings = "tnum"),
                 color = p.ink3,
             )
-            // 参考线标签（贴在右上侧稍下方，避免与顶刻度重叠）
-            if (refLabel != null && refRatio != null) {
-                val topOffset = (18f + (126f - 19f) * (1f - refRatio) - 16f).coerceIn(14f, 96f)
-                Text(
-                    refLabel,
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = topOffset.dp)
-                        .background(p.surface)
-                        .padding(start = 4.dp),
-                    style = Ds.Foot.copy(
-                        fontSize = 10.5.sp,
-                        fontWeight = if (tab == UsageChartTab.VOLUME) FontWeight.SemiBold else FontWeight.Normal,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = refColor,
-                )
-            }
         }
 
         Spacer(Modifier.height(6.dp))
@@ -903,70 +933,66 @@ internal fun ChartXAxis(summary: PeriodSummary, selectedBar: Int?) {
     }
 }
 
+/** 独立「使用小结」卡片：与趋势图分离，仅基于客观佩戴时长和个人历史音量变化 */
 @Composable
-private fun VolumeTiersRow(percents: List<Int>) {
+private fun UsageSummaryCard(summary: PeriodSummary) {
     val p = LocalPalette.current
-    val tiers = listOf(
-        Triple(stringResource(R.string.usage_vol_safe), "<60%", p.on to (percents.getOrElse(0) { 0 })),
-        Triple(stringResource(R.string.usage_vol_mod), "60–79%", p.ink to (percents.getOrElse(1) { 0 })),
-        Triple(stringResource(R.string.usage_vol_loud), "≥80%", p.warn to (percents.getOrElse(2) { 0 })),
-    )
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Ds.s5, vertical = 13.dp),
-        horizontalArrangement = Arrangement.spacedBy(Ds.s2),
-    ) {
-        tiers.forEachIndexed { idx, (label, range, pair) ->
-            val (dotColor, pct) = pair
-            val warnText = idx == 2 && pct >= 20
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(p.ghost)
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(dotColor, Ds.FullShape))
-                    Spacer(Modifier.width(5.dp))
-                    Text(label, style = Ds.Foot.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium), color = p.ink2, maxLines = 1)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "$pct%",
-                    style = Ds.Body.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-                    color = if (warnText) p.warn else p.ink,
-                    maxLines = 1,
-                )
-                Text(range, style = Ds.Foot.copy(fontSize = 10.5.sp, fontFeatureSettings = "tnum"), color = p.ink2, maxLines = 1)
+    val rise = (summary.volumeVsBaseline ?: 0).coerceAtLeast(1)
+    val (dot, tagRes, fg, bg, body) = when (summary.advice) {
+        HealthAdvice.PENDING -> SummaryUi(
+            dot = p.ink3,
+            tagRes = R.string.usage_advice_pending_tag,
+            fg = p.ink2,
+            bg = p.ghost,
+            body = stringResource(R.string.usage_advice_pending),
+        )
+        HealthAdvice.STEADY -> SummaryUi(
+            dot = p.ink2,
+            tagRes = R.string.usage_advice_steady_tag,
+            fg = p.ink,
+            bg = p.ghost,
+            body = stringResource(
+                if (summary.baselineVolume != null) R.string.usage_advice_steady_baseline
+                else R.string.usage_advice_steady,
+            ),
+        )
+        HealthAdvice.LONG -> SummaryUi(
+            dot = p.warn,
+            tagRes = R.string.usage_advice_mild_tag,
+            fg = p.warn,
+            bg = p.warn.copy(alpha = if (p.dark) 0.16f else 0.12f),
+            body = stringResource(R.string.usage_advice_long),
+        )
+        HealthAdvice.HIGHER_VOLUME -> SummaryUi(
+            dot = p.warn,
+            tagRes = R.string.usage_advice_higher_vol_tag,
+            fg = p.warn,
+            bg = p.warn.copy(alpha = if (p.dark) 0.16f else 0.12f),
+            body = stringResource(R.string.usage_advice_higher_vol, rise),
+        )
+        HealthAdvice.BOTH -> SummaryUi(
+            dot = p.warn,
+            tagRes = R.string.usage_advice_warn_tag,
+            fg = p.warn,
+            bg = p.warn.copy(alpha = if (p.dark) 0.16f else 0.12f),
+            body = stringResource(R.string.usage_advice_both, rise),
+        )
+    }
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Ds.s5, vertical = 15.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(dot, Ds.FullShape))
+                Spacer(Modifier.width(7.dp))
+                Text(stringResource(R.string.usage_advice_title), Modifier.weight(1f), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink)
+                StatusPill(stringResource(tagRes), fg, bg)
             }
+            Spacer(Modifier.height(6.dp))
+            Text(body, style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 19.sp), color = p.ink2)
         }
     }
 }
 
-@Composable
-private fun HealthAdviceBlock(advice: HealthAdvice) {
-    val p = LocalPalette.current
-    val (dot, tagRes, fg, bg, bodyRes) = when (advice) {
-        HealthAdvice.PENDING -> AdviceUi(p.ink3, R.string.usage_advice_pending_tag, p.ink2, p.ghost, R.string.usage_advice_pending)
-        HealthAdvice.GOOD -> AdviceUi(p.on, R.string.usage_advice_good_tag, p.on, p.on.copy(alpha = if (p.dark) 0.16f else 0.12f), R.string.usage_advice_good)
-        HealthAdvice.MODERATE -> AdviceUi(p.ink2, R.string.usage_vol_mod, p.ink2, p.ghost, R.string.usage_advice_moderate)
-        HealthAdvice.LONG -> AdviceUi(p.warn, R.string.usage_advice_mild_tag, p.warn, p.warn.copy(alpha = if (p.dark) 0.18f else 0.14f), R.string.usage_advice_long)
-        HealthAdvice.LOUD -> AdviceUi(p.warn, R.string.usage_advice_warn_tag, p.warn, p.warn.copy(alpha = if (p.dark) 0.18f else 0.14f), R.string.usage_advice_loud)
-        HealthAdvice.BOTH -> AdviceUi(p.warn, R.string.usage_advice_warn_tag, p.warn, p.warn.copy(alpha = if (p.dark) 0.18f else 0.14f), R.string.usage_advice_both)
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Ds.s5, vertical = 14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(7.dp).background(dot, Ds.FullShape))
-            Spacer(Modifier.width(7.dp))
-            Text(stringResource(R.string.usage_advice_title), Modifier.weight(1f), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink)
-            StatusPill(stringResource(tagRes), fg, bg)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(stringResource(bodyRes), style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 19.sp), color = p.ink2)
-    }
-}
-
-private data class AdviceUi(val dot: Color, val tagRes: Int, val fg: Color, val bg: Color, val bodyRes: Int)
+private data class SummaryUi(val dot: Color, val tagRes: Int, val fg: Color, val bg: Color, val body: String)
 
 @Composable
 private fun EmptyNoteBlock(title: String, body: String, modifier: Modifier = Modifier) {
@@ -1009,11 +1035,11 @@ private fun LocalStorageNotice(
         Text(stringResource(R.string.usage_storage_body), style = Ds.Foot.copy(lineHeight = 18.sp), color = p.ink2)
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.usage_clear_action),
-                Modifier.clickable(enabled = recordedDays > 0, onClick = onClear).padding(vertical = 2.dp),
+                Modifier.clickable(enabled = recordedDays > 0, onClick = onClear).padding(vertical = 5.dp),
                 style = Ds.Foot.copy(fontWeight = FontWeight.Medium),
                 color = if (recordedDays > 0) p.ink2 else p.ink3,
             )
@@ -1118,4 +1144,7 @@ private fun shortWeekday(day: DayOfWeek): String {
     return day.getDisplayName(JavaTextStyle.SHORT, locale)
 }
 
-private fun signedPercent(v: Int) = if (v >= 0) "+$v%" else "$v%"
+private fun signedPercent(v: Int) = when {
+    v > 0 -> "+$v%"
+    else -> "$v%"
+}

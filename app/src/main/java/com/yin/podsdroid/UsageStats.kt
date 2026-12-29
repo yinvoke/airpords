@@ -222,7 +222,7 @@ enum class UsagePeriod { DAY, WEEK, MONTH }
 internal const val MONTH_DAYS = 30
 internal const val MONTH_WINDOWS = 3
 
-enum class HealthAdvice { PENDING, GOOD, MODERATE, LONG, LOUD, BOTH }
+enum class HealthAdvice { PENDING, STEADY, LONG, HIGHER_VOLUME, BOTH }
 
 data class UsageBar(
     /** 所属日期（周/月视图） */
@@ -253,8 +253,10 @@ data class PeriodSummary(
     val sessions: Int,
     val avgVolume: Int?,
     val peakVolume: Int?,
+    /** 个人近 90 天历史平均音量基线（至少积累 3 个有效播放日才给出，避免样本过少抖动） */
+    val baselineVolume: Int?,
     val highVolSec: Int,
-    /** 三档音量百分比（总和为 100；无音量数据时全为 0）：舒适(<60%)、适中(60–79%)、偏高(≥80%) */
+    /** 保留历史三档分布字段兼容旧结构 */
     val volTierPercents: List<Int>,
     val bars: List<UsageBar>,
     val advice: HealthAdvice,
@@ -267,6 +269,14 @@ data class PeriodSummary(
             val prev = previousWearSec?.takeIf { it >= 60 } ?: return null
             return (((totalWearSec - prev).toDouble() / prev) * 100.0).roundToInt()
         }
+
+    /** 当前周期平均音量相对个人历史基线的差值 */
+    val volumeVsBaseline: Int?
+        get() = if (avgVolume != null && baselineVolume != null) avgVolume - baselineVolume else null
+
+    /** 当前周期平均音量相对上一等长周期的差值 */
+    val volumeDeltaFromPrevious: Int?
+        get() = if (avgVolume != null && previousVolume != null) avgVolume - previousVolume else null
 }
 
 /** 音量三档：0 舒适(<60%)，1 适中(60–79%)，2 偏高(≥80%) */
@@ -357,15 +367,26 @@ internal fun summarizeUsage(
         }
     }
 
-    val dailyHighSec = if (activeDays > 0) volHighSec / activeDays else volHighSec
-    val isLoud = (avgVolume != null && avgVolume >= UsageTracker.HIGH_VOLUME_THRESHOLD) || dailyHighSec >= 15 * 60
+    // 计算个人历史平均音量基线：跨全部保留期（最多 90 天）中至少播放满 5 分钟的有效天，满 3 天后启用
+    val validVolDays = snapshot.days.values.filter { it.volSamples >= UsageTracker.MIN_VALID_VOL_SEC }
+    val baselineVolume = if (validVolDays.size >= UsageTracker.BASELINE_MIN_DAYS) {
+        val totalSum = validVolDays.sumOf { it.volSum }
+        val totalSec = validVolDays.sumOf { it.volSamples }
+        if (totalSec > 0) (totalSum.toDouble() / totalSec).roundToInt().coerceIn(0, 100) else null
+    } else null
+
+    val hasEnoughData = totalWearSec >= UsageTracker.MIN_VALID_VOL_SEC || (avgVolume != null && volSamples >= UsageTracker.MIN_VALID_VOL_SEC)
     val isLong = dailyAvgSec >= 4 * 3600
+    val isHigherVolume = baselineVolume != null &&
+        avgVolume != null &&
+        volSamples >= UsageTracker.MIN_VALID_VOL_SEC &&
+        (avgVolume - baselineVolume) >= UsageTracker.VOLUME_RISE_THRESHOLD
     val advice = when {
-        isLoud && isLong -> HealthAdvice.BOTH
-        isLoud -> HealthAdvice.LOUD
+        !hasEnoughData -> HealthAdvice.PENDING
+        isHigherVolume && isLong -> HealthAdvice.BOTH
+        isHigherVolume -> HealthAdvice.HIGHER_VOLUME
         isLong -> HealthAdvice.LONG
-        avgVolume != null && volSamples >= 5 * 60 -> if (avgVolume < 60) HealthAdvice.GOOD else HealthAdvice.MODERATE
-        else -> HealthAdvice.PENDING
+        else -> HealthAdvice.STEADY
     }
 
     return PeriodSummary(
@@ -380,6 +401,7 @@ internal fun summarizeUsage(
         sessions = sessions,
         avgVolume = avgVolume,
         peakVolume = peakVolume,
+        baselineVolume = baselineVolume,
         highVolSec = volHighSec,
         volTierPercents = volTierPercents,
         bars = bars,
@@ -572,7 +594,13 @@ internal class UsageTracker(initial: Map<LocalDate, DailyUsage> = emptyMap()) {
         const val MAX_TICK_SEC = 90L
         /** 活跃使用每累计满 60 秒落盘一次 */
         const val FLUSH_INTERVAL_SEC = 60
-        /** 音量 ≥ 80% 记为高音量 */
+        /** 历史字段兼容：单日记录中 ≥ 80% 音量的累计秒数 */
         const val HIGH_VOLUME_THRESHOLD = 80
+        /** 计入有效音量统计的最少秒数（5 分钟） */
+        const val MIN_VALID_VOL_SEC = 5 * 60
+        /** 建立个人历史音量基线所需的最少有效天数 */
+        const val BASELINE_MIN_DAYS = 3
+        /** 当前周期平均音量高于个人平时基线达到此幅度（百分点）时提示 */
+        const val VOLUME_RISE_THRESHOLD = 8
     }
 }
