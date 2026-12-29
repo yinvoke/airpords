@@ -58,6 +58,7 @@ import com.yin.podsdroid.react.MediaControl
 import com.yin.podsdroid.react.PostureDetector
 import com.yin.podsdroid.react.PostureLive
 import com.yin.podsdroid.react.PosturePhase
+import com.yin.podsdroid.react.checkPostureMotion
 import com.yin.podsdroid.react.samplePosture
 import com.yin.podsdroid.react.Reactions
 import com.yin.podsdroid.react.Scheduler
@@ -569,9 +570,8 @@ class PodsRepository(private val app: Application) {
         if (clearingUsage.value || !prefs.settings.value.usageAnalysis || posture.value.active ||
             initial.connection !is AapConnection.Connected || !initial.supportsPosture || !worn(initial.ear)) return
 
-        val detector = PostureDetector()
-        _posture.value = detector.live
-        log("姿态监测：开始校准")
+        _posture.value = PostureLive(PosturePhase.CHECKING)
+        log("姿态监测：检查耳机动作数据")
         postureJob = scope.launch {
             launch {
                 aap.state.first {
@@ -580,6 +580,16 @@ class PodsRepository(private val app: Application) {
                 }
                 stopPosture()
             }
+            if (!checkPostureMotion(aap.motion)) {
+                log("姿态监测：未收到连续有效的动作数据")
+                return@launch stopPosture(PosturePhase.NO_DATA)
+            }
+            // 准备页不占用传感器。保持对连接和佩戴状态的监听，点开始后再建立平视基准。
+            _posture.value = PostureLive(PosturePhase.READY)
+            log("姿态监测：动作数据可用，等待开始校准")
+            posture.first { it.phase == PosturePhase.LEVEL }
+            val detector = PostureDetector()
+            log("姿态监测：开始校准")
             var stepStarted = SystemClock.elapsedRealtime()
             var lastSample = stepStarted
             val calibrationTimeout = launch {
@@ -618,6 +628,10 @@ class PodsRepository(private val app: Application) {
             }
             stopPosture(reason)
         }
+    }
+
+    fun calibratePosture() {
+        if (posture.value.phase == PosturePhase.READY) _posture.value = PostureLive(PosturePhase.LEVEL)
     }
 
     private fun stopPosture(reason: PosturePhase = PosturePhase.OFF) {

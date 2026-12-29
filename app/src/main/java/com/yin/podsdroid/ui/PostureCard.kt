@@ -92,6 +92,8 @@ internal fun PostureCard(
         } else {
             val note = when (live.phase) {
                 PosturePhase.OFF -> stringResource(R.string.posture_note, POSTURE_WINDOW_SEC, PostureDetector.MINUTES)
+                PosturePhase.CHECKING -> stringResource(R.string.posture_checking)
+                PosturePhase.READY -> stringResource(R.string.posture_calibrate)
                 PosturePhase.LEVEL -> stringResource(R.string.posture_calibrate)
                 PosturePhase.BOW -> stringResource(R.string.posture_bow)
                 PosturePhase.LEFT -> stringResource(R.string.posture_left_title)
@@ -104,7 +106,7 @@ internal fun PostureCard(
                 PosturePhase.RETRY -> stringResource(R.string.posture_retry)
             }
             ToggleRow(title, live.active, note, onChange = onMonitor)
-            if (live.active && !notify) {
+            if (showStats && !notify) {
                 RowLine()
                 LinkRow(stringResource(R.string.posture_muted), stringResource(R.string.go_settings)) {
                     KeepAlive.openNotificationSettings(context)

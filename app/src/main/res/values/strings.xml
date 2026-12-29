@@ -527,6 +527,7 @@
     <string name="posture_empty">—</string>
     <string name="posture_total">%1$s sampled</string>
     <string name="posture_monitor">Track posture</string>
+    <string name="posture_checking">Checking for motion data. Keep your headphones on.</string>
     <string name="posture_note">Samples for %1$d seconds per minute. Get a reminder if the same posture recurs over %2$d minutes. Stops when you remove your earbuds.</string>
     <string name="posture_calibrate">Calibrate head posture</string>
     <string name="posture_calibration_note">After calibration, only %1$d seconds per minute are sampled to save battery. Angles are estimates.</string>
@@ -562,7 +563,7 @@
     <string name="posture_done_note">You can relax now. Head posture tracking is on.</string>
     <string name="posture_retry_title">Let’s try again</string>
     <string name="posture_angles">Last average · Down %1$d° · %2$s</string>
-    <string name="posture_no_data">No motion data. Put your earbuds back in and try again.</string>
+    <string name="posture_no_data">No usable motion data. Put your headphones back on and try again.</string>
     <string name="posture_retry">Make sure your AirPods fit securely and try again.</string>
     <string name="posture_connect">Connect and wear your earbuds to track time looking down or tilting your head.</string>
     <string name="posture_limited">Posture tracking is unavailable in compatibility mode.</string>
