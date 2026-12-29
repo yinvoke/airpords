@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
             checkUpdate = { repo.checkAppUpdate() },
             usageAnalysis = repo::setUsageAnalysis,
             monitorPosture = repo::setPosture,
+            calibratePosture = repo::calibratePosture,
             clearUsage = { repo.clearUsage() },
             reset = repo::resetApp,
         )

@@ -100,7 +100,7 @@ class HeadGestures(
         scope.launch {
             val wearing = aap.state.map { it.connection is AapConnection.Connected && mayBeWorn(it.ear) }.distinctUntilChanged()
             combine(practice, ringing, wearing, posture) { p, r, worn, live ->
-                val interval = Sensors.requestedInterval(worn, p || r, live.calibrating, live.sampling)
+                val interval = Sensors.requestedInterval(worn, p || r, live.needsFastMotion, live.sampling)
                 Triple(worn, p || r, interval)
             }.distinctUntilChanged().collect { (worn, _, interval) ->
                 detector.reset()

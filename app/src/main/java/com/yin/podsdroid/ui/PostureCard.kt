@@ -206,6 +206,8 @@ internal fun PostureCard(
 @Composable
 private fun postureStatusNote(live: PostureLive): String = when (live.phase) {
     PosturePhase.OFF -> stringResource(R.string.posture_note)
+    PosturePhase.CHECKING -> stringResource(R.string.posture_checking)
+    PosturePhase.READY -> stringResource(R.string.posture_calibrate)
     PosturePhase.LEVEL -> stringResource(R.string.posture_calibrate)
     PosturePhase.BOW -> stringResource(R.string.posture_bow)
     PosturePhase.LEFT -> stringResource(R.string.posture_left_title)

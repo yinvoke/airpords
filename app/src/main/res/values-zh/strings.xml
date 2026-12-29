@@ -533,6 +533,7 @@
     <string name="posture_status_disconnected">未连接</string>
     <string name="posture_status_not_worn">未佩戴</string>
     <string name="posture_not_worn_note">佩戴耳机后即可开启</string>
+    <string name="posture_checking">正在检查耳机的动作数据，请保持佩戴。</string>
     <string name="posture_note">需简单校准，摘下耳机自动停止</string>
     <string name="posture_calibrate">校准头部姿态</string>
     <string name="posture_calibration_note">校准后每分钟仅短时检测 %1$d 秒以兼顾省电，角度统计仅供参考。</string>
@@ -568,7 +569,7 @@
     <string name="posture_done_note">现在可以放松回正，头部姿态监测已开启。</string>
     <string name="posture_retry_title">再试一次</string>
     <string name="posture_angles">最近检测 · 低头 %1$d° · %2$s</string>
-    <string name="posture_no_data">未收到头部动作数据，请重新佩戴后再试。</string>
+    <string name="posture_no_data">未读到有效的头部动作数据，请重新佩戴后再试。</string>
     <string name="posture_retry">请调整耳机佩戴稳固后，再试一次。</string>
     <string name="posture_connect">连接并佩戴耳机后，即可开启头部姿态监测。</string>
     <string name="posture_limited">兼容模式下暂不支持头部姿态监测。</string>

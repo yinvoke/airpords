@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 enum class PosturePhase {
-    OFF, LEVEL, BOW, LEFT, TRACKING, NO_DATA, RETRY;
+    OFF, CHECKING, READY, LEVEL, BOW, LEFT, TRACKING, NO_DATA, RETRY;
     val calibrating get() = this == LEVEL || this == BOW || this == LEFT
 }
 
@@ -26,7 +26,9 @@ data class PostureLive(
     val hasReading: Boolean = false,
 ) {
     val calibrating get() = phase.calibrating
-    val active get() = calibrating || phase == PosturePhase.TRACKING
+    val needsFastMotion get() = phase == PosturePhase.CHECKING || calibrating
+    val preparing get() = needsFastMotion || phase == PosturePhase.READY
+    val active get() = preparing || phase == PosturePhase.TRACKING
 }
 
 /**
@@ -56,7 +58,7 @@ internal class PostureDetector {
     fun add(sample: MotionSample): PostureStats? {
         val now = sample.atUs
         if (now == lastUs) return null
-        if (now - lastUs !in 1..750_000L) resetWindow()
+        if (now - lastUs !in 1..MAX_GAP_US) resetWindow()
         lastUs = now
         val g = Vec(sample.gravity)
         val ears = Vec(sample.ears)
@@ -66,7 +68,7 @@ internal class PostureDetector {
         }
         axis = ears
         val rate = Vec(sample.rate).length
-        if (g.length !in 0.8f..1.2f || rate !in 0f..1.4f) {
+        if (g.length !in GRAVITY_RANGE || rate !in 0f..1.4f) {
             resetWindow()
             return null
         }
@@ -181,6 +183,13 @@ internal class PostureDetector {
     }
 
     companion object {
+        const val MAX_GAP_US = 750_000L
+        private val GRAVITY_RANGE = 0.8f..1.2f
+
+        /** 试读时检查重力和角速度，不要求用户提前平视或静止。 */
+        fun usable(sample: MotionSample) =
+            Vec(sample.gravity).length in GRAVITY_RANGE && sample.rate.all { it.isFinite() }
+
         const val DOWN = 25
         const val TILT = 15
         const val MINUTES = 10

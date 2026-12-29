@@ -534,6 +534,7 @@
     <string name="posture_status_disconnected">Not connected</string>
     <string name="posture_status_not_worn">Not worn</string>
     <string name="posture_not_worn_note">Wear your AirPods to turn on</string>
+    <string name="posture_checking">Checking for motion data. Keep your headphones on.</string>
     <string name="posture_note">Quick calibration on start; stops when removed</string>
     <string name="posture_calibrate">Calibrate head posture</string>
     <string name="posture_calibration_note">Checks posture for %1$d seconds per minute to save battery. Angles are for reference only.</string>
@@ -569,7 +570,7 @@
     <string name="posture_done_note">You can relax now. Head posture tracking is on.</string>
     <string name="posture_retry_title">Let’s try again</string>
     <string name="posture_angles">Latest · Down %1$d° · %2$s</string>
-    <string name="posture_no_data">No motion data. Put your earbuds back in and try again.</string>
+    <string name="posture_no_data">No usable motion data. Put your headphones back on and try again.</string>
     <string name="posture_retry">Make sure your AirPods fit securely and try again.</string>
     <string name="posture_connect">Connect and wear your AirPods to turn on head posture tracking.</string>
     <string name="posture_limited">Head posture tracking is unavailable in compatibility mode.</string>

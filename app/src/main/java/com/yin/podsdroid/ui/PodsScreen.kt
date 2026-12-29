@@ -109,6 +109,7 @@ import com.yin.podsdroid.feedback.ConnectAction
 import com.yin.podsdroid.feedback.DiagnosticSnapshot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AirPodsModels
@@ -117,6 +118,7 @@ import com.yin.podsdroid.aap.PodPlacement
 import com.yin.podsdroid.react.CallControl
 import com.yin.podsdroid.react.HeadLive
 import com.yin.podsdroid.react.PostureLive
+import com.yin.podsdroid.react.PosturePhase
 
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
@@ -181,6 +183,7 @@ class PodsActions(
     /** 开启 / 关闭使用分析 */
     val usageAnalysis: (Boolean) -> Unit = {},
     val monitorPosture: (Boolean) -> Unit = {},
+    val calibratePosture: () -> Unit = {},
     /** 清空本机保存的使用分析历史记录 */
     val clearUsage: () -> Unit = {},
     /** 清空 App 的全部数据和权限 */
@@ -224,8 +227,25 @@ fun PodsScreen(
     val mainScroll = rememberScrollState()
     val usageState = rememberSaveableStateHolder()
     fun closeCalibration(): Page {
-        if (posture.value.calibrating) actions.monitorPosture(false)
+        if (posture.value.preparing) actions.monitorPosture(false)
         return Page.Usage
+    }
+    // 试读留在使用分析页，切后台或退出时取消。校准成功后的间歇监测不受页面切换影响。
+    LifecycleResumeEffect(Unit) {
+        onPauseOrDispose { if (posture.value.preparing) actions.monitorPosture(false) }
+    }
+    LaunchedEffect(page) {
+        when (page) {
+            Page.Usage -> {
+                posture.first { it.phase == PosturePhase.READY }
+                if (page == Page.Usage && posture.value.phase == PosturePhase.READY) page = Page.Posture
+            }
+            Page.Posture -> {
+                posture.first { it.phase == PosturePhase.OFF }
+                if (page == Page.Posture) page = Page.Usage
+            }
+            else -> if (posture.value.preparing) actions.monitorPosture(false)
+        }
     }
     // 兼容模式提示点了「知道了」只收起这一次：放在这里，进出子页面不会又冒出来，下次打开 App 才再显示
     var limitedHidden by rememberSaveable { mutableStateOf(false) }
@@ -296,13 +316,14 @@ fun PodsScreen(
                 Page.Usage -> usageState.SaveableStateProvider("usage") {
                     SubPage(stringResource(R.string.page_usage), { page = featureFrom }) {
                         UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage) { summary ->
-                            PostureCard(summary, state, posture) { on ->
-                                if (on) page = Page.Posture else actions.monitorPosture(false)
-                            }
+                            PostureCard(summary, state, posture, actions.monitorPosture)
                         }
                     }
                 }
-                Page.Posture -> PostureGuide(state, posture, actions.monitorPosture) { page = closeCalibration() }
+                Page.Posture -> PostureGuide(state, posture, actions.calibratePosture, onRetry = {
+                    page = closeCalibration()
+                    actions.monitorPosture(true)
+                }) { page = closeCalibration() }
                 Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = featureFrom }) {
                     BatteryHealthContent(state, usage, actions.batteryTime)
                 }

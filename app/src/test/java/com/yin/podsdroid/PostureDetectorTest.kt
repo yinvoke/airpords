@@ -7,11 +7,13 @@ import com.yin.podsdroid.react.PostureDetector
 import com.yin.podsdroid.react.PosturePhase
 import com.yin.podsdroid.react.PostureLive
 import com.yin.podsdroid.react.PostureReminders
+import com.yin.podsdroid.react.checkPostureMotion
 import com.yin.podsdroid.react.samplePosture
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -19,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
@@ -57,6 +60,45 @@ class PostureDetectorTest {
         repeat(21) { assertNull(sample(0, left)) }
         assertEquals(PosturePhase.TRACKING, detector.live.phase)
         sample(0)
+    }
+
+    private fun reading(time: Long, gravity: Float = 1f, rate: Float = 0f) =
+        MotionSample(time, floatArrayOf(0f, 0f, rate), floatArrayOf(gravity, 0f, 0f))
+
+    @Test fun probeRequiresThreeUsableReadingsWithoutAskingTheUserToHoldStill() = runTest {
+        val one = reading(0)
+        val two = reading(40_000)
+        assertFalse(checkPostureMotion(flowOf(one, two)))
+        assertFalse(checkPostureMotion(flowOf(one, two, two, reading(80_000))))
+        assertFalse(checkPostureMotion(flowOf(one, two, reading(1_000_000))))
+        assertFalse(checkPostureMotion(flowOf(one, two, reading(80_000, gravity = 0f))))
+        assertFalse(checkPostureMotion(flowOf(one, two, reading(80_000, rate = Float.NaN))))
+        assertTrue(checkPostureMotion(flowOf(reading(0, gravity = 0f), one, two, reading(80_000, rate = 2f))))
+    }
+
+    @Test fun probeStopsAsSoonAsVerifiedAndTimesOutOnASilentHeadset() = runTest {
+        val source = flow {
+            delay(3_000)
+            repeat(3) { emit(reading(it * 40_000L)) }
+            error("Probe kept sampling")
+        }
+        assertTrue(checkPostureMotion(source))
+        assertEquals(3_000L, testScheduler.currentTime)
+        assertFalse(checkPostureMotion(flow { delay(60_000) }))
+        assertEquals(9_000L, testScheduler.currentTime)
+    }
+
+    @Test fun preparingAfterTheProbeUsesNoMotionUntilTheUserStartsCalibration() {
+        fun interval(phase: PosturePhase): Int {
+            val live = PostureLive(phase)
+            return Sensors.requestedInterval(true, false, live.needsFastMotion, live.sampling)
+        }
+        assertEquals(40_000, interval(PosturePhase.CHECKING))
+        assertEquals(0, interval(PosturePhase.READY))
+        assertEquals(0, interval(PosturePhase.NO_DATA))
+        assertEquals(40_000, interval(PosturePhase.LEVEL))
+        assertFalse(PostureLive(PosturePhase.READY).calibrating)
+        assertFalse(PostureLive(PosturePhase.NO_DATA).active)
     }
 
     @Test fun calibrationRequiresSteadyLevelThenForwardBendAndLeftTilt() {
