@@ -57,6 +57,7 @@ import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** 「2 小时 20 分」「40 分钟」「不足 20 分钟」，算不出来时写原因；null 是刚连上、还没读到。要用一段时间才能预估的另外提示，见 [BatteryTime.needsUse] */
@@ -71,13 +72,20 @@ internal fun earTimeText(time: EarTime?, compact: Boolean = false): String = whe
 
 /**
  * [minutes] 已由 [com.yin.podsdroid.shownMinutes] 按 20 分钟一档取整，UI 不再二次取整；0 表示不足 20 分钟。
- * [compact] 用于主页胶囊：满 1 小时只展示小时数（点进详情看具体分钟），不足 1 小时展示分钟数。
+ * [compact] 用于主页胶囊：满 1 小时按一位小数展示（整小时省略 `.0`，点进详情看具体分钟），不足 1 小时展示分钟数。
  */
 @Composable
 internal fun minutesText(minutes: Int, compact: Boolean = false): String = when {
     minutes <= 0 -> stringResource(if (compact) R.string.time_under_twenty_min_compact else R.string.time_under_twenty_min)
     minutes < 60 -> stringResource(if (compact) R.string.time_minutes_compact else R.string.time_minutes, minutes)
-    compact -> stringResource(R.string.time_hours_compact, minutes / 60)
+    compact -> {
+        val text = if (minutes % 60 == 0) {
+            "${minutes / 60}"
+        } else {
+            String.format(Locale.US, "%.1f", minutes / 60.0).removeSuffix(".0")
+        }
+        stringResource(R.string.time_hours_compact, text)
+    }
     minutes % 60 == 0 -> stringResource(R.string.time_hours, "${minutes / 60}")
     else -> stringResource(R.string.time_hours_minutes, minutes / 60, minutes % 60)
 }

@@ -389,7 +389,7 @@
     <string name="time_hours">%1$s 小时</string>
     <string name="time_minutes">%1$d 分钟</string>
     <string name="time_hours_minutes">%1$d 小时 %2$d 分</string>
-    <string name="time_hours_compact">%1$d小时</string>
+    <string name="time_hours_compact">%1$s小时</string>
     <string name="time_minutes_compact">%1$d分钟</string>
     <string name="time_both_under_twenty_min">双耳均不足 20 分钟</string>
     <string name="time_under_twenty_min">不足 20 分钟</string>

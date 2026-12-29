@@ -78,9 +78,9 @@ class UsageDisplayTest {
             }
         }
         val res = compose.activity
-        // 主页胶囊满 1 小时仅展示小时数（2 小时 / 1 小时）
-        val capsuleLeft = res.getString(R.string.time_hours_compact, 2).replace(' ', '\u00a0')
-        val capsuleRight = res.getString(R.string.time_hours_compact, 1).replace(' ', '\u00a0')
+        // 主页胶囊满 1 小时保留一位小数（140 分钟 -> 2.3 小时，100 分钟 -> 1.7 小时）
+        val capsuleLeft = res.getString(R.string.time_hours_compact, "2.3").replace(' ', '\u00a0')
+        val capsuleRight = res.getString(R.string.time_hours_compact, "1.7").replace(' ', '\u00a0')
         compose.onNodeWithText(capsuleLeft, substring = true).assertIsDisplayed()
         compose.onNodeWithText(capsuleRight, substring = true).assertIsDisplayed()
         // 详情页保留完整 20 分钟一档（2 小时 20 分 / 1 小时 40 分）
