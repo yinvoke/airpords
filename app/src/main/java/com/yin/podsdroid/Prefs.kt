@@ -86,16 +86,21 @@ class Prefs(context: Context) {
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
-    /** 只在主页进入前台时检查。与使用分析分开，关闭分析或清除记录不会再次邀请。 */
+    /** 仅在应用打开时检查。与使用分析分开，关闭分析或清除记录不会再次邀请。 */
     fun takeSupportInvite(now: Long = System.currentTimeMillis()): Boolean {
-        if (sp.getBoolean(K_SUPPORT_INVITED, false)) return false
+        if (sp.getBoolean(SUPPORT_INVITE_ID, false)) return false
+        // 旧版已展示过的也是 sponsor-01，升级后不再重复邀请。
+        if (sp.getBoolean("support_invited", false)) {
+            sp.edit { putBoolean(SUPPORT_INVITE_ID, true) }
+            return false
+        }
         val first = sp.getLong(K_FIRST_HOME, -1L)
         if (first < 0L || now < first) {
             sp.edit { putLong(K_FIRST_HOME, now) }
             return false
         }
         if (now - first < 48 * 60 * 60 * 1000L) return false
-        sp.edit { putBoolean(K_SUPPORT_INVITED, true) }
+        sp.edit { putBoolean(SUPPORT_INVITE_ID, true) }
         return true
     }
 
@@ -393,7 +398,7 @@ class Prefs(context: Context) {
         private const val K_BATTERY_TIME = "battery_time"
         private const val K_USAGE_ANALYSIS = "usage_analysis"
         private const val K_FIRST_HOME = "first_home_ms"
-        private const val K_SUPPORT_INVITED = "support_invited"
+        private const val SUPPORT_INVITE_ID = "sponsor-01"
         private const val K_LIMITED_HINT_DISMISSED = "limited_hint_dismissed"
         private const val K_LIMITED_BUILD = "limited_build"
         private const val K_WORKED_BUILD = "worked_build"

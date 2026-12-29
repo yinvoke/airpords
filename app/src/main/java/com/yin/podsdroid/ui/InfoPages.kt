@@ -314,7 +314,7 @@ internal fun SupportInviteDialog(onDismiss: () -> Unit, onSupport: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onSupport) {
-                Text(stringResource(R.string.support_invite_action), style = Ds.Body, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.page_support), style = Ds.Body, fontWeight = FontWeight.SemiBold)
             }
         },
     )

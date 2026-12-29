@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.content.Intent
 import com.yin.podsdroid.notify.ConnectPopup
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import android.os.SystemClock
@@ -198,21 +199,22 @@ fun PodsScreen(
         PermissionScreen(onRequest, openFeedback)
         return
     }
-    var showSupportInvite by rememberSaveable { mutableStateOf(false) }
-    if (page == Page.Main) {
-        LifecycleResumeEffect(Unit) {
-            if (!showSupportInvite) showSupportInvite = actions.takeSupportInvite()
-            onPauseOrDispose {}
+    // 只在应用打开或从后台进入前台时检查，页面切换、临时失焦不触发。
+    var showSupportInvite by remember { mutableStateOf(false) }
+    LifecycleStartEffect(Unit) {
+        if (granted && page != Page.Support && page != Page.Feedback) {
+            showSupportInvite = actions.takeSupportInvite()
         }
-        if (showSupportInvite) {
-            SupportInviteDialog(
-                onDismiss = { showSupportInvite = false },
-                onSupport = {
-                    showSupportInvite = false
-                    page = Page.Support
-                },
-            )
-        }
+        onStopOrDispose { showSupportInvite = false }
+    }
+    if (showSupportInvite) {
+        SupportInviteDialog(
+            onDismiss = { showSupportInvite = false },
+            onSupport = {
+                showSupportInvite = false
+                page = Page.Support
+            },
+        )
     }
     val mainScroll = rememberScrollState()
     // 兼容模式提示点了「知道了」只收起这一次：放在这里，进出子页面不会又冒出来，下次打开 App 才再显示
