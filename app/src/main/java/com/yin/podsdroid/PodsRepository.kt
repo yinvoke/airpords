@@ -568,14 +568,14 @@ class PodsRepository(private val app: Application) {
                 }
                 stopPosture()
             }
-            val started = SystemClock.elapsedRealtime()
-            var lastSample = started
+            var stepStarted = SystemClock.elapsedRealtime()
+            var lastSample = stepStarted
             launch {
                 while (true) {
                     delay(1_000L)
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastSample >= 7_000L) return@launch stopPosture(PosturePhase.NO_DATA)
-                    if (detector.live.phase != PosturePhase.TRACKING && now - started >= 30_000L) {
+                    if (detector.live.calibrating && now - stepStarted >= 30_000L) {
                         return@launch stopPosture(PosturePhase.RETRY)
                     }
                 }
@@ -585,15 +585,22 @@ class PodsRepository(private val app: Application) {
                 val delta = detector.add(sample)
                 if (!detector.live.active) return@collect stopPosture(detector.live.phase)
                 if (detector.live.phase != posture.value.phase) {
-                    log(if (detector.live.phase == PosturePhase.BOW) "姿态监测：等待低头" else "姿态监测：校准完成")
+                    stepStarted = lastSample
+                    when (detector.live.phase) {
+                        PosturePhase.BOW -> log("姿态监测：等待低头")
+                        PosturePhase.LEFT -> log("姿态监测：等待向左歪头")
+                        PosturePhase.TRACKING -> log("姿态监测：校准完成")
+                        else -> Unit
+                    }
                 }
                 _posture.value = detector.live
                 if (delta != null) {
                     val date = LocalDate.now()
                     usageTracker.recordPosture(date, delta)
-                    _usage.value = usageTracker.snapshot(date)
+                    // 统计页不在前台时沿用佩戴记录的定时快照，避免每秒复制三个月的图表数据。
+                    if (_usage.subscriptionCount.value > 0) _usage.value = usageTracker.snapshot(date)
                     if (delta.longDown > 0 || delta.longTilt > 0) {
-                        saveUsage(usage.value)
+                        saveUsage(usageTracker.snapshot(date))
                         Notifications.showPosture(app, state.value, delta)
                     }
                 }
@@ -605,7 +612,10 @@ class PodsRepository(private val app: Application) {
         postureJob?.cancel()
         postureJob = null
         if (posture.value.active) {
-            if (posture.value.phase == PosturePhase.TRACKING) saveUsage(usage.value)
+            if (posture.value.phase == PosturePhase.TRACKING) {
+                _usage.value = usageTracker.snapshot(LocalDate.now())
+                saveUsage(usage.value)
+            }
             log("姿态监测：已停止")
         }
         _posture.value = PostureLive(reason)

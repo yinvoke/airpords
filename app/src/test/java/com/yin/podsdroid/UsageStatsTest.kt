@@ -39,7 +39,7 @@ class UsageStatsTest {
     @Test fun postureKeepsExistingHistoryAndFollowsUsagePeriods() {
         val today = LocalDate.of(2026, 12, 29)
         val old = DailyUsage(today, wearSec = 800, sessions = 1, volSum = 600, volSamples = 10)
-        val v2 = DailyUsage.encode(old).substringBeforeLast('|').replaceFirst("v3|", "v2|")
+        val v2 = DailyUsage.encode(old).split('|').take(12).joinToString("|").replaceFirst("v4|", "v2|")
         assertEquals(old, DailyUsage.decode(v2))
         val tracker = UsageTracker(mapOf(today to DailyUsage.decode(v2)!!))
         val down = PostureStats(604, 602, 0, 1, 0)
@@ -55,25 +55,94 @@ class UsageStatsTest {
         assertEquals(down + tilt, summarizeUsage(snapshot, UsagePeriod.DAY).posture)
         assertEquals(down + tilt + tilt, summarizeUsage(snapshot, UsagePeriod.WEEK).posture)
         assertEquals(down + tilt + tilt + down, summarizeUsage(snapshot, UsagePeriod.MONTH).posture)
-        assertEquals(2, store.load(today.plusDays(1)).size)
+        assertEquals(3, store.load(today.plusDays(1)).size)
         tracker.clear()
         assertEquals(PostureStats(), summarizeUsage(tracker.snapshot(today), UsagePeriod.MONTH).posture)
     }
 
-    @Test fun storePrunesOlderThan30Days() {
+    @Test fun legacyPostureDoesNotDiluteDirectionalAveragesOrInventZeros() {
+        val today = LocalDate.of(2026, 12, 29)
+        val old = DailyUsage(today, posture = PostureStats(600, 300, 190))
+        val v3 = DailyUsage.encode(old).substringBeforeLast('|').replaceFirst("v4|", "v3|")
+        assertEquals(old, DailyUsage.decode(v3))
+        assertNull(old.posture.angles.leftShare)
+        val newer = PostureStats(200, 0, 100, angles = PostureAngles(200, 30, 70, 3200, -1400))
+        val day = old.copy(posture = old.posture + newer)
+        val encoded = DailyUsage.encode(day)
+        assertEquals(day, DailyUsage.decode(encoded))
+        assertNull(DailyUsage.decode(encoded.replace("-1400", "-18001")))
+        assertEquals(0.375f, day.posture.downShare)
+        assertEquals(0.15f, day.posture.angles.leftShare)
+        assertEquals(0.35f, day.posture.angles.rightShare)
+        assertEquals(16, day.posture.angles.meanDown)
+        assertEquals(-7, day.posture.angles.meanTilt)
+    }
+
+    @Test fun habitsCountEligibleDaysOnceAndSeparateLeftFromRight() {
+        val today = LocalDate.of(2026, 12, 29)
+        val days = listOf(
+            PostureStats(600, 300, angles = PostureAngles(600, tiltSum = 1800)),
+            PostureStats(600, 299, angles = PostureAngles(600, tiltSum = -1800)),
+            PostureStats(6000, 6000, angles = PostureAngles(6000, tiltSum = 17999)),
+            PostureStats(599, 599, angles = PostureAngles(599, tiltSum = -4500)),
+            PostureStats(1100, 0),
+        ).mapIndexed { i, stats -> DailyUsage(today.minusDays(i.toLong()), posture = stats) }
+        val snap = UsageSnapshot(days.associateBy { it.date }, today = today)
+        val week = summarizeUsage(snap, UsagePeriod.WEEK)
+        assertNull(week.bars.first().posture)
+        assertEquals(0f, week.bars.last().posture?.angles?.leftShare)
+        val trend = PostureTrend(week.bars)
+        assertEquals(4, trend.downDays)
+        assertEquals(2, trend.mostlyDown)
+        assertEquals(3, trend.tiltedDays)
+        assertEquals(1, trend.left)
+        assertEquals(1, trend.right)
+        assertTrue(summarizeUsage(snap, UsagePeriod.DAY).bars.all { it.posture == null })
+    }
+
+    @Test fun threeThirtyDayPeriodsAreAdjacentAndHaveAlignedComparisons() {
+        val today = LocalDate.of(2027, 2, 1)
+        val days = (0..90).associate { i ->
+            val date = today.minusDays(i.toLong())
+            val scale = if (i < 30) 2 else 1
+            date to DailyUsage(date, wearSec = scale * 600, volSamples = 60, volSum = 60L * i,
+                posture = PostureStats(600, i))
+        }
+        val snap = UsageTracker(days).snapshot(today)
+        assertEquals(90, snap.days.size)
+        val recent = summarizeUsage(snap, UsagePeriod.MONTH)
+        val middle = summarizeUsage(snap, UsagePeriod.MONTH, monthsBack = 1)
+        val oldest = summarizeUsage(snap, UsagePeriod.MONTH, monthsBack = 2)
+        assertEquals(100, recent.deltaPercent)
+        assertEquals(45, recent.previousVolume)
+        assertEquals(59, recent.bars.first().previousVolume)
+        assertEquals(600, recent.bars.last().previousWearSec)
+        assertEquals(recent.startDate.minusDays(1), middle.endDate)
+        assertEquals(middle.startDate.minusDays(1), oldest.endDate)
+        assertEquals(today.minusDays(89), oldest.startDate)
+        assertEquals(middle.posture, recent.previousPosture)
+        assertEquals(oldest.posture, middle.previousPosture)
+        assertEquals(0, middle.deltaPercent)
+        assertFalse(middle.bars.any { it.isCurrent })
+        assertNull(oldest.deltaPercent)
+        assertNull(oldest.previousVolume)
+        assertNull(oldest.bars.first().previousWearSec)
+    }
+
+    @Test fun storePrunesOlderThan90Days() {
         val file = temp.newFile("usage_stats.txt")
         val store = UsageStore(file)
         val today = LocalDate.of(2026, 12, 28)
         val days = mapOf(
-            today.minusDays(35) to DailyUsage(today.minusDays(35), wearSec = 600),
-            today.minusDays(29) to DailyUsage(today.minusDays(29), wearSec = 1200),
+            today.minusDays(90) to DailyUsage(today.minusDays(90), wearSec = 600),
+            today.minusDays(89) to DailyUsage(today.minusDays(89), wearSec = 1200),
             today to DailyUsage(today, wearSec = 1800),
         )
         store.save(days, today)
         val loaded = store.load(today)
         assertEquals(2, loaded.size)
-        assertNull(loaded[today.minusDays(35)])
-        assertEquals(1200, loaded[today.minusDays(29)]?.wearSec)
+        assertNull(loaded[today.minusDays(90)])
+        assertEquals(1200, loaded[today.minusDays(89)]?.wearSec)
         assertEquals(1800, loaded[today]?.wearSec)
 
         assertEquals(1, store.load(today.plusDays(1)).size)
@@ -113,7 +182,7 @@ class UsageStatsTest {
         assertEquals(listOf(30, 0, 30), d.volTiers.toList())
     }
 
-    @Test fun summarizeHandlesDayWeekMonthAndNoMonthComparison() {
+    @Test fun summarizeLeavesMissingMonthlyBaselineEmpty() {
         val today = LocalDate.of(2026, 12, 28)
         val days = buildMap {
             // 昨天 1 小时，今天 2 小时 -> 日环比 +100%
@@ -134,7 +203,7 @@ class UsageStatsTest {
         assertEquals(7, weekSum.bars.size)
         assertNotNull(weekSum.deltaPercent)
 
-        // 30 天保留窗口不做月度环比
+        // 没有前 30 天数据时不显示环比
         val monthSum = summarizeUsage(snap, UsagePeriod.MONTH)
         assertEquals(30, monthSum.bars.size)
         assertNull(monthSum.previousWearSec)

@@ -1,6 +1,8 @@
 package com.yin.podsdroid
 
 import com.yin.podsdroid.aap.MotionSample
+import com.yin.podsdroid.aap.MotionPacer
+import com.yin.podsdroid.aap.Sensors
 import com.yin.podsdroid.react.PostureDetector
 import com.yin.podsdroid.react.PosturePhase
 import org.junit.Assert.assertEquals
@@ -14,6 +16,7 @@ class PostureDetectorTest {
     private val detector = PostureDetector()
     private var now = 0L
     private var sign = 1
+    private var interval = Sensors.INTERVAL_US
     private val ears = floatArrayOf(0f, 0f, 1f)
 
     // 模拟耳机斜戴 35°，左右耳点头方向相反。每秒 25 个真实间隔的合成采样。
@@ -21,25 +24,30 @@ class PostureDetectorTest {
         val a = Math.toRadians(35.0 + sign * down)
         val b = Math.toRadians(tilt.toDouble())
         val g = floatArrayOf((sin(a) * cos(b)).toFloat(), (cos(a) * cos(b)).toFloat(), sin(b).toFloat())
-        now += 40_000
+        now += interval
         return detector.add(MotionSample(now, floatArrayOf(0f, 0f, rate), g, axis))
     }
 
-    private fun hold(seconds: Int, down: Int, tilt: Int = 0): PostureStats {
+    private fun measure(seconds: Int, down: Int, tilt: Int = 0): PostureStats {
         var total = PostureStats()
-        repeat(25 * seconds) { sample(down, tilt)?.let { total += it } }
+        repeat(1_000_000 / interval * seconds) { sample(down, tilt)?.let { total += it } }
         return total
     }
 
-    private fun calibrate() {
+    // 原有连续计时断言只关心时长和提醒次数，角度与方向另外验证。
+    private fun hold(seconds: Int, down: Int, tilt: Int = 0) = measure(seconds, down, tilt).copy(angles = PostureAngles())
+
+    private fun calibrate(left: Int = 18) {
         repeat(76) { assertNull(sample(0)) }
         assertEquals(PosturePhase.BOW, detector.live.phase)
         repeat(21) { assertNull(sample(18)) }
+        assertEquals(PosturePhase.LEFT, detector.live.phase)
+        repeat(21) { assertNull(sample(0, left)) }
         assertEquals(PosturePhase.TRACKING, detector.live.phase)
         sample(0)
     }
 
-    @Test fun calibrationRequiresSteadyLevelThenForwardBend() {
+    @Test fun calibrationRequiresSteadyLevelThenForwardBendAndLeftTilt() {
         hold(2, 0)
         assertEquals(65, detector.live.progress)
         sample(0, rate = 1f)
@@ -54,6 +62,11 @@ class PostureDetectorTest {
         assertEquals(50, detector.live.progress)
         assertEquals(30, detector.live.downDegrees)
         hold(1, 30)
+        assertEquals(PosturePhase.LEFT, detector.live.phase)
+        hold(1, 25, 10)
+        hold(1, 0, 4)
+        assertEquals(PosturePhase.LEFT, detector.live.phase)
+        hold(1, 0, 20)
         assertEquals(PosturePhase.TRACKING, detector.live.phase)
         assertEquals(0, detector.live.progress)
     }
@@ -65,7 +78,46 @@ class PostureDetectorTest {
         assertEquals(PostureStats(4, 4, 0), hold(4, 31))
         assertEquals(31, detector.live.downDegrees)
         assertEquals(PostureStats(4, 0, 4), hold(4, 0, -21))
-        assertEquals(21, detector.live.tiltDegrees)
+        assertEquals(-21, detector.live.tiltDegrees)
+    }
+
+    @Test fun directionFollowsWearerAndIncludesSmallAnglesBelowAlertThreshold() {
+        calibrate(left = -20)
+        measure(1, 10, -20)
+        assertEquals(PostureAngles(3, 3, 0, 30, 60), measure(3, 10, -20).angles)
+        assertEquals(PostureAngles(2, 0, 2, 0, -42), measure(2, 0, 21).angles)
+        assertEquals(PostureAngles(5, 0, 0, 20, 30), measure(5, 4, -6).angles)
+    }
+
+    @Test fun loweringTheReportRatePreservesTimingAndInterruptionsBreakRuns() {
+        calibrate()
+        interval = Sensors.POSTURE_US
+        measure(1, 34, 24)
+        assertEquals(PostureAngles(10, 10, 0, 340, 240), measure(10, 34, 24).angles)
+        now += 2_000_000
+        sample(34, 24)
+        assertEquals(PostureStats(500, 500, 500), hold(500, 34, 24))
+        interval = Sensors.INTERVAL_US
+        assertEquals(PostureStats(100, 100, 100, 1, 1), hold(100, 34, 24))
+    }
+
+    @Test fun fastFirmwareReportsAreThinnedOnlyDuringPassiveMonitoring() {
+        val pacer = MotionPacer()
+        fun reports(start: Long, count: Int, step: Long, requested: Int) =
+            (0 until count).count { pacer.accept(start + it * step, requested) }
+        assertEquals(25, reports(0, 25, 40_000, Sensors.INTERVAL_US))
+        assertEquals(27, reports(1_000_000, 250, 40_000, Sensors.POSTURE_US))
+        assertEquals(25, reports(11_000_000, 25, 40_000, Sensors.INTERVAL_US))
+        assertEquals(20, reports(0, 20, 500_000, Sensors.POSTURE_US))
+        assertEquals(0, reports(10_000_000, 25, 40_000, 0))
+    }
+
+    @Test fun gesturesAndCalibrationTakePriorityOverLowPowerTracking() {
+        assertEquals(0, Sensors.requestedInterval(false, true, true, true))
+        assertEquals(0, Sensors.requestedInterval(true, false, false, false))
+        assertEquals(500_000, Sensors.requestedInterval(true, false, false, true))
+        assertEquals(40_000, Sensors.requestedInterval(true, false, true, false))
+        assertEquals(40_000, Sensors.requestedInterval(true, true, false, true))
     }
 
     @Test fun holdsBothAxesAndNotifiesJustOnceUntilUpright() {
@@ -97,7 +149,7 @@ class PostureDetectorTest {
         sample(32, rate = 2f)
         sample(32)
         assertEquals(PostureStats(599, 599), hold(599, 32))
-        now += 40_000
+        now += interval
         assertNull(detector.add(MotionSample(now, FloatArray(3), FloatArray(3))))
         sample(32)
         assertEquals(PostureStats(1, 1), hold(1, 32))

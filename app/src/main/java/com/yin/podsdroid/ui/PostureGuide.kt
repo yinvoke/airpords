@@ -1,7 +1,11 @@
 package com.yin.podsdroid.ui
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,7 +42,7 @@ import com.yin.podsdroid.worn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
-/** 校准时保留整个画面。两个动作由传感器确认，用户只需在准备好时点一次开始。 */
+/** 三个动作由传感器确认，用户只需在准备好时点一次开始。 */
 @Composable
 internal fun PostureGuide(
     state: UiState,
@@ -51,6 +55,7 @@ internal fun PostureGuide(
     val p = LocalPalette.current
     val ready = state.aap.connection is AapConnection.Connected && state.aap.supportsPosture && worn(state.aap.ear)
     val bow = live.phase == PosturePhase.BOW
+    val left = live.phase == PosturePhase.LEFT
     val done = live.phase == PosturePhase.TRACKING
     val waiting = !live.active
     LifecycleResumeEffect(Unit) {
@@ -58,7 +63,7 @@ internal fun PostureGuide(
         onPauseOrDispose { if (posture.value.calibrating) onMonitor(false) }
     }
     LaunchedEffect(live.phase) {
-        if (bow || done) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        if (bow || left || done) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         if (done) {
             delay(2_000)
             onBack()
@@ -69,6 +74,7 @@ internal fun PostureGuide(
             demo = if (bow) HeadGesture.NOD else null,
             found = done,
             holdBow = bow,
+            leftTilt = live.tiltDegrees.takeIf { left },
             progress = live.progress.takeIf { live.calibrating },
         )
         val mirror = HeadLive(nod = if (bow) live.downDegrees.toFloat() else 0f, moving = bow && live.downDegrees >= 4)
@@ -77,6 +83,7 @@ internal fun PostureGuide(
             !ready -> R.string.head_not_worn
             done -> R.string.posture_done
             bow -> R.string.posture_bow
+            left -> R.string.posture_left_title
             live.phase == PosturePhase.NO_DATA -> R.string.head_no_data
             live.phase == PosturePhase.RETRY -> R.string.posture_retry_title
             else -> R.string.posture_level
@@ -85,8 +92,9 @@ internal fun PostureGuide(
             !ready -> stringResource(R.string.posture_connect)
             done -> stringResource(R.string.posture_done_note)
             bow && live.tiltDegrees >= 12 && live.tiltDegrees >= live.downDegrees -> stringResource(R.string.posture_straight)
-            bow && live.progress > 0 -> stringResource(R.string.posture_hold)
+            (bow || left) && live.progress > 0 -> stringResource(R.string.posture_hold)
             bow -> stringResource(R.string.posture_bow_note)
+            left -> stringResource(R.string.posture_left_note)
             live.phase == PosturePhase.LEVEL -> {
                 val remaining = PostureDetector.LEVEL_SEC - live.progress * PostureDetector.LEVEL_SEC / 100
                 stringResource(R.string.posture_countdown, remaining)
@@ -100,7 +108,10 @@ internal fun PostureGuide(
                 .semantics { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Crossfade(title, label = "postureStep") { Text(stringResource(it), style = Ds.Num, color = p.ink, textAlign = TextAlign.Center) }
+            AnimatedContent(title, transitionSpec = { fadeIn(tween(150, 90)) togetherWith fadeOut(tween(90)) },
+                contentAlignment = Alignment.Center, label = "postureStep") {
+                Text(stringResource(it), style = Ds.Num, color = p.ink, textAlign = TextAlign.Center)
+            }
             Spacer(Modifier.height(Ds.s1))
             Text(note, style = Ds.Body, color = p.ink2, textAlign = TextAlign.Center)
         }
@@ -110,8 +121,9 @@ internal fun PostureGuide(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val completed = stringResource(R.string.feedback_done)
-            LessonPill(stringResource(R.string.posture_level_step), ready && !bow && !done, bow || done, completed)
-            LessonPill(stringResource(R.string.posture_down), bow, done, completed)
+            LessonPill(stringResource(R.string.posture_level_step), ready && !bow && !left && !done, bow || left || done, completed)
+            LessonPill(stringResource(R.string.posture_down), bow, left || done, completed)
+            LessonPill(stringResource(R.string.posture_left), left, done, completed)
         }
         if (waiting && ready) {
             Spacer(Modifier.height(Ds.s8))

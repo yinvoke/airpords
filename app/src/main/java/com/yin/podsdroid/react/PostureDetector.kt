@@ -1,5 +1,6 @@
 package com.yin.podsdroid.react
 
+import com.yin.podsdroid.PostureAngles
 import com.yin.podsdroid.PostureStats
 import com.yin.podsdroid.aap.MotionSample
 import kotlin.math.abs
@@ -8,21 +9,25 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-enum class PosturePhase { OFF, LEVEL, BOW, TRACKING, NO_DATA, RETRY }
+enum class PosturePhase {
+    OFF, LEVEL, BOW, LEFT, TRACKING, NO_DATA, RETRY;
+    val calibrating get() = this == LEVEL || this == BOW || this == LEFT
+}
 
 data class PostureLive(
     val phase: PosturePhase = PosturePhase.OFF,
     val downDegrees: Int = 0,
+    /** 校准中只表示幅度，校准后向左为正、向右为负。 */
     val tiltDegrees: Int = 0,
     /** 当前校准步骤的进度，取自有效采样，耳机没报数据时不倒计时。 */
     val progress: Int = 0,
 ) {
-    val calibrating get() = phase == PosturePhase.LEVEL || phase == PosturePhase.BOW
+    val calibrating get() = phase.calibrating
     val active get() = calibrating || phase == PosturePhase.TRACKING
 }
 
 /**
- * 以平视时的重力为零点。沿两耳连线区分侧倾，再用一次低头确定俯仰的正方向，
+ * 以平视时的重力为零点。用低头和向左歪头确定两个方向的正负，
  * 这样换左右主耳或没有 H2H 校正的机型都不用猜正负。静止时角度不会自动回零。
  */
 internal class PostureDetector {
@@ -57,7 +62,7 @@ internal class PostureDetector {
             return null
         }
         val unit = g.normal()
-        if (live.phase == PosturePhase.BOW) {
+        if (live.phase == PosturePhase.BOW || live.phase == PosturePhase.LEFT) {
             // 还没确定哪一面是低头，跟随用户做出的幅度。侧倾时提示摆正。
             val pitch = abs(atan2(unit.dot(forward), unit.dot(level))) * DEGREES
             val roll = abs(asin(unit.dot(side).coerceIn(-1f, 1f))) * DEGREES
@@ -90,11 +95,14 @@ internal class PostureDetector {
                 live = PostureLive(PosturePhase.BOW)
                 resetWindow()
             }
-            PosturePhase.BOW -> {
-                val bow = sum.normal()
-                val projection = bow.dot(forward)
-                // 至少低头约 12°，侧倾不能比低头更明显。
-                if (abs(projection) < 0.21f || abs(bow.dot(side)) >= abs(projection) || bow.dot(level) <= 0.4f) {
+            PosturePhase.BOW, PosturePhase.LEFT -> {
+                val pose = sum.normal()
+                val bow = live.phase == PosturePhase.BOW
+                val projection = pose.dot(if (bow) forward else side)
+                val other = pose.dot(if (bow) side else forward)
+                // 低头约 12°、侧倾约 10° 即可。只接受主方向清晰的动作。
+                val minimum = if (bow) 0.21f else 0.17f
+                if (abs(projection) < minimum || abs(other) >= abs(projection) || pose.dot(level) <= 0.4f) {
                     resetWindow()
                     return null
                 }
@@ -102,8 +110,13 @@ internal class PostureDetector {
                     live = live.copy(progress = (elapsed * 100 / HOLD_US).toInt())
                     return null
                 }
-                if (projection < 0) forward *= -1f
-                live = PostureLive(PosturePhase.TRACKING)
+                if (bow) {
+                    if (projection < 0) forward *= -1f
+                    live = PostureLive(PosturePhase.LEFT)
+                } else {
+                    if (projection < 0) side *= -1f
+                    live = PostureLive(PosturePhase.TRACKING)
+                }
                 resetWindow()
             }
             PosturePhase.TRACKING -> if (elapsed >= 1_000_000) {
@@ -127,7 +140,7 @@ internal class PostureDetector {
     private fun measure(g: Vec): PostureStats {
         val pitch = atan2(g.dot(forward), g.dot(level)) * DEGREES
         val roll = asin(g.dot(side).coerceIn(-1f, 1f)) * DEGREES
-        live = PostureLive(PosturePhase.TRACKING, pitch.coerceIn(0f, 90f).roundToInt(), abs(roll).roundToInt())
+        live = PostureLive(PosturePhase.TRACKING, pitch.coerceIn(0f, 90f).roundToInt(), roll.roundToInt())
         // 接近水平躺卧时俯仰方向不可靠。两种姿势各自计时，回正后才可再次提醒。
         downRun = if (pitch <= 80f && pitch >= (if (downRun == 0) DOWN else DOWN - 5)) downRun + 1 else 0
         val sameSide = (roll > 0) == (tiltRun > 0)
@@ -143,6 +156,13 @@ internal class PostureDetector {
             tiltSec = if (tiltRun != 0) 1 else 0,
             longDown = if (downRun == MINUTES * 60) 1 else 0,
             longTilt = if (abs(tiltRun) == MINUTES * 60) 1 else 0,
+            angles = PostureAngles(
+                seconds = 1,
+                leftSec = if (tiltRun > 0) 1 else 0,
+                rightSec = if (tiltRun < 0) 1 else 0,
+                downSum = live.downDegrees,
+                tiltSum = live.tiltDegrees,
+            ),
         )
     }
 

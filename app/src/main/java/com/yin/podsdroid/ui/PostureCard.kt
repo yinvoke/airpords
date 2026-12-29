@@ -7,7 +7,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -15,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yin.podsdroid.KeepAlive
-import com.yin.podsdroid.PostureStats
+import com.yin.podsdroid.PeriodSummary
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.aap.AapConnection
@@ -29,11 +28,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 internal fun PostureCard(
-    stats: PostureStats,
+    summary: PeriodSummary,
     state: UiState,
     posture: StateFlow<PostureLive>,
     onMonitor: (Boolean) -> Unit,
 ) {
+    val stats = summary.posture
     val live by posture.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val p = LocalPalette.current
@@ -65,6 +65,10 @@ internal fun PostureCard(
             PostureMetric(false, stats.trackedSec > 0, stats.tiltSec, stats.longTilt)
         }
         RowLine()
+        if (stats.trackedSec > 0) {
+            PostureTrends(summary)
+            RowLine()
+        }
         val title = stringResource(R.string.posture_monitor)
         if (unavailable != null && !live.active) {
             BaseRow(title, note = stringResource(unavailable)) {}
@@ -73,7 +77,8 @@ internal fun PostureCard(
                 PosturePhase.OFF -> stringResource(R.string.posture_note, PostureDetector.MINUTES)
                 PosturePhase.LEVEL -> stringResource(R.string.posture_calibrate)
                 PosturePhase.BOW -> stringResource(R.string.posture_bow)
-                PosturePhase.TRACKING -> stringResource(R.string.posture_angles, live.downDegrees, live.tiltDegrees)
+                PosturePhase.LEFT -> stringResource(R.string.posture_left_title)
+                PosturePhase.TRACKING -> stringResource(R.string.posture_angles, live.downDegrees, tiltLabel(live.tiltDegrees))
                 PosturePhase.NO_DATA -> stringResource(R.string.posture_no_data)
                 PosturePhase.RETRY -> stringResource(R.string.posture_retry)
             }
@@ -94,9 +99,7 @@ private fun RowScope.PostureMetric(down: Boolean, measured: Boolean, seconds: In
     Column(Modifier.weight(1f).padding(horizontal = Ds.s5)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(36.dp)) {
-                rotate(if (down) 0f else 26f) {
-                    drawFigure(p, center, size.width / 224f, if (down) 35f else 0f, if (down) 36f else 0f)
-                }
+                drawFigure(p, center, size.width / 224f, if (down) 35f else 0f, if (down) 36f else 0f, if (down) 0f else 26f)
             }
             Spacer(Modifier.width(Ds.s2))
             Column {

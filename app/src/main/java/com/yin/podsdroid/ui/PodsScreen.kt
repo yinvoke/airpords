@@ -291,8 +291,8 @@ fun PodsScreen(
                 }
                 Page.Usage -> usageState.SaveableStateProvider("usage") {
                     SubPage(stringResource(R.string.page_usage), { page = featureFrom }) {
-                        UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage) { stats ->
-                            PostureCard(stats, state, posture) { on ->
+                        UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage) { summary ->
+                            PostureCard(summary, state, posture) { on ->
                                 if (on) page = Page.Posture else actions.monitorPosture(false)
                             }
                         }

@@ -62,7 +62,7 @@ Free, open source, no ads, no root
     <td width="50%" valign="top"><b>Connection popup</b><br>The name and battery levels appear at the top of the screen as soon as the earbuds connect.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>Usage Analysis</b><br>View daily, 7-day, and 30-day listening time and volume ranges with health guidance. Stored locally only, auto-cleared after 30 days, and easy to turn off anytime.</td>
+    <td width="50%" valign="top"><b>Usage Analysis</b><br>View daily, 7-day and 30-day listening trends, with optional head-down and left/right tilt tracking. Drag to inspect dates and compare consecutive 30-day periods. Records stay on your phone for 90 days.</td>
     <td width="50%" valign="top"><b>Battery Health</b><br>Learns full-charge endurance for each listening mode from real use, with a toggle for the home screen Battery Estimate.</td>
   </tr>
   <tr>
@@ -167,7 +167,7 @@ Earbuds linked to an Apple account join the Find My network, and Android treats 
 ## Privacy
 
 - **Network**: the app only checks Apple's public firmware catalog and this repository's releases on its own. There are no ads and no usage analytics are ever uploaded.
-- **Usage Analysis**: records only wearing duration and volume levels, never what you play. All data stays locally on your phone, entries older than 30 days are cleared automatically, and you can turn it off and wipe local history anytime.
+- **Usage Analysis**: records wear time, volume and optional posture statistics. Playback content and raw motion samples are never saved. Records stay on your phone for 90 days. You can turn off tracking and clear your history at any time.
 - **Location**: not saved by default. If you turn on **Save Last Used Location**, it is saved once when the earbuds connect and once when they disconnect, and it stays on your phone. Place names come from your phone's own address service.
 - **Diagnostic logs**: they stay on your phone and leave out Bluetooth addresses, device names, serial numbers and raw packets. They are only sent if you include them in a report.
 - **In-app feedback**: when you tap **Send feedback**, a forwarding service emails your report to the developer and keeps the text for 30 days.
