@@ -10,7 +10,7 @@ import kotlin.math.sqrt
  * @param gravity 重力方向，静止时长度约为 1
  * @param ears 两耳连线的方向，见 [Sensors.earsAxis]。没有报的型号按 z 轴算
  */
-class MotionSample(val atUs: Long, val rate: FloatArray, val gravity: FloatArray, private val ears: FloatArray = Z) {
+class MotionSample(val atUs: Long, val rate: FloatArray, val gravity: FloatArray, internal val ears: FloatArray = Z) {
     /** 点头的速度。一低一抬，正负交替 */
     val nod: Float
     /** 摇头的速度。一左一右，正负交替 */

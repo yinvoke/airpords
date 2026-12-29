@@ -6,6 +6,20 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
+/** 只保留累计时长和达到提醒时长的次数。低头和侧倾可以同时发生。 */
+data class PostureStats(
+    val trackedSec: Int = 0,
+    val downSec: Int = 0,
+    val tiltSec: Int = 0,
+    val longDown: Int = 0,
+    val longTilt: Int = 0,
+) {
+    operator fun plus(other: PostureStats) = PostureStats(
+        trackedSec + other.trackedSec, downSec + other.downSec, tiltSec + other.tiltSec,
+        longDown + other.longDown, longTilt + other.longTilt,
+    )
+}
+
 /** 单日的使用统计，全部只存在本机应用私有目录，仅保留最近 30 天 */
 data class DailyUsage(
     val date: LocalDate,
@@ -29,6 +43,7 @@ data class DailyUsage(
     val volHighSec: Int = 0,
     /** 音量三档累计秒数：舒适(<60%)、适中(60–79%)、偏高(≥80%) */
     val volTiers: IntArray = IntArray(3),
+    val posture: PostureStats = PostureStats(),
 ) {
     val avgVolume: Int? get() = if (volSamples > 0) (volSum.toDouble() / volSamples).roundToInt().coerceIn(0, 100) else null
 
@@ -52,7 +67,7 @@ data class DailyUsage(
             hourlySec.contentEquals(other.hourlySec) && hourlyVolSum.contentEquals(other.hourlyVolSum) &&
             hourlyVolSec.contentEquals(other.hourlyVolSec) && volSum == other.volSum &&
             volSamples == other.volSamples && volMax == other.volMax &&
-            volHighSec == other.volHighSec && volTiers.contentEquals(other.volTiers)
+            volHighSec == other.volHighSec && volTiers.contentEquals(other.volTiers) && posture == other.posture
     }
 
     override fun hashCode(): Int {
@@ -67,11 +82,12 @@ data class DailyUsage(
         r = 31 * r + volMax
         r = 31 * r + volHighSec
         r = 31 * r + volTiers.contentHashCode()
+        r = 31 * r + posture.hashCode()
         return r
     }
 
     companion object {
-        private const val VERSION = "v2"
+        private const val VERSION = "v3"
 
         fun encode(d: DailyUsage): String = listOf(
             VERSION,
@@ -86,12 +102,14 @@ data class DailyUsage(
             d.hourlySec.joinToString(","),
             d.hourlyVolSum.joinToString(","),
             d.hourlyVolSec.joinToString(","),
+            with(d.posture) { listOf(trackedSec, downSec, tiltSec, longDown, longTilt).joinToString(",") },
         ).joinToString("|")
 
         /** 坏行直接忽略，不影响其余日期 */
         fun decode(line: String): DailyUsage? {
             val parts = line.trim().split('|')
-            if (parts.size != 12 || parts[0] != VERSION) return null
+            val legacy = parts.size == 12 && parts[0] == "v2"
+            if (!legacy && (parts.size != 13 || parts[0] != VERSION)) return null
             val date = runCatching { LocalDate.parse(parts[1]) }.getOrNull() ?: return null
             val wearSec = parts[2].toIntOrNull()?.takeIf { it >= 0 } ?: return null
             val sessions = parts[3].toIntOrNull()?.takeIf { it >= 0 } ?: return null
@@ -107,7 +125,12 @@ data class DailyUsage(
             val hourly = ints(parts[9], 24) ?: return null
             val hVolSum = ints(parts[10], 24) ?: return null
             val hVolSec = ints(parts[11], 24) ?: return null
-            return DailyUsage(date, wearSec, sessions, hourly, hVolSum, hVolSec, volSum, volSamples, volMax, volHighSec, tiers)
+            val posture = if (legacy) PostureStats() else {
+                val (tracked, down, tilt, longDown, longTilt) = ints(parts[12], 5) ?: return null
+                if (down > tracked || tilt > tracked || longDown > down || longTilt > tilt) return null
+                PostureStats(tracked, down, tilt, longDown, longTilt)
+            }
+            return DailyUsage(date, wearSec, sessions, hourly, hVolSum, hVolSec, volSum, volSamples, volMax, volHighSec, tiers, posture)
         }
     }
 }
@@ -173,6 +196,7 @@ data class PeriodSummary(
     val volTierPercents: List<Int>,
     val bars: List<UsageBar>,
     val advice: HealthAdvice,
+    val posture: PostureStats,
 ) {
     val deltaPercent: Int?
         get() {
@@ -288,6 +312,7 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
         volTierPercents = volTierPercents,
         bars = bars,
         advice = advice,
+        posture = curDays.fold(PostureStats()) { sum, day -> sum + day.posture },
     )
 }
 
@@ -425,6 +450,14 @@ internal class UsageTracker(initial: Map<LocalDate, DailyUsage> = emptyMap()) {
         )
         dirty = true
         dirtySec += dtSec
+    }
+
+    /** 由耳机的采样时钟计时，不借用音量轮询间隔，缺失的采样不补算。 */
+    @Synchronized
+    fun recordPosture(date: LocalDate, delta: PostureStats) {
+        val day = days[date] ?: DailyUsage(date)
+        days[date] = day.copy(posture = day.posture + delta)
+        dirty = true
     }
 
     @Synchronized

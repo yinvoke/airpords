@@ -77,8 +77,8 @@ internal class HeadAngle {
 }
 
 /**
- * 头部姿势：练习页开着、或者电话正在响的时候，请耳机上报头部动作，从里面认出点头和摇头。
- * 其余时间一律停掉，省耳机的电。
+ * 练习、来电和姿态监测共用耳机动作数据，最后一个使用者退出才停掉。
+ * 单独监测姿态时不识别来电手势。
  */
 class HeadGestures(
     private val aap: AapClient,
@@ -95,15 +95,16 @@ class HeadGestures(
     private val _live = MutableStateFlow(HeadLive())
     val live: StateFlow<HeadLive> = _live.asStateFlow()
 
-    fun start() {
+    fun start(posture: StateFlow<PostureLive>) {
         scope.launch {
-            combine(practice, ringing, aap.state.map { it.connection is AapConnection.Connected && mayBeWorn(it.ear) }.distinctUntilChanged()) { p, r, worn ->
-                worn to (worn && (p || r))
-            }.distinctUntilChanged().collect { (worn, on) ->
+            val wearing = aap.state.map { it.connection is AapConnection.Connected && mayBeWorn(it.ear) }.distinctUntilChanged()
+            combine(practice, ringing, wearing, posture.map { it.active }.distinctUntilChanged()) { p, r, worn, tracking ->
+                Triple(worn, p || r, tracking)
+            }.distinctUntilChanged().collect { (worn, gestures, tracking) ->
                 detector.reset()
                 angle.reset()
                 _live.update { it.copy(worn = worn, nod = 0f, turn = 0f, moving = false) }
-                aap.setMotion(on)
+                aap.setMotion(worn && (gestures || tracking))
             }
         }
         scope.launch { aap.motionFeed.collect { feed -> _live.update { it.copy(feed = feed) } } }

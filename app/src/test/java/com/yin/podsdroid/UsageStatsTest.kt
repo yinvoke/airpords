@@ -36,6 +36,30 @@ class UsageStatsTest {
         assertNull(DailyUsage.decode("v2|not-a-date|1|1|0|0|0|0|0,0,0|0|0|0"))
     }
 
+    @Test fun postureKeepsExistingHistoryAndFollowsUsagePeriods() {
+        val today = LocalDate.of(2026, 12, 29)
+        val old = DailyUsage(today, wearSec = 800, sessions = 1, volSum = 600, volSamples = 10)
+        val v2 = DailyUsage.encode(old).substringBeforeLast('|').replaceFirst("v3|", "v2|")
+        assertEquals(old, DailyUsage.decode(v2))
+        val tracker = UsageTracker(mapOf(today to DailyUsage.decode(v2)!!))
+        val down = PostureStats(604, 602, 0, 1, 0)
+        val tilt = PostureStats(650, 0, 644, 0, 1)
+        tracker.recordPosture(today.minusDays(29), down)
+        tracker.recordPosture(today.minusDays(6), tilt)
+        tracker.recordPosture(today, down)
+        tracker.recordPosture(today, tilt)
+        val store = UsageStore(temp.newFile("posture.txt"))
+        store.save(tracker.snapshot(today).days, today)
+        val snapshot = UsageSnapshot(store.load(today), today = today)
+        assertEquals(old.copy(posture = down + tilt), snapshot.days[today])
+        assertEquals(down + tilt, summarizeUsage(snapshot, UsagePeriod.DAY).posture)
+        assertEquals(down + tilt + tilt, summarizeUsage(snapshot, UsagePeriod.WEEK).posture)
+        assertEquals(down + tilt + tilt + down, summarizeUsage(snapshot, UsagePeriod.MONTH).posture)
+        assertEquals(2, store.load(today.plusDays(1)).size)
+        tracker.clear()
+        assertEquals(PostureStats(), summarizeUsage(tracker.snapshot(today), UsagePeriod.MONTH).posture)
+    }
+
     @Test fun storePrunesOlderThan30Days() {
         val file = temp.newFile("usage_stats.txt")
         val store = UsageStore(file)

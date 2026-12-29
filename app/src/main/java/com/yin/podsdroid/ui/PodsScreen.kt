@@ -114,6 +114,7 @@ import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.aap.PodPlacement
 import com.yin.podsdroid.react.CallControl
 import com.yin.podsdroid.react.HeadLive
+import com.yin.podsdroid.react.PostureLive
 
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
@@ -177,6 +178,7 @@ class PodsActions(
     val takeSupportInvite: () -> Boolean = { false },
     /** 开启 / 关闭使用分析 */
     val usageAnalysis: (Boolean) -> Unit = {},
+    val monitorPosture: (Boolean) -> Unit = {},
     /** 清空本机保存的使用分析历史记录 */
     val clearUsage: () -> Unit = {},
     /** 清空 App 的全部数据和权限 */
@@ -187,6 +189,7 @@ class PodsActions(
 fun PodsScreen(
     state: UiState, logs: StateFlow<List<String>>, head: StateFlow<HeadLive>, actions: PodsActions,
     granted: Boolean, usage: StateFlow<UsageSnapshot> = remember { kotlinx.coroutines.flow.MutableStateFlow(UsageSnapshot()) },
+    posture: StateFlow<PostureLive> = remember { kotlinx.coroutines.flow.MutableStateFlow(PostureLive()) },
     onRequest: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -280,7 +283,9 @@ fun PodsScreen(
                     HomeCustomContent(state.settings, actions.homeLayout, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
                 }
                 Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = featureFrom }) {
-                    UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage)
+                    UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage) { stats ->
+                        PostureCard(stats, state, posture, actions.monitorPosture)
+                    }
                 }
                 Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = featureFrom }) {
                     BatteryHealthContent(state, usage, actions.batteryTime)

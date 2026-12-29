@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
             takeSupportInvite = { repo.prefs.takeSupportInvite() },
             checkUpdate = { repo.checkAppUpdate() },
             usageAnalysis = repo::setUsageAnalysis,
+            monitorPosture = repo::setPosture,
             clearUsage = { repo.clearUsage() },
             reset = repo::resetApp,
         )
@@ -115,7 +116,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                PodsScreen(state, repo.logs, repo.headLive, actions, granted, repo.usage) {
+                PodsScreen(state, repo.logs, repo.headLive, actions, granted, repo.usage, repo.posture) {
                     repo.diagnostics.record(Event.BT_PERMISSION_REQUEST)
                     launcher.launch(permissions)
                 }
