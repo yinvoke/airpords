@@ -260,11 +260,11 @@ class UsageDisplayTest {
         control(R.string.usage_newer).performClick()
         control(R.string.usage_newer).performClick()
         control(R.string.usage_newer).assertIsNotEnabled()
-        val expectedSummary = res.getString(R.string.posture_month_down_more, 30) +
+        val expectedSummary = res.getString(R.string.posture_month_worse) +
             res.getString(R.string.posture_summary_sep_major) +
-            res.getString(R.string.posture_down_days, 30, 30) +
+            res.getString(R.string.posture_down_often) +
             res.getString(R.string.posture_summary_sep_minor) +
-            res.getString(R.string.posture_tilt_left_more, 30, 0) +
+            res.getString(R.string.posture_tilt_left_more) +
             res.getString(R.string.posture_summary_end)
         compose.onNodeWithText(expectedSummary).performScrollTo().assertIsDisplayed()
         control(R.string.posture_tilt).performScrollTo().performTouchInput { swipe(centerRight, centerLeft, 400) }
@@ -273,5 +273,44 @@ class UsageDisplayTest {
         })
         control(R.string.posture_down).performScrollTo().performTouchInput { swipe(centerLeft, centerRight, 400) }
         compose.onNodeWithText("12/29 ·", substring = true).assertExists()
+    }
+
+    @Test fun postureSummaryOmitsSteadyCenterAndPraisesImprovement() {
+        val today = LocalDate.of(2026, 12, 29)
+        fun snapshot(prevTiltPerSec: Int): UsageSnapshot {
+            val days = (0 until 60).associate { i ->
+                val d = today.minusDays(i.toLong())
+                val recent = i < 30
+                val tiltSum = if (recent) 0 else prevTiltPerSec * 1000
+                val pose = PostureStats(
+                    trackedSec = 1000,
+                    downSec = 200,
+                    tiltSec = if (recent) 0 else 400,
+                    angles = PostureAngles(1000, if (recent) 0 else 400, 0, 12000, tiltSum),
+                )
+                d to DailyUsage(d, wearSec = 1800, posture = pose)
+            }
+            return UsageSnapshot(days, today = today)
+        }
+        val summaryState = mutableStateOf(summarizeUsage(snapshot(prevTiltPerSec = 0), UsagePeriod.MONTH))
+        compose.setContent {
+            PodsTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    PostureTrends(summaryState.value)
+                }
+            }
+        }
+        val res = compose.activity
+        // 一直居中：完全不提及居中或夸奖
+        val steadyExpected = res.getString(R.string.posture_month_same) +
+            res.getString(R.string.posture_summary_sep_major) +
+            res.getString(R.string.posture_down_rare) +
+            res.getString(R.string.posture_summary_end)
+        compose.onNodeWithText(steadyExpected).assertIsDisplayed()
+        compose.onNodeWithText(res.getString(R.string.posture_tilt_straightened), substring = true).assertDoesNotExist()
+
+        // 前 30 天偏左（5°），最近 30 天端正居中：夸一下
+        compose.runOnIdle { summaryState.value = summarizeUsage(snapshot(prevTiltPerSec = 5), UsagePeriod.MONTH) }
+        compose.onNodeWithText(res.getString(R.string.posture_tilt_straightened), substring = true).assertIsDisplayed()
     }
 }
