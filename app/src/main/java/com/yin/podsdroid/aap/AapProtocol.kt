@@ -409,6 +409,19 @@ object AirPodsModels {
     /** 头部动作走的是另一套协议的型号，读不到 */
     fun canReadHead(modelNumber: String?): Boolean = modelNumber !in gen3
 
+    // 只列耳机，不用充电盒型号或蓝牙名称猜测。还需检查当前连接的动作能力和入耳状态。
+    // https://support.apple.com/zh-cn/109525
+    // https://support.apple.com/zh-cn/guide/airpods/devb2c431317/27/web/27
+    private val postureModels = setOf(
+        "A3050", "A3053", "A3054", "A3055", "A3056", "A3057", // AirPods 4 两款
+        "A3531", "A3532", "A3533", "A3439", "A3440", "A3441", // AirPods 5 两款
+        "A2931", "A2698", "A2699", "A3047", "A3048", "A3049", // Pro 2 两款
+        "A3063", "A3064", "A3065", // Pro 3
+        "A3454", // Max 2
+    )
+
+    fun supportsPosture(modelNumber: String?) = modelNumber in postureModels
+
     fun supports(modelNumber: String?, feature: Feature): Boolean =
         modelNumber == null || modelNumber !in unsupported.getValue(feature)
 

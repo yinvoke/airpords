@@ -102,6 +102,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yin.podsdroid.UiState
+import com.yin.podsdroid.supportsPosture
 import com.yin.podsdroid.UsageSnapshot
 import com.yin.podsdroid.levels
 import com.yin.podsdroid.feedback.ConnectAction
@@ -230,6 +231,9 @@ fun PodsScreen(
     var limitedHidden by rememberSaveable { mutableStateOf(false) }
     val connected = state.aap.connection is AapConnection.Connected
 
+    LaunchedEffect(connected, state.aap.supportsPosture) {
+        if (page == Page.Posture && (!connected || !state.aap.supportsPosture)) page = closeCalibration()
+    }
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
         Page.Faq, Page.HomeCustom, Page.Support -> Page.Version

@@ -2,6 +2,7 @@ package com.yin.podsdroid
 
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapMessage
+import com.yin.podsdroid.aap.AapState
 import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.MotionSample
 import com.yin.podsdroid.aap.PodPlacement
@@ -106,6 +107,28 @@ class HeadGestureTest {
         assertEquals(0f, s.nod, 0.02f)
         // 重力读数离谱时退回固定的轴，不会算出无穷大
         assertEquals(1f, MotionSample(0, floatArrayOf(0f, 0f, 1f), floatArrayOf(0f, 0f, 0f)).nod, 1e-4f)
+    }
+
+    @Test fun postureRequiresAnIdentifiedModelAndMotionSupport() {
+        val yes = AapMessage.Capabilities(mapOf(Aap.Cap.HEAD_GESTURES to 1))
+        val no = AapMessage.Capabilities(mapOf(Aap.Cap.HEAD_GESTURES to 0))
+        fun state(model: String?) = AapState(info = AapMessage.DeviceInfo(
+            "AirPods", model, "Apple", null, null, null, null, null, null, null, null))
+        val supported = listOf("A3050", "A3053", "A3054", "A3056", "A3055", "A3057",
+            "A3531", "A3532", "A3533", "A3439", "A3440", "A3441", "A2931", "A2698", "A2699",
+            "A3047", "A3048", "A3049", "A3063", "A3064", "A3065", "A3454")
+        for (model in supported) {
+            val device = state(model)
+            assertEquals(model, PostureSupport.PENDING, device.postureSupport)
+            assertTrue(model, device.copy(capabilities = yes).supportsPosture)
+            assertTrue(model, device.copy(motionSensor = true).supportsPosture)
+            assertFalse(model, device.copy(capabilities = no, motionSensor = true).supportsPosture)
+        }
+        for (model in listOf("A1523", "A1722", "A2032", "A2031", "A2564", "A2565", "A2084", "A2083",
+            "A2096", "A3184", "A3058", "A3059", "A3529", "A3530", "A9999")) {
+            assertEquals(model, PostureSupport.UNSUPPORTED, state(model).copy(capabilities = yes).postureSupport)
+        }
+        assertEquals(PostureSupport.PENDING, state(null).copy(capabilities = yes).postureSupport)
     }
 
     @Test fun whichHeadsets() {

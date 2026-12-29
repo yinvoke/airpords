@@ -21,6 +21,9 @@ data class PostureLive(
     val tiltDegrees: Int = 0,
     /** 当前校准步骤的进度，取自有效采样，耳机没报数据时不倒计时。 */
     val progress: Int = 0,
+    /** 校准后仅在实际采样时请求动作数据，间隔期只保留上一轮的均值。 */
+    val sampling: Boolean = false,
+    val hasReading: Boolean = false,
 ) {
     val calibrating get() = phase.calibrating
     val active get() = calibrating || phase == PosturePhase.TRACKING
@@ -40,8 +43,14 @@ internal class PostureDetector {
     private lateinit var level: Vec
     private lateinit var side: Vec
     private lateinit var forward: Vec
-    private var downRun = 0
-    private var tiltRun = 0
+    private var down = false
+    private var tiltSide = 0
+
+    /** 耳机重新开始上报时，时间戳可能延续也可能归零。保留校准，丢弃上次的半秒样本。 */
+    fun beginWindow() {
+        lastUs = -1L
+        resetWindow()
+    }
 
     /** 每秒结算一次，校准、信号中断和剧烈运动都不计时。 */
     fun add(sample: MotionSample): PostureStats? {
@@ -133,33 +142,26 @@ internal class PostureDetector {
     private fun resetWindow() {
         if (live.progress > 0) live = live.copy(progress = 0)
         windowStart = -1L
-        downRun = 0
-        tiltRun = 0
+        down = false
+        tiltSide = 0
     }
 
     private fun measure(g: Vec): PostureStats {
         val pitch = atan2(g.dot(forward), g.dot(level)) * DEGREES
         val roll = asin(g.dot(side).coerceIn(-1f, 1f)) * DEGREES
         live = PostureLive(PosturePhase.TRACKING, pitch.coerceIn(0f, 90f).roundToInt(), roll.roundToInt())
-        // 接近水平躺卧时俯仰方向不可靠。两种姿势各自计时，回正后才可再次提醒。
-        downRun = if (pitch <= 80f && pitch >= (if (downRun == 0) DOWN else DOWN - 5)) downRun + 1 else 0
-        val sameSide = (roll > 0) == (tiltRun > 0)
-        val previous = if (sameSide) abs(tiltRun) else 0
-        tiltRun = when {
-            abs(roll) < (if (previous == 0) TILT else TILT - 5) -> 0
-            roll > 0 -> previous + 1
-            else -> -previous - 1
-        }
+        // 同一窗口内保留 5° 回差。卧倒时俯仰不可靠，换侧后重新判断是否达到门槛。
+        down = pitch <= 80f && pitch >= (if (down) DOWN - 5 else DOWN)
+        val side = if (roll > 0) 1 else -1
+        tiltSide = if (abs(roll) >= (if (side == tiltSide) TILT - 5 else TILT)) side else 0
         return PostureStats(
             trackedSec = 1,
-            downSec = if (downRun > 0) 1 else 0,
-            tiltSec = if (tiltRun != 0) 1 else 0,
-            longDown = if (downRun == MINUTES * 60) 1 else 0,
-            longTilt = if (abs(tiltRun) == MINUTES * 60) 1 else 0,
+            downSec = if (down) 1 else 0,
+            tiltSec = if (tiltSide != 0) 1 else 0,
             angles = PostureAngles(
                 seconds = 1,
-                leftSec = if (tiltRun > 0) 1 else 0,
-                rightSec = if (tiltRun < 0) 1 else 0,
+                leftSec = if (tiltSide > 0) 1 else 0,
+                rightSec = if (tiltSide < 0) 1 else 0,
                 downSum = live.downDegrees,
                 tiltSum = live.tiltDegrees,
             ),

@@ -84,7 +84,7 @@ class UsageStatsTest {
             PostureStats(600, 300, angles = PostureAngles(600, tiltSum = 1800)),
             PostureStats(600, 299, angles = PostureAngles(600, tiltSum = -1800)),
             PostureStats(6000, 6000, angles = PostureAngles(6000, tiltSum = 17999)),
-            PostureStats(599, 599, angles = PostureAngles(599, tiltSum = -4500)),
+            PostureStats(59, 59, angles = PostureAngles(59, tiltSum = -450)),
             PostureStats(1100, 0),
         ).mapIndexed { i, stats -> DailyUsage(today.minusDays(i.toLong()), posture = stats) }
         val snap = UsageSnapshot(days.associateBy { it.date }, today = today)
@@ -127,6 +127,23 @@ class UsageStatsTest {
         assertNull(oldest.deltaPercent)
         assertNull(oldest.previousVolume)
         assertNull(oldest.bars.first().previousWearSec)
+    }
+
+    @Test fun manySamplingWindowsUseOneDailyAggregateWithoutAppendingReadings() {
+        val file = temp.newFile("posture-summary.txt")
+        val store = UsageStore(file)
+        val today = LocalDate.of(2026, 12, 30)
+        val tracker = UsageTracker()
+        val sample = PostureStats(5, 3, 2, angles = PostureAngles(5, 2, 0, 90, 45))
+        repeat(24 * 60) {
+            tracker.recordPosture(today, sample)
+            if (it % 60 == 0) store.save(tracker.snapshot(today).days, today)
+        }
+        store.save(tracker.snapshot(today).days, today)
+        assertEquals(1, file.readLines().size)
+        assertTrue(file.length() < 512)
+        assertEquals(PostureStats(7200, 4320, 2880, angles = PostureAngles(7200, 2880, 0, 129600, 64800)),
+            store.load(today).getValue(today).posture)
     }
 
     @Test fun storePrunesOlderThan90Days() {
