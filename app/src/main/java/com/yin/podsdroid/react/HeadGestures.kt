@@ -6,6 +6,7 @@ import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.MotionFeed
 import com.yin.podsdroid.aap.MotionSample
 import com.yin.podsdroid.aap.PodPlacement
+import com.yin.podsdroid.aap.Sensors
 import com.yin.podsdroid.feedback.Diagnostics.Event
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,13 +99,14 @@ class HeadGestures(
     fun start(posture: StateFlow<PostureLive>) {
         scope.launch {
             val wearing = aap.state.map { it.connection is AapConnection.Connected && mayBeWorn(it.ear) }.distinctUntilChanged()
-            combine(practice, ringing, wearing, posture.map { it.active }.distinctUntilChanged()) { p, r, worn, tracking ->
-                Triple(worn, p || r, tracking)
-            }.distinctUntilChanged().collect { (worn, gestures, tracking) ->
+            combine(practice, ringing, wearing, posture.map { it.phase }.distinctUntilChanged()) { p, r, worn, phase ->
+                val interval = Sensors.requestedInterval(worn, p || r, phase.calibrating, phase == PosturePhase.TRACKING)
+                Triple(worn, p || r, interval)
+            }.distinctUntilChanged().collect { (worn, _, interval) ->
                 detector.reset()
                 angle.reset()
                 _live.update { it.copy(worn = worn, nod = 0f, turn = 0f, moving = false) }
-                aap.setMotion(worn && (gestures || tracking))
+                aap.setMotion(interval)
             }
         }
         scope.launch { aap.motionFeed.collect { feed -> _live.update { it.copy(feed = feed) } } }

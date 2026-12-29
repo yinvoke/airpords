@@ -42,6 +42,18 @@ class MotionSample(val atUs: Long, val rate: FloatArray, val gravity: FloatArray
     }
 }
 
+/** 固件可能忽略降频请求。仅在单独监测时，读线程先过滤掉多余的高频样本，减少主线程唤醒。 */
+internal class MotionPacer {
+    private var lastUs = -1L
+
+    fun accept(atUs: Long, intervalUs: Int): Boolean {
+        // 至少留出一次采样间隔的余量，避免在低频固件上造成超过 750 ms 的断档。
+        if (intervalUs == Sensors.POSTURE_US && lastUs >= 0 && atUs - lastUs in 0L until 350_000L) return false
+        lastUs = atUs
+        return intervalUs > 0
+    }
+}
+
 /**
  * 耳机里的传感器（opcode 0x17）。包头后面是 `00 00 10 00 [长度 LE 2B]`，再后面是一段 protobuf：
  * 字段 5 声明有哪些传感器（连接时发来），字段 7 是传感器数据，字段 8 用来设置多久报一次。
@@ -63,6 +75,15 @@ object Sensors {
 
     /** 25 次每秒 */
     const val INTERVAL_US = 40_000
+    /** 姿态趋势每秒结算一次，校准完成后只请求两次采样。 */
+    const val POSTURE_US = 500_000
+
+    internal fun requestedInterval(worn: Boolean, gestures: Boolean, calibrating: Boolean, tracking: Boolean): Int = when {
+        !worn -> 0
+        gestures || calibrating -> INTERVAL_US
+        tracking -> POSTURE_US
+        else -> 0
+    }
 
     /** 设置某个传感器多久报一次，单位微秒；0 是停止 */
     fun setInterval(service: Int, intervalUs: Int): ByteArray {

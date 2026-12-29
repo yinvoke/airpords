@@ -1,0 +1,170 @@
+package com.yin.podsdroid.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.yin.podsdroid.PeriodSummary
+import com.yin.podsdroid.PostureStats
+import com.yin.podsdroid.PostureTrend
+import com.yin.podsdroid.R
+import com.yin.podsdroid.UsagePeriod
+import kotlin.math.roundToInt
+
+@Composable
+internal fun tiltLabel(angle: Int) = when {
+    angle > 0 -> stringResource(R.string.posture_left_angle, angle)
+    angle < 0 -> stringResource(R.string.posture_right_angle, -angle)
+    else -> stringResource(R.string.posture_center)
+}
+
+@Composable
+internal fun PostureTrends(summary: PeriodSummary) {
+    val p = LocalPalette.current
+    val daily = summary.period != UsagePeriod.DAY
+    var selected by rememberSaveable(summary.period, summary.endDate) { mutableStateOf<Int?>(null) }
+    val bar = selected?.let { summary.bars.getOrNull(it) }
+    val stats = if (bar == null) summary.posture else bar.posture ?: PostureStats()
+    val angles = stats.angles
+    val title = when (summary.period) {
+        UsagePeriod.DAY -> R.string.posture_today
+        UsagePeriod.WEEK -> R.string.posture_week
+        UsagePeriod.MONTH -> R.string.posture_month
+    }
+    Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (bar == null) stringResource(title) else barSlotTitle(bar, summary.period),
+                Modifier.weight(1f), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink,
+            )
+            Text(
+                if (bar == null) stringResource(R.string.posture_share)
+                else if (bar.posture == null) stringResource(R.string.posture_missing)
+                else stringResource(R.string.posture_total, formatDurationPrecise(stats.trackedSec)),
+                style = Ds.Foot, color = p.ink2,
+            )
+        }
+        Spacer(Modifier.height(Ds.s3))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ShareLabel(p.ink, R.string.posture_down, stats.downShare)
+            Spacer(Modifier.weight(1f))
+            angles.meanDown?.let {
+                Text(stringResource(R.string.posture_mean_down, it), style = Ds.Foot, color = p.ink2)
+            }
+        }
+        val select: (Int?) -> Unit = { selected = it }
+        if (daily) ShareBars(summary, selected, false, select)
+        if (summary.posture.angles.seconds > 0) {
+            Spacer(Modifier.height(Ds.s3))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ds.s3)) {
+                ShareLabel(p.ink, R.string.posture_left, angles.leftShare)
+                ShareLabel(p.on, R.string.posture_right, angles.rightShare)
+                Spacer(Modifier.weight(1f))
+                angles.meanTilt?.let {
+                    Text(stringResource(R.string.posture_mean_tilt, tiltLabel(it)), style = Ds.Foot, color = p.ink2)
+                }
+            }
+            if (daily) ShareBars(summary, selected, true, select)
+        }
+        if (daily) {
+            Spacer(Modifier.height(Ds.s1))
+            ChartXAxis(summary, selected)
+            Spacer(Modifier.height(Ds.s3))
+            if (summary.period == UsagePeriod.MONTH) MonthPostureComparison(summary)
+            TrendNote(summary)
+        }
+        if (summary.posture.angles.seconds < summary.posture.trackedSec) {
+            Text(stringResource(R.string.posture_legacy), Modifier.padding(top = Ds.s1), style = Ds.Foot, color = p.ink2)
+        }
+    }
+}
+
+@Composable
+private fun ShareLabel(color: Color, label: Int, share: Float?) {
+    val value = if (share == null) stringResource(R.string.posture_empty)
+    else stringResource(R.string.posture_percent, (share * 100).roundToInt())
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Ds.s1)) {
+        Box(Modifier.size(7.dp).background(color, Ds.FullShape))
+        Text(stringResource(label), style = Ds.Label, color = LocalPalette.current.ink2)
+        Text(value, style = Ds.Label, color = LocalPalette.current.ink)
+    }
+}
+
+/** 每天同一满刻度 100%。无监测留空，监测到 0% 在底部留短线。两张图点选同一天。 */
+@Composable
+private fun ShareBars(summary: PeriodSummary, selected: Int?, tilt: Boolean, select: (Int?) -> Unit) {
+    val p = LocalPalette.current
+    val label = stringResource(if (tilt) R.string.posture_tilt else R.string.posture_down)
+    Row(Modifier.fillMaxWidth().padding(top = Ds.s1).inspectChart(summary, label, selected, select)) {
+        summary.bars.forEachIndexed { index, bar ->
+            val first = if (tilt) bar.posture?.angles?.leftShare else bar.posture?.downShare
+            val second = if (tilt) bar.posture?.angles?.rightShare else null
+            val muted = selected != null && selected != index
+            Canvas(Modifier.weight(1f).height(52.dp)) {
+                if (selected == index) drawRect(p.ghost)
+                drawLine(p.line, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.dp.toPx())
+                drawLine(p.track, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                if (first == null) return@Canvas
+                val width = minOf(18.dp.toPx(), size.width * if (tilt) 0.36f else 0.62f)
+                fun column(share: Float, x: Float, color: Color) {
+                    val height = (share * size.height).coerceAtLeast(2.dp.toPx())
+                    val radius = minOf(3.dp.toPx(), width / 2)
+                    drawRoundRect(
+                        color, Offset(x - width / 2, size.height - height), Size(width, height),
+                        CornerRadius(radius), alpha = if (muted) 0.28f else 1f,
+                    )
+                }
+                if (second == null) column(first, center.x, p.ink)
+                else {
+                    column(first, center.x - width * 0.6f, p.ink)
+                    column(second, center.x + width * 0.6f, p.on)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendNote(summary: PeriodSummary) {
+    val p = LocalPalette.current
+    val trend = remember(summary.bars) { PostureTrend(summary.bars) }
+    val enoughDown = trend.downDays >= PostureTrend.MIN_DAYS
+    val enoughTilt = trend.tiltedDays >= PostureTrend.MIN_DAYS
+    if (enoughDown) {
+        Text(stringResource(R.string.posture_down_days, trend.downDays, trend.mostlyDown), style = Ds.Foot, color = p.ink2)
+    }
+    if (enoughTilt) {
+        Text(stringResource(R.string.posture_tilt_days, PostureTrend.LEAN, trend.left, trend.right), style = Ds.Foot, color = p.ink2)
+    }
+    val note = if (enoughDown && enoughTilt) stringResource(R.string.posture_days_note, PostureTrend.MINUTES)
+    else stringResource(R.string.posture_pending, PostureTrend.MINUTES, PostureTrend.MIN_DAYS)
+    Text(note, style = Ds.Foot, color = p.ink2)
+}
+
+@Composable
+private fun MonthPostureComparison(summary: PeriodSummary) {
+    val now = summary.posture
+    val before = summary.previousPosture
+    val down = now.downShare ?: return
+    val prior = before.downShare ?: return
+    fun change(a: Float, b: Float) = ((a - b) * 100).roundToInt()
+    val left = now.angles.leftShare
+    val right = now.angles.rightShare
+    val priorLeft = before.angles.leftShare
+    val priorRight = before.angles.rightShare
+    val text = if (left != null && right != null && priorLeft != null && priorRight != null) {
+        stringResource(R.string.posture_month_delta, change(down, prior), change(left, priorLeft), change(right, priorRight))
+    } else stringResource(R.string.posture_month_down_delta, change(down, prior))
+    Text(text, Modifier.padding(bottom = Ds.s1), style = Ds.Foot, color = LocalPalette.current.ink)
+}

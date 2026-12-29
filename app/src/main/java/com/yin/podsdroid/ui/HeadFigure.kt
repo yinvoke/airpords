@@ -58,7 +58,7 @@ private class Head(private val stage: Offset, pitch: Float, yaw: Float, val u: F
  * @param stage 圆形底板的圆心，@param u 设计稿上 1 个单位等于多少像素
  * @param pitch 低头为正，@param yaw 转向画面右边为正，单位度
  */
-internal fun DrawScope.drawFigure(p: Palette, stage: Offset, u: Float, pitch: Float, yaw: Float) {
+internal fun DrawScope.drawFigure(p: Palette, stage: Offset, u: Float, pitch: Float, yaw: Float, roll: Float = 0f) {
     val skin = if (p.dark) Color(0xFFD1D1D6) else Color.White
     val body = if (p.dark) Color(0xFF7C7C81) else Color(0xFFB4B4BE)
     val face = if (p.dark) Color(0xFF1C1C1E) else p.art
@@ -69,15 +69,18 @@ internal fun DrawScope.drawFigure(p: Palette, stage: Offset, u: Float, pitch: Fl
             translate(stage.x, stage.y)
             scale(u, u, Offset.Zero)
         }) { drawPath(shoulders, body) }
-        // 头和肩膀不连着，低头时也留一道空
-        drawPath(head.outline, p.track, style = Stroke(18 * u))
-        for (side in SIDES) if (head.near(side) < 0.2f) drawBud(head, side, 1f, p.art, skin)
-        drawPath(head.outline, skin)
-        drawFace(head, face)
-        // 转过来朝着我们的那只耳机盖在头上，慢慢显出来，不会突然跳到前面
-        for (side in SIDES) {
-            val front = ((head.near(side) - 0.02f) / 0.14f).coerceIn(0f, 1f)
-            if (front > 0f) drawBud(head, side, front, p.art, skin)
+        // 歪头时只转头和耳机，肩膀保持水平。
+        withTransform({ rotate(roll, stage + Offset(0f, 34 * u)) }) {
+            // 头和肩膀不连着，低头时也留一道空
+            drawPath(head.outline, p.track, style = Stroke(18 * u))
+            for (side in SIDES) if (head.near(side) < 0.2f) drawBud(head, side, 1f, p.art, skin)
+            drawPath(head.outline, skin)
+            drawFace(head, face)
+            // 转过来朝着我们的那只耳机盖在头上，慢慢显出来，不会突然跳到前面
+            for (side in SIDES) {
+                val front = ((head.near(side) - 0.02f) / 0.14f).coerceIn(0f, 1f)
+                if (front > 0f) drawBud(head, side, front, p.art, skin)
+            }
         }
     }
 }

@@ -6,21 +6,62 @@ import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
-/** 只保留累计时长和达到提醒时长的次数。低头和侧倾可以同时发生。 */
+/** v3 只有歪头总时长。方向与角度都用新版实际采到的秒数作分母，不把旧数据当成平视。 */
+data class PostureAngles(
+    val seconds: Int = 0,
+    val leftSec: Int = 0,
+    val rightSec: Int = 0,
+    val downSum: Int = 0,
+    /** 每秒的有符号侧倾角之和，佩戴者向左为正。 */
+    val tiltSum: Int = 0,
+) {
+    val meanDown get() = if (seconds > 0) (downSum.toDouble() / seconds).roundToInt() else null
+    val meanTilt get() = if (seconds > 0) (tiltSum.toDouble() / seconds).roundToInt() else null
+    val leftShare get() = share(leftSec, seconds)
+    val rightShare get() = share(rightSec, seconds)
+
+    operator fun plus(other: PostureAngles) = PostureAngles(
+        seconds + other.seconds, leftSec + other.leftSec, rightSec + other.rightSec,
+        downSum + other.downSum, tiltSum + other.tiltSum,
+    )
+}
+
+private fun share(seconds: Int, total: Int) = if (total > 0) seconds.toFloat() / total else null
+
+/** 只保留按天累计的统计量。低头和侧倾可以同时发生。 */
 data class PostureStats(
     val trackedSec: Int = 0,
     val downSec: Int = 0,
     val tiltSec: Int = 0,
     val longDown: Int = 0,
     val longTilt: Int = 0,
+    val angles: PostureAngles = PostureAngles(),
 ) {
+    val downShare get() = share(downSec, trackedSec)
     operator fun plus(other: PostureStats) = PostureStats(
         trackedSec + other.trackedSec, downSec + other.downSec, tiltSec + other.tiltSec,
-        longDown + other.longDown, longTilt + other.longTilt,
+        longDown + other.longDown, longTilt + other.longTilt, angles + other.angles,
     )
 }
 
-/** 单日的使用统计，全部只存在本机应用私有目录，仅保留最近 30 天 */
+/** 汇总时一天一票，避免一次很长的佩戴掩盖平时的习惯。方向按全天净偏角，包含轻微的持续偏斜。 */
+internal class PostureTrend(bars: List<UsageBar>) {
+    private val days = bars.mapNotNull { it.posture }.filter { it.trackedSec >= MINUTES * 60 }
+    private val angles = days.map { it.angles }.filter { it.seconds >= MINUTES * 60 }
+    val downDays = days.size
+    val tiltedDays = angles.size
+    val mostlyDown = days.count { it.downSec * 2 >= it.trackedSec }
+    val left = angles.count { it.tiltSum >= it.seconds * LEAN }
+    val right = angles.count { it.tiltSum <= -it.seconds * LEAN }
+
+    companion object {
+        const val MINUTES = 10
+        const val MIN_DAYS = 3
+        const val LEAN = 3
+    }
+}
+
+/** 单日的使用统计，全部只存在本机应用私有目录，保留三个 30 天周期。 */
 data class DailyUsage(
     val date: LocalDate,
     /** 戴着耳机（或兼容模式下正在播放音频）的累计秒数 */
@@ -87,7 +128,7 @@ data class DailyUsage(
     }
 
     companion object {
-        private const val VERSION = "v3"
+        private const val VERSION = "v4"
 
         fun encode(d: DailyUsage): String = listOf(
             VERSION,
@@ -103,13 +144,19 @@ data class DailyUsage(
             d.hourlyVolSum.joinToString(","),
             d.hourlyVolSec.joinToString(","),
             with(d.posture) { listOf(trackedSec, downSec, tiltSec, longDown, longTilt).joinToString(",") },
+            with(d.posture.angles) { listOf(seconds, leftSec, rightSec, downSum, tiltSum).joinToString(",") },
         ).joinToString("|")
 
         /** 坏行直接忽略，不影响其余日期 */
         fun decode(line: String): DailyUsage? {
             val parts = line.trim().split('|')
-            val legacy = parts.size == 12 && parts[0] == "v2"
-            if (!legacy && (parts.size != 13 || parts[0] != VERSION)) return null
+            val size = when (parts[0]) {
+                "v2" -> 12
+                "v3" -> 13
+                VERSION -> 14
+                else -> return null
+            }
+            if (parts.size != size) return null
             val date = runCatching { LocalDate.parse(parts[1]) }.getOrNull() ?: return null
             val wearSec = parts[2].toIntOrNull()?.takeIf { it >= 0 } ?: return null
             val sessions = parts[3].toIntOrNull()?.takeIf { it >= 0 } ?: return null
@@ -125,10 +172,18 @@ data class DailyUsage(
             val hourly = ints(parts[9], 24) ?: return null
             val hVolSum = ints(parts[10], 24) ?: return null
             val hVolSec = ints(parts[11], 24) ?: return null
-            val posture = if (legacy) PostureStats() else {
+            val posture = if (size == 12) PostureStats() else {
                 val (tracked, down, tilt, longDown, longTilt) = ints(parts[12], 5) ?: return null
                 if (down > tracked || tilt > tracked || longDown > down || longTilt > tilt) return null
-                PostureStats(tracked, down, tilt, longDown, longTilt)
+                val angles = if (size < 14) PostureAngles() else {
+                    val values = parts[13].split(',').map { it.toIntOrNull() ?: return null }
+                    if (values.size != 5) return null
+                    val (seconds, left, right, pitch, roll) = values
+                    if (seconds !in 0..tracked || left < 0 || right < 0 || left.toLong() + right > minOf(tilt, seconds) ||
+                        pitch !in 0L..90L * seconds || roll !in -90L * seconds..90L * seconds) return null
+                    PostureAngles(seconds, left, right, pitch, roll)
+                }
+                PostureStats(tracked, down, tilt, longDown, longTilt, angles)
             }
             return DailyUsage(date, wearSec, sessions, hourly, hVolSum, hVolSec, volSum, volSamples, volMax, volHighSec, tiers, posture)
         }
@@ -164,6 +219,9 @@ data class UsageSnapshot(
 
 enum class UsagePeriod { DAY, WEEK, MONTH }
 
+internal const val MONTH_DAYS = 30
+internal const val MONTH_WINDOWS = 3
+
 enum class HealthAdvice { PENDING, GOOD, MODERATE, LONG, LOUD, BOTH }
 
 data class UsageBar(
@@ -175,6 +233,10 @@ data class UsageBar(
     val avgVolume: Int? = null,
     val sessions: Int = 0,
     val isCurrent: Boolean = false,
+    /** 仅按天保存姿态统计。日视图的小时柱没有这项数据。 */
+    val posture: PostureStats? = null,
+    val previousWearSec: Int? = null,
+    val previousVolume: Int? = null,
 )
 
 data class PeriodSummary(
@@ -197,6 +259,8 @@ data class PeriodSummary(
     val bars: List<UsageBar>,
     val advice: HealthAdvice,
     val posture: PostureStats,
+    val previousPosture: PostureStats,
+    val previousVolume: Int?,
 ) {
     val deltaPercent: Int?
         get() {
@@ -213,22 +277,27 @@ internal fun volumeTier(percent: Int): Int = when {
 }
 
 /** 将快照按日 / 周 / 月聚合供界面渲染 */
-internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, currentHour: Int = -1): PeriodSummary {
-    val today = snapshot.today
+internal fun summarizeUsage(
+    snapshot: UsageSnapshot, period: UsagePeriod, currentHour: Int = -1, monthsBack: Int = 0,
+): PeriodSummary {
+    val offset = if (period == UsagePeriod.MONTH) monthsBack.coerceIn(0, MONTH_WINDOWS - 1) else 0
+    val end = snapshot.today.minusDays(offset.toLong() * MONTH_DAYS)
     val windowDays = when (period) {
         UsagePeriod.DAY -> 1
         UsagePeriod.WEEK -> 7
-        UsagePeriod.MONTH -> 30
+        UsagePeriod.MONTH -> MONTH_DAYS
     }
-    val start = today.minusDays((windowDays - 1).toLong())
+    val start = end.minusDays((windowDays - 1).toLong())
     val dates = List(windowDays) { i -> start.plusDays(i.toLong()) }
     val curDays = dates.mapNotNull { snapshot.days[it] }
 
-    // 仅保留最近 30 天数据：日、周可与上一周期对照，月度不做环比
-    val prevWear = if (period == UsagePeriod.MONTH) 0 else {
-        val prevStart = start.minusDays(windowDays.toLong())
-        (0 until windowDays).sumOf { i -> snapshot.days[prevStart.plusDays(i.toLong())]?.wearSec ?: 0 }
+    // 紧邻且等长的上一个周期。最早一个月已到保留边界，没有可比较的基线。
+    val previousByDay = dates.map {
+        if (offset == MONTH_WINDOWS - 1) null else snapshot.days[it.minusDays(windowDays.toLong())]
     }
+    val previous = previousByDay.filterNotNull()
+    val prevWear = previous.sumOf { it.wearSec }
+    val prevSamples = previous.sumOf { it.volSamples }
 
     val totalWearSec = curDays.sumOf { it.wearSec }
     val activeDays = curDays.count { it.wearSec > 0 }
@@ -262,10 +331,10 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
     }
 
     val bars = if (period == UsagePeriod.DAY) {
-        val d = snapshot.days[today]
+        val d = snapshot.days[end]
         List(24) { h ->
             UsageBar(
-                date = today,
+                date = end,
                 hour = h,
                 wearSec = d?.hourlySec?.get(h) ?: 0,
                 avgVolume = d?.hourlyAvgVolume(h),
@@ -273,14 +342,17 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
             )
         }
     } else {
-        dates.map { date ->
+        dates.mapIndexed { index, date ->
             val d = snapshot.days[date]
             UsageBar(
                 date = date,
                 wearSec = d?.wearSec ?: 0,
                 avgVolume = d?.avgVolume,
                 sessions = d?.sessions ?: 0,
-                isCurrent = date == today,
+                isCurrent = date == snapshot.today,
+                posture = d?.posture?.takeIf { it.trackedSec > 0 },
+                previousWearSec = previousByDay[index]?.wearSec,
+                previousVolume = previousByDay[index]?.avgVolume,
             )
         }
     }
@@ -299,7 +371,7 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
     return PeriodSummary(
         period = period,
         startDate = start,
-        endDate = today,
+        endDate = end,
         totalWearSec = totalWearSec,
         previousWearSec = prevWear.takeIf { it > 0 },
         dailyAvgSec = dailyAvgSec,
@@ -313,10 +385,12 @@ internal fun summarizeUsage(snapshot: UsageSnapshot, period: UsagePeriod, curren
         bars = bars,
         advice = advice,
         posture = curDays.fold(PostureStats()) { sum, day -> sum + day.posture },
+        previousPosture = previous.fold(PostureStats()) { sum, day -> sum + day.posture },
+        previousVolume = if (prevSamples == 0) null else (previous.sumOf { it.volSum }.toDouble() / prevSamples).roundToInt(),
     )
 }
 
-/** 本地文件持久化：原子写入，仅保留最近 30 天 */
+/** 本地文件持久化：原子写入，读写与内存使用同一保留窗口。 */
 internal class UsageStore(private val file: File) {
     fun load(today: LocalDate = LocalDate.now()): Map<LocalDate, DailyUsage> {
         if (!file.exists()) return emptyMap()
@@ -349,7 +423,7 @@ internal class UsageStore(private val file: File) {
     }.getOrDefault(false)
 
     companion object {
-        const val RETENTION_DAYS = 30
+        const val RETENTION_DAYS = MONTH_DAYS * MONTH_WINDOWS
     }
 }
 

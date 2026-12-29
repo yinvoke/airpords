@@ -140,4 +140,44 @@ class UsageDisplayTest {
         compose.onNodeWithText(compose.activity.getString(R.string.usage_advice_moderate)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.usage_advice_good)).assertDoesNotExist()
     }
+
+    @Test fun monthlyHistorySupportsDraggingAndShowsPreviousPeriodWithoutMixingDays() {
+        val today = LocalDate.of(2026, 12, 29)
+        val days = (0 until 90).associate { i ->
+            val date = today.minusDays(i.toLong())
+            val recent = i < 30
+            val pose = PostureStats(1000, if (recent) 600 else 300, 500,
+                angles = if (recent) PostureAngles(1000, 400, 100, 21000, 5000)
+                else PostureAngles(1000, 200, 300, 12000, -3000))
+            date to DailyUsage(date, wearSec = if (recent) 2400 else 1200, posture = pose)
+        }
+        val flow = MutableStateFlow(UsageSnapshot(days, today = today))
+        compose.setContent {
+            PodsTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    UsageContent(flow, true, {}, {}) { PostureTrends(it) }
+                }
+            }
+        }
+        val res = compose.activity
+        fun control(id: Int) = compose.onNodeWithContentDescription(res.getString(id))
+        compose.onNodeWithText(res.getString(R.string.usage_period_month)).performClick()
+        control(R.string.usage_card_time).performScrollTo().performTouchInput { swipe(centerRight, centerLeft, 400) }
+        compose.onNodeWithText("11/30 ·", substring = true).assertExists()
+        control(R.string.usage_older).performScrollTo().performClick()
+        control(R.string.usage_older).performClick()
+        control(R.string.usage_older).assertIsNotEnabled()
+        control(R.string.usage_newer).performClick()
+        control(R.string.usage_newer).performClick()
+        control(R.string.usage_newer).assertIsNotEnabled()
+        compose.onNodeWithText(res.getString(R.string.posture_month_delta, 30, 20, -20)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(res.getString(R.string.posture_down_days, 30, 30)).assertExists()
+        compose.onNodeWithText(res.getString(R.string.posture_tilt_days, 3, 30, 0)).assertExists()
+        control(R.string.posture_tilt).performScrollTo().performTouchInput { swipe(centerRight, centerLeft, 400) }
+        control(R.string.posture_down).assert(SemanticsMatcher("date") {
+            it.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription].startsWith("11/30")
+        })
+        control(R.string.posture_down).performScrollTo().performTouchInput { swipe(centerLeft, centerRight, 400) }
+        compose.onNodeWithText("12/29 ·", substring = true).assertExists()
+    }
 }

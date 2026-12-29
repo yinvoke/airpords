@@ -38,6 +38,8 @@ internal data class HeadScene(
     val found: Boolean,
     /** 校准只示范一次低头停住，和来电时连续点头的节奏不同。 */
     val holdBow: Boolean = false,
+    /** 左歪校准时测到的侧倾幅度。镜像示范，头朝屏幕左侧歪。 */
+    val leftTilt: Int? = null,
     val progress: Int? = null,
 )
 
@@ -86,6 +88,8 @@ private class HeadMotion {
     /** 转向画面右边为正 */
     var yaw = 0f
         private set
+    var roll = 0f
+        private set
     /** 箭头的深浅，0 到 1；[forward] 是下、右，[backward] 是上、左 */
     var forward = 0f
         private set
@@ -104,16 +108,19 @@ private class HeadMotion {
 
     fun step(dt: Float, scene: HeadScene, live: HeadLive, still: Boolean) {
         now += dt
-        if (live.moving) followedAt = now
+        val left = scene.leftTilt
+        if (live.moving || (left ?: 0) >= 4) followedAt = now
         // 用户停下来以后过一会儿再接着演示
-        val follow = scene.found || scene.demo == null || now - followedAt < 1f
+        val follow = scene.found || (scene.demo == null && left == null) || now - followedAt < 1f
         if (follow) clock = -0.3f else clock += dt
         if (clock >= DEMO_ROUND) clock -= DEMO_ROUND
         if (scene.demo != null && scene.demo != axis && arrows < 0.05f) axis = scene.demo
 
         var toPitch = 0f
         var toYaw = 0f
+        var toRoll = 0f
         if (follow) {
+            if (left != null) toRoll = -left.coerceAtMost(32).toFloat()
             // 实际点头的幅度不大，放大一点才看得清
             toPitch = (live.nod * 1.4f).coerceIn(-22f, 28f)
             toYaw = (live.turn * 1.4f).coerceIn(-36f, 36f)
@@ -123,10 +130,11 @@ private class HeadMotion {
                 toPitch /= far
                 toYaw /= far
             }
-        } else if (scene.holdBow) {
-            // 向下看、停一秒、慢慢回正。
+        } else if (scene.holdBow || left != null) {
+            // 低头或歪头、停一秒、慢慢回正。
             val phase = ((clock - 0.3f) / 0.75f).coerceIn(0f, 1f) - ((clock - 2.1f) / 0.75f).coerceIn(0f, 1f)
-            toPitch = if (still) 25f else 14f * (1 - cos(PI.toFloat() * phase))
+            val amplitude = if (still) 25f else 14f * (1 - cos(PI.toFloat() * phase))
+            if (left != null) toRoll = -amplitude else toPitch = amplitude
         } else if (!still && clock in 0f..DEMO_BEAT * 2) {
             val turn = 2 * PI.toFloat() * clock / DEMO_BEAT
             if (scene.demo == HeadGesture.NOD) toPitch = NOD_DEGREES * (1 - cos(turn)) / 2 else toYaw = SHAKE_DEGREES * sin(turn)
@@ -135,6 +143,7 @@ private class HeadMotion {
         val ease = 1 - exp(-dt * if (follow) 16f else 26f)
         pitch += (toPitch - pitch) * ease
         yaw += (toYaw - yaw) * ease
+        roll += (toRoll - roll) * ease
 
         val speed = if (dt == 0f || follow) 0f else ((if (axis == HeadGesture.NOD) pitch else yaw) - before) / dt / 90f
         val soft = 1 - exp(-dt * 14f)
@@ -149,7 +158,7 @@ private class HeadMotion {
 private fun DrawScope.drawHead(m: HeadMotion, scene: HeadScene, p: Palette, u: Float) {
     val cx = size.width / 2
     val stage = Offset(cx, 134 * u)
-    drawFigure(p, stage, u, m.pitch, m.yaw)
+    drawFigure(p, stage, u, m.pitch, m.yaw, m.roll)
     scene.progress?.let { progress ->
         val radius = 120 * u
         drawCircle(p.track, radius, stage, style = Stroke(4 * u))
@@ -174,7 +183,7 @@ private fun DrawScope.drawHead(m: HeadMotion, scene: HeadScene, p: Palette, u: F
             drawPath(path, p.ink, alpha = m.arrows * strength, style = Stroke(4.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         arrow(1f, m.forward)
-        if (!scene.holdBow) arrow(-1f, m.backward)
+        if (!scene.holdBow && scene.leftTilt == null) arrow(-1f, m.backward)
     }
 
     if (m.check > 0.01f) {

@@ -5,7 +5,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -65,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yin.podsdroid.HealthAdvice
 import com.yin.podsdroid.PeriodSummary
-import com.yin.podsdroid.PostureStats
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UsageBar
 import com.yin.podsdroid.UsagePeriod
@@ -89,10 +86,11 @@ fun ColumnScope.UsageContent(
     enabled: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
     onClearUsage: () -> Unit,
-    posture: @Composable (PostureStats) -> Unit = {},
+    posture: @Composable (PeriodSummary) -> Unit = {},
 ) {
     val snapshot by usageFlow.collectAsStateWithLifecycle()
     var period by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
+    var monthsBack by rememberSaveable { mutableStateOf(0) }
     var chartTab by rememberSaveable { mutableStateOf(UsageChartTab.DURATION) }
     var selectedBar by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
@@ -107,7 +105,7 @@ fun ColumnScope.UsageContent(
             delay((60 - now.second) * 1000L)
         }
     }
-    val summary = remember(snapshot, period, currentHour) { summarizeUsage(snapshot, period, currentHour) }
+    val summary = remember(snapshot, period, currentHour, monthsBack) { summarizeUsage(snapshot, period, currentHour, monthsBack) }
     val safeSelected = selectedBar?.takeIf { it in summary.bars.indices }
 
     if (confirmClear) {
@@ -157,7 +155,14 @@ fun ColumnScope.UsageContent(
     }
     PeriodSwitcher(period) {
         period = it
+        monthsBack = 0
         selectedBar = null
+    }
+    if (period == UsagePeriod.MONTH) {
+        MonthRange(summary, monthsBack) {
+            monthsBack = it
+            selectedBar = null
+        }
     }
 
     // 1. 听力健康：1×2 核心指标 + 统一「时长 / 音量」交互图卡 + 内嵌健康建议
@@ -171,10 +176,10 @@ fun ColumnScope.UsageContent(
             chartTab = it
             selectedBar = null
         },
-        onSelectBar = { idx -> selectedBar = if (selectedBar == idx) null else idx },
+        onSelectBar = { selectedBar = it },
     )
 
-    posture(summary.posture)
+    posture(summary)
 
     LocalStorageNotice(
         recordedDays = snapshot.recordedDays,
@@ -287,26 +292,25 @@ private fun PeriodSwitcher(selected: UsagePeriod, onSelect: (UsagePeriod) -> Uni
 @Composable
 private fun HealthKpiRow(summary: PeriodSummary) {
     val p = LocalPalette.current
-    val highMin = (summary.highVolSec / 60.0).roundToInt()
     val loudWarn = summary.highVolSec >= 10 * 60
     val delta = summary.deltaPercent
     val vsLabel = when (summary.period) {
         UsagePeriod.DAY -> stringResource(R.string.usage_vs_yesterday)
         UsagePeriod.WEEK -> stringResource(R.string.usage_vs_prev_week)
-        UsagePeriod.MONTH -> ""
+        UsagePeriod.MONTH -> stringResource(R.string.usage_vs_prev_month)
     }
 
     val useSub = if (summary.period == UsagePeriod.DAY) {
         if (summary.sessions > 0 || summary.totalWearSec > 0) {
             val base = if (summary.sessions > 0) stringResource(R.string.usage_sessions_count, summary.sessions) else formatDurationPrecise(summary.totalWearSec)
-            if (delta != null) "$base · $vsLabel ${signedPercent(delta)}" else base
+            if (delta != null) "$base\n$vsLabel ${signedPercent(delta)}" else base
         } else {
             stringResource(R.string.usage_empty_short)
         }
     } else {
         if (summary.totalWearSec > 0) {
             val base = stringResource(R.string.usage_daily_avg_inline, formatDurationPrecise(summary.dailyAvgSec))
-            if (delta != null) "$base · $vsLabel ${signedPercent(delta)}" else base
+            if (delta != null) "$base\n$vsLabel ${signedPercent(delta)}" else base
         } else {
             stringResource(R.string.usage_empty_short)
         }
@@ -321,7 +325,7 @@ private fun HealthKpiRow(summary: PeriodSummary) {
     ) {
         // 左：使用时长
         KpiTile(Modifier.weight(1f).fillMaxHeight()) {
-            Text(stringResource(R.string.usage_card_time), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
+            Text(stringResource(R.string.usage_card_time), Modifier.heightIn(min = 18.dp), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
             Spacer(Modifier.height(10.dp))
             DurationKpiValue(summary.totalWearSec)
             Spacer(Modifier.height(8.dp))
@@ -329,7 +333,7 @@ private fun HealthKpiRow(summary: PeriodSummary) {
         }
         // 右：平均音量
         KpiTile(Modifier.weight(1f).fillMaxHeight()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.usage_card_volume), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
                 summary.avgVolume?.let { vol -> VolumeBadge(vol) }
             }
@@ -348,8 +352,12 @@ private fun HealthKpiRow(summary: PeriodSummary) {
                 Text("—", style = Ds.Num.copy(fontSize = 25.sp), color = p.ink3)
             }
             Spacer(Modifier.height(8.dp))
+            if (summary.period == UsagePeriod.MONTH && summary.avgVolume != null && summary.previousVolume != null) {
+                Text(stringResource(R.string.usage_volume_delta, summary.avgVolume - summary.previousVolume), style = Ds.Foot, color = p.ink2)
+            }
             if (summary.avgVolume != null && summary.peakVolume != null) {
-                val highText = stringResource(R.string.usage_high_vol_inline, formatDurationCompact(highMin))
+                val highText = if (summary.highVolSec == 0) stringResource(R.string.usage_no_loud)
+                else stringResource(R.string.usage_high_vol_inline, formatDurationPrecise(summary.highVolSec))
                 Text(
                     buildAnnotatedString {
                         append(stringResource(R.string.usage_peak_inline, summary.peakVolume))
@@ -386,7 +394,6 @@ private fun KpiTile(modifier: Modifier = Modifier, content: @Composable ColumnSc
             .clip(Ds.InnerShape)
             .background(p.surface)
             .padding(horizontal = Ds.s4, vertical = 18.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
         content = content,
     )
 }
@@ -420,7 +427,7 @@ private fun HealthChartCard(
     tab: UsageChartTab,
     selectedBar: Int?,
     onTab: (UsageChartTab) -> Unit,
-    onSelectBar: (Int) -> Unit,
+    onSelectBar: (Int?) -> Unit,
 ) {
     val p = LocalPalette.current
     val view = LocalView.current
@@ -518,10 +525,32 @@ private fun HealthChartCard(
             tab = tab,
             selectedBar = selectedBar,
             onSelect = { idx ->
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                if (idx != selectedBar) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onSelectBar(idx)
             },
         )
+
+        if (summary.period == UsagePeriod.MONTH) {
+            val previous = if (tab == UsageChartTab.DURATION) {
+                val seconds = if (activeBar == null) summary.previousWearSec else activeBar.previousWearSec
+                seconds?.let { formatDurationPrecise(it) }
+            } else {
+                val volume = if (activeBar == null) summary.previousVolume else activeBar.previousVolume
+                volume?.let { stringResource(R.string.posture_percent, it) }
+            }
+            val comparable = if (tab == UsageChartTab.DURATION) summary.previousWearSec != null else summary.previousVolume != null
+            if (comparable) {
+                Row(Modifier.padding(horizontal = Ds.s5).padding(bottom = Ds.s3), verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.width(24.dp).height(2.dp)) {
+                        drawLine(p.ink2, Offset.Zero, Offset(size.width, 0f), 1.5.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+                    }
+                    Spacer(Modifier.width(Ds.s2))
+                    val label = if (activeBar == null) R.string.usage_previous_total else R.string.usage_previous_day
+                    Text(stringResource(label, previous ?: stringResource(R.string.posture_empty)), style = Ds.Foot, color = p.ink2)
+                }
+            }
+        }
 
         // 空状态或音量三档对应块
         if (tab == UsageChartTab.DURATION && summary.totalWearSec == 0) {
@@ -546,12 +575,15 @@ private fun UsageBarChart(
     summary: PeriodSummary,
     tab: UsageChartTab,
     selectedBar: Int?,
-    onSelect: (Int) -> Unit,
+    onSelect: (Int?) -> Unit,
 ) {
     val p = LocalPalette.current
     val bars = summary.bars
-    val maxDurationMin = remember(bars) {
-        val raw = bars.maxOfOrNull { it.wearSec / 60f } ?: 0f
+    val maxDurationMin = remember(bars, summary.period) {
+        val raw = bars.maxOfOrNull {
+            val previous = if (summary.period == UsagePeriod.MONTH) it.previousWearSec ?: 0 else 0
+            maxOf(previous, it.wearSec) / 60f
+        } ?: 0f
         when {
             raw <= 60f -> 60f
             raw <= 120f -> 120f
@@ -585,13 +617,10 @@ private fun UsageBarChart(
                 Modifier
                     .fillMaxWidth()
                     .height(126.dp)
-                    .pointerInput(bars, tab) {
-                        detectTapGestures { offset ->
-                            if (bars.isEmpty() || size.width <= 0) return@detectTapGestures
-                            val idx = ((offset.x / size.width) * bars.size).toInt().coerceIn(0, bars.lastIndex)
-                            onSelect(idx)
-                        }
-                    },
+                    .inspectChart(
+                        summary, stringResource(if (tab == UsageChartTab.DURATION) R.string.usage_card_time else R.string.usage_card_volume),
+                        selectedBar, onSelect,
+                    ),
             ) {
                 val topPad = 18.dp.toPx()
                 val bottomY = size.height - 1.dp.toPx()
@@ -618,7 +647,7 @@ private fun UsageBarChart(
                 // 30 天用平滑曲线折线图；日/周用柱状图
                 if (summary.period == UsagePeriod.MONTH) {
                     val count = bars.size.coerceAtLeast(2)
-                    val padX = 6.dp.toPx()
+                    val padX = size.width / (2f * count)
                     val stepX = (size.width - padX * 2f) / (count - 1).coerceAtLeast(1)
                     val strokeW = 2.4.dp.toPx()
 
@@ -700,6 +729,20 @@ private fun UsageBarChart(
                                 }
                             }
                         }
+                    }
+
+                    // 上个 30 天周期使用同一纵轴。缺记录的天留空，不连到零。
+                    var last: Offset? = null
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+                    bars.forEachIndexed { index, bar ->
+                        val ratio = if (tab == UsageChartTab.DURATION) bar.previousWearSec?.let { it / 60f / maxDurationMin }
+                        else bar.previousVolume?.let { it / 100f }
+                        val point = ratio?.let { Offset(padX + index * stepX, bottomY - plotH * it) }
+                        if (point != null) {
+                            last?.let { drawLine(p.ink2, it, point, 1.5.dp.toPx(), pathEffect = dash) }
+                            drawCircle(p.ink2, if (selectedBar == index) 3.dp.toPx() else 1.dp.toPx(), point)
+                        }
+                        last = point
                     }
 
                     // 选中某一天时画纵向参考线与高亮点
@@ -810,7 +853,7 @@ private fun UsageBarChart(
 }
 
 @Composable
-private fun ChartXAxis(summary: PeriodSummary, selectedBar: Int?) {
+internal fun ChartXAxis(summary: PeriodSummary, selectedBar: Int?) {
     val p = LocalPalette.current
     val todayText = stringResource(R.string.usage_today_short)
     when (summary.period) {
@@ -844,7 +887,7 @@ private fun ChartXAxis(summary: PeriodSummary, selectedBar: Int?) {
                 indices.forEach { idx ->
                     val bar = bars[idx]
                     val isLast = idx == bars.lastIndex
-                    val label = if (isLast) todayText else bar.date?.let { "${it.monthValue}/${it.dayOfMonth}" }.orEmpty()
+                    val label = if (bar.isCurrent) todayText else bar.date?.let { "${it.monthValue}/${it.dayOfMonth}" }.orEmpty()
                     Text(
                         label,
                         style = Ds.Foot.copy(
@@ -1055,7 +1098,7 @@ internal fun formatDurationPrecise(seconds: Int): String = when {
 }
 
 @Composable
-private fun barSlotTitle(bar: UsageBar, period: UsagePeriod): String = when (period) {
+internal fun barSlotTitle(bar: UsageBar, period: UsagePeriod): String = when (period) {
     UsagePeriod.DAY -> {
         val h = bar.hour ?: 0
         stringResource(R.string.usage_hour_slot, h, (h + 1) % 24)
