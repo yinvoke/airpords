@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 
 /** 一只耳机的「预计可用」 */
 sealed interface EarTime {
-    /** 按现在的模式还能用多久。0 是不足半小时 */
+    /** 按现在的模式还能用多久。0 表示不足 [MIN_ESTIMATE_MINUTES] 分钟 */
     data class Left(val minutes: Int) : EarTime
     /** 第一次用，要戴一段时间才能预估 */
     data object Learning : EarTime
@@ -215,11 +215,15 @@ internal class DischargeCurve(model: String?) {
     }
 }
 
-/** 半小时一档，0 表示不足半小时。跨过 30 分钟边界立即切换，不沿用上档。 */
+internal const val MIN_ESTIMATE_MINUTES = 10
+
+/** 一小时起每 15 分钟一档，最后一小时细到 10 分钟。与上次相差超过四分之三档才换，避免来回跳。 */
 internal fun shownMinutes(minutes: Double, last: Int?): Int {
-    if (minutes < 30) return 0
-    if (last != null && last >= 30 && abs(minutes - last) <= 22.5) return last
-    return (minutes / 30).roundToInt() * 30
+    if (minutes < MIN_ESTIMATE_MINUTES) return 0
+    val step = if (minutes < 60) MIN_ESTIMATE_MINUTES else 15
+    // 跨过一小时后，只能沿用新档位也有的值，不能把 50 分钟留到一小时以上。
+    if (last != null && last > 0 && last % step == 0 && abs(minutes - last) <= step * .75) return last
+    return (minutes / step).roundToInt() * step
 }
 
 /** 一只耳机此刻的样子。只有戴着、没充电时 [active] 才为 true */

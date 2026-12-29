@@ -75,20 +75,34 @@ class BatteryTimeTest {
         }
     }
 
-    @Test fun roundsAndHolds() {
+    @Test fun roundsToQuarterHoursAndHoldsNearBoundaries() {
+        assertEquals(60, shownMinutes(67.49, null))
+        assertEquals(75, shownMinutes(67.5, null))
+        assertEquals(135, shownMinutes(137.0, null))
+        assertEquals(195, shownMinutes(200.0, null))
+        assertEquals(210, shownMinutes(198.75, 210))
+        assertEquals(195, shownMinutes(198.74, 210))
+        assertEquals(195, shownMinutes(206.25, 195))
+        assertEquals(210, shownMinutes(206.26, 195))
+    }
+
+    @Test fun lastHourUsesTenMinuteStepsAndCrossesCutoffsImmediately() {
         assertEquals(0, shownMinutes(9.9, null))
-        assertEquals(0, shownMinutes(29.99, 30))
-        assertEquals(30, shownMinutes(30.0, 0))
-        assertEquals(30, shownMinutes(44.9, null))
-        assertEquals(60, shownMinutes(45.0, null))
-        assertEquals(60, shownMinutes(52.0, null))
-        assertEquals(210, shownMinutes(200.0, null))
-        assertEquals(210, shownMinutes(188.0, 210))
-        assertEquals(180, shownMinutes(187.0, 210))
+        assertEquals(0, shownMinutes(9.99, 10))
+        assertEquals(10, shownMinutes(10.0, 0))
+        assertEquals(20, shownMinutes(18.0, null))
+        assertEquals(30, shownMinutes(27.0, null))
+        assertEquals(40, shownMinutes(44.9, null))
+        assertEquals(50, shownMinutes(45.0, null))
+        assertEquals(60, shownMinutes(52.5, 60))
+        assertEquals(50, shownMinutes(52.49, 60))
+        assertEquals(60, shownMinutes(59.99, 50))
+        assertEquals(60, shownMinutes(60.0, 50))
     }
 
     private val saved = mutableMapOf<Boolean, String>()
-    private fun timer() = BatteryTimer({ _, left -> saved[left] }, { _, left, v -> saved[left] = v }) { _, _ -> }
+    private fun timer(store: MutableMap<Boolean, String> = saved) =
+        BatteryTimer({ _, left -> store[left] }, { _, left, v -> store[left] = v }) { _, _ -> }
     private val inEar = AapMessage.EarDetection(PodPlacement.IN_EAR, PodPlacement.IN_EAR)
 
     private fun state(left: Int, right: Int, charging: Boolean = false, ear: AapMessage.EarDetection? = inEar, mode: Int = 2) = UiState(
@@ -161,6 +175,20 @@ class BatteryTimeTest {
         assertTrue(t.update(state(80, 80), now)!!.left.time is EarTime.Left)
     }
 
+    @Test fun eachEarAndModeUsesItsOwnRemainingTimeStep() {
+        val t = timer()
+        val now = t.use(100, 60, 0)
+        t.update(state(60, 60, charging = true), now)
+        val estimate = t.update(state(50, 8), now)!!
+        assertEquals(EarTime.Left(135), estimate.left.time)
+        assertEquals(EarTime.Left(20), estimate.right.time)
+        assertEquals(135, estimate.left.byMode!![DischargeCurve.ANC])
+        assertEquals(20, estimate.right.byMode!![DischargeCurve.ANC])
+        // 右耳切到关闭降噪能多用一档，提前算出的结果和实际切换一致。
+        assertEquals(30, estimate.right.byMode[0])
+        assertEquals(EarTime.Left(30), t.update(state(50, 8, mode = 1), now)!!.right.time)
+    }
+
     @Test fun earsAreSeparate() {
         val t = timer()
         val now = t.use(100, 80, 0)
@@ -229,23 +257,24 @@ class BatteryTimeTest {
     @Test fun timeOffEarIsNotCounted() {
         val t = timer()
         var now = t.use(100, 80, 0)
-        val before = t.update(state(80, 80), now)
+        // 和同样读到 79%、但立即恢复的结果比，排除电量变化和上次显示档位的影响。
+        val expected = timer(saved.toMutableMap()).update(state(79, 79), now)!!
         val out = AapMessage.EarDetection(PodPlacement.OUT_OF_EAR, PodPlacement.OUT_OF_EAR)
         t.update(state(80, 80, ear = out), now)
         now += 5 * 3_600_000
-        assertEquals(before, t.update(state(79, 79), now))
+        assertEquals(expected, t.update(state(79, 79), now))
     }
 
     @Test fun disabledSettingPausesAndHidesEstimate() {
         val t = timer()
         var now = t.use(100, 80, 0)
-        val before = t.update(state(80, 80), now)!!
-        assertTrue(before.left.time is EarTime.Left)
+        assertTrue(t.update(state(80, 80), now)!!.left.time is EarTime.Left)
+        val expected = timer(saved.toMutableMap()).update(state(79, 79), now)!!
         // 关闭开关后返回 null，且关着期间的时间不计入放电统计
         assertNull(t.update(state(80, 80).copy(settings = Settings(batteryTime = false)), now))
         now += 5 * 3_600_000
         assertNull(t.update(state(79, 79).copy(settings = Settings(batteryTime = false)), now))
         // 重新开启后立刻恢复估算，没有被关闭期间的 5 小时拉偏
-        assertEquals(before, t.update(state(79, 79), now))
+        assertEquals(expected, t.update(state(79, 79), now))
     }
 }
