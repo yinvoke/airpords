@@ -140,6 +140,8 @@ data class AapState(
     val battery: AapMessage.Battery? = null,
     val earPreference: Boolean? = null,
     val ear: AapMessage.EarDetection? = null,
+    /** 本次连接的佩戴变化次数，用来区分重复包和被 StateFlow 合并的摘戴。 */
+    val earRevision: Int = 0,
     /** 主耳是不是左耳；耳机没报过为 null */
     val primaryLeft: Boolean? = null,
     /** 耳机声明的能力；没收到能力包为 null */
@@ -166,6 +168,9 @@ data class AapState(
         controls = controls - Aap.Ctl.EAR_DETECTION,
         controls2 = controls2 - Aap.Ctl.EAR_DETECTION,
     )
+
+    internal fun reported(msg: AapMessage.EarDetection) =
+        if (msg == ear) this else copy(ear = msg, earRevision = earRevision + 1)
 
     val reportedMode get() = controls[Aap.Ctl.LISTENING_MODE]?.let(ListeningMode::of)
     // 中途回包保留在 controls 供诊断和超时回退使用，不能抢走最后一次点击的选中态。
@@ -629,7 +634,7 @@ class AapClient(
             is AapMessage.EarDetection -> {
                 if (_state.value.ear != msg) diagnostics.ear(msg)
                 log("← 入耳 主=${msg.primary.name} 副=${msg.secondary.name}")
-                _state.update { it.copy(ear = msg) }
+                _state.update { if (socket === s) it.reported(msg) else it }
             }
             is AapMessage.Capabilities -> {
                 if (_state.value.capabilities != msg) diagnostics.capabilities(msg.summary())

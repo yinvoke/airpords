@@ -61,6 +61,20 @@ class FormSubmitTest {
         assertFalse(form.contains("_captcha"))
     }
 
+    @Test fun configurationFollowsDeviceSelectionIndependentlyOfLogsAndPictures() {
+        val config = Settings().settingsSummary(smartScanActive = true, widgetGlass = false)
+        val deviceOnly = sample.copy(device = config, logs = "")
+        val logsOnly = sample.copy(device = "")
+        for (pictures in listOf(emptyList(), listOf(byteArrayOf(42)))) {
+            val withDevice = deviceOnly.multipart("b", pictures).decodeToString()
+            assertTrue(config in withDevice)
+            assertFalse(sample.logs in withDevice)
+            val withoutDevice = logsOnly.multipart("b", pictures).decodeToString()
+            assertTrue(sample.logs in withoutDevice)
+            assertFalse("smartScanPreference" in withoutDevice)
+        }
+    }
+
     @Test fun binaryImagesAreIntactAndLogComesLast() {
         val jpeg = byteArrayOf(-1, -40, 0, 13, 10, -1, -39)
         for (count in 1..3) {

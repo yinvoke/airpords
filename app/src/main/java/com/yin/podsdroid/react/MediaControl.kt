@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import com.yin.podsdroid.feedback.Diagnostics.Event
+import com.yin.podsdroid.react.MediaPort.Playback
 
 /**
  * 用系统的媒体按键和媒体音量控制正在播放的 App，和按耳机线控是同一条路，不需要额外权限。
@@ -20,19 +21,25 @@ class MediaControl(
     private val audio = context.getSystemService(AudioManager::class.java)
     private val sp = context.getSharedPreferences("media", Context.MODE_PRIVATE)
 
-    override fun isPlaying(): Boolean = runCatching { audio.isMusicActive && onBluetooth() }.getOrDefault(false)
+    override fun playback(): Playback = runCatching {
+        when {
+            !onBluetooth() -> Playback.NO_BLUETOOTH
+            audio.isMusicActive -> Playback.PLAYING
+            else -> Playback.IDLE
+        }
+    }.getOrDefault(Playback.UNKNOWN)
 
     private fun onBluetooth() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in BLUETOOTH_OUTPUTS }
 
     override fun pause() = key(KeyEvent.KEYCODE_MEDIA_PAUSE)
     override fun play() = key(KeyEvent.KEYCODE_MEDIA_PLAY)
 
-    private fun key(code: Int) {
+    private fun key(code: Int): Boolean {
         val t = SystemClock.uptimeMillis()
-        runCatching {
+        return runCatching {
             audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
             audio.dispatchMediaKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
-        }.onFailure { log("发送媒体按键失败: $it") }
+        }.onFailure { log("发送媒体按键失败: $it") }.isSuccess
     }
 
     override fun duck(): Boolean = runCatching { ducker.duck() }
