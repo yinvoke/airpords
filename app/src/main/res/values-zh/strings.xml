@@ -526,6 +526,7 @@
     <string name="posture_empty">—</string>
     <string name="posture_total">有效采样 %1$s</string>
     <string name="posture_monitor">姿态监测</string>
+    <string name="posture_checking">正在检查耳机的动作数据，请保持佩戴。</string>
     <string name="posture_note">每分钟采样 %1$d 秒。%2$d 分钟内每轮都测到同一姿势时提醒，摘下耳机后停止。</string>
     <string name="posture_calibrate">校准头部姿态</string>
     <string name="posture_calibration_note">校准后每分钟采样 %1$d 秒，其余时间暂停采样以节省电量。角度仅供参考。</string>
@@ -561,7 +562,7 @@
     <string name="posture_done_note">现在可以放松回正，头部姿态监测已开启。</string>
     <string name="posture_retry_title">再试一次</string>
     <string name="posture_angles">上轮平均 · 低头 %1$d° · %2$s</string>
-    <string name="posture_no_data">未收到头部动作数据，请重新佩戴后再试。</string>
+    <string name="posture_no_data">未读到有效的头部动作数据，请重新佩戴后再试。</string>
     <string name="posture_retry">请调整耳机佩戴稳固后，再试一次。</string>
     <string name="posture_connect">连接并戴上耳机后，可监测低头和歪头时长。</string>
     <string name="posture_limited">兼容模式下无法监测头部姿态。</string>

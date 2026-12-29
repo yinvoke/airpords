@@ -40,7 +40,11 @@ class FeedbackControlsTest {
         smartScan = {}, batteryTime = {}, dismissLimited = {}, checkUpdate = {}, reset = {},
         ringCase = {}, prepareCase = {}, recordPlace = {}, resolvePlaceName = {},
         homeLayout = {}, headGestures = {}, practiceHead = {}, headLearned = {},
-        monitorPosture = { posture.value = if (it) PostureLive(PosturePhase.LEVEL) else PostureLive() },
+        monitorPosture = { posture.value = if (it) PostureLive(PosturePhase.CHECKING) else PostureLive() },
+        calibratePosture = {
+            assertEquals(PosturePhase.READY, posture.value.phase)
+            posture.value = PostureLive(PosturePhase.LEVEL)
+        },
     )
 
     private fun render() {
@@ -52,21 +56,64 @@ class FeedbackControlsTest {
     private fun label(id: Int) = compose.activity.getString(id)
     private fun tap(id: Int) = compose.onNodeWithText(label(id)).performScrollTo().performClick()
 
-    @Test fun postureGuideReturnsToUsageAndLeavesTrackingOnOnlyAfterSuccess() {
+    private fun openUsageWithHeadphones() {
         state.value = state.value.copy(aap = state.value.aap.copy(
             ear = AapMessage.EarDetection(PodPlacement.IN_EAR, PodPlacement.IN_EAR),
         ))
         render()
         tap(R.string.page_usage)
+    }
+
+    private fun checkMotion() {
+        tap(R.string.posture_monitor)
+        compose.onNodeWithText(label(R.string.posture_checking)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.posture_prepare)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.posture_start)).assertDoesNotExist()
+    }
+
+    @Test fun unavailableMotionNeverOpensCalibrationAndCanBeRetriedOrCancelled() {
+        openUsageWithHeadphones()
+        checkMotion()
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.NO_DATA) }
+        compose.onNodeWithText(label(R.string.posture_no_data)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.posture_start)).assertDoesNotExist()
+        checkMotion()
+        tap(R.string.posture_monitor)
+        compose.runOnIdle { assertEquals(PosturePhase.OFF, posture.value.phase) }
+        checkMotion()
+        compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+        compose.runOnIdle { assertEquals(PosturePhase.OFF, posture.value.phase) }
+    }
+
+    @Test fun leavingPreparationRequiresANewCheck() {
+        openUsageWithHeadphones()
+        checkMotion()
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.READY) }
+        compose.onNodeWithText(label(R.string.posture_prepare)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+        compose.runOnIdle { assertEquals(PosturePhase.OFF, posture.value.phase) }
+        checkMotion()
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.READY) }
+        compose.onNodeWithText(label(R.string.posture_start)).assertExists()
+        // 摘戴、换耳或断连时仓库会停止本次监测。
+        compose.runOnIdle { posture.value = PostureLive() }
+        compose.onNodeWithText(label(R.string.posture_start)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.posture_monitor)).assertExists()
+    }
+
+    @Test fun postureGuideReturnsToUsageAndLeavesTrackingOnOnlyAfterSuccess() {
+        openUsageWithHeadphones()
         // 中文横轴也叫「今日」，只点击周期选择器。
         compose.onNode(hasText(label(R.string.usage_period_day)) and hasClickAction()).performScrollTo().performClick()
-        tap(R.string.posture_monitor)
+        checkMotion()
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.READY) }
         tap(R.string.posture_start)
         compose.onNodeWithText(compose.activity.getString(R.string.posture_countdown, 3)).assertIsDisplayed()
         compose.onNodeWithContentDescription(label(R.string.back)).performClick()
         compose.waitForIdle()
         assertFalse(posture.value.active)
-        tap(R.string.posture_monitor)
+        checkMotion()
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.READY) }
         tap(R.string.posture_start)
         compose.runOnIdle { posture.value = PostureLive(PosturePhase.BOW) }
         compose.onNodeWithText(label(R.string.posture_bow)).assertIsDisplayed()

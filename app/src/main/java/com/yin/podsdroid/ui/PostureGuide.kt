@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
@@ -48,7 +47,8 @@ import kotlinx.coroutines.flow.StateFlow
 internal fun PostureGuide(
     state: UiState,
     posture: StateFlow<PostureLive>,
-    onMonitor: (Boolean) -> Unit,
+    onStart: () -> Unit,
+    onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
     val live by posture.collectAsStateWithLifecycle()
@@ -58,11 +58,8 @@ internal fun PostureGuide(
     val bow = live.phase == PosturePhase.BOW
     val left = live.phase == PosturePhase.LEFT
     val done = live.phase == PosturePhase.TRACKING
-    val waiting = !live.active
-    LifecycleResumeEffect(Unit) {
-        // 用户切到后台时不能拿一个随意的姿势当平视基准。校准成功后才继续后台统计。
-        onPauseOrDispose { if (posture.value.calibrating) onMonitor(false) }
-    }
+    if (live.phase == PosturePhase.OFF || live.phase == PosturePhase.CHECKING) return
+    val waiting = live.phase == PosturePhase.READY
     LaunchedEffect(live.phase) {
         if (bow || left || done) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         if (done) {
@@ -126,12 +123,12 @@ internal fun PostureGuide(
             LessonPill(stringResource(R.string.posture_down), bow, left || done, completed)
             LessonPill(stringResource(R.string.posture_left), left, done, completed)
         }
-        if (waiting && ready) {
+        if ((waiting || !live.active) && ready) {
             Spacer(Modifier.height(Ds.s8))
             PrimaryButton(
-                stringResource(if (live.phase == PosturePhase.OFF) R.string.posture_start else R.string.retry),
+                stringResource(if (waiting) R.string.posture_start else R.string.retry),
                 Modifier.padding(horizontal = Ds.Margin),
-            ) { onMonitor(true) }
+            ) { if (waiting) onStart() else onRetry() }
             Hint(stringResource(R.string.posture_calibration_note, POSTURE_WINDOW_SEC))
         }
     }

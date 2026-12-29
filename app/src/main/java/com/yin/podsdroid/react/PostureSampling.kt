@@ -5,11 +5,27 @@ import com.yin.podsdroid.aap.MotionSample
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal const val POSTURE_WINDOW_SEC = 6
 private const val PERIOD_MS = 60_000L
 private const val WINDOW_MS = POSTURE_WINDOW_SEC * 1_000L
+
+/** 留出依次尝试三种启动指令的时间。只接受连续、时间戳递增的有效读数，试读不参与校准和统计。 */
+internal suspend fun checkPostureMotion(motion: Flow<MotionSample>): Boolean = withTimeoutOrNull(6_000L) {
+    var previous = 0L
+    var count = 0
+    motion.firstOrNull { sample ->
+        count = when {
+            !PostureDetector.usable(sample) -> 0
+            sample.atUs - previous !in 1..PostureDetector.MAX_GAP_US -> 1
+            else -> count + 1
+        }
+        previous = sample.atUs
+        count >= 3
+    } != null
+} ?: false
 
 /**
  * 校准完成后让用户先回正。仅在采样窗口订阅动作流，休息时也不收其他功能的动作。
