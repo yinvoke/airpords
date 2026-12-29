@@ -215,13 +215,12 @@ internal class DischargeCurve(model: String?) {
     }
 }
 
-internal const val MIN_ESTIMATE_MINUTES = 10
+internal const val MIN_ESTIMATE_MINUTES = 20
 
-/** 一小时起每 15 分钟一档，最后一小时细到 10 分钟。与上次相差超过四分之三档才换，避免来回跳。 */
+/** 全程按 20 分钟一档取整。相差超过四分之三档才换，低于最低档时立即返回 0。 */
 internal fun shownMinutes(minutes: Double, last: Int?): Int {
-    if (minutes < MIN_ESTIMATE_MINUTES) return 0
-    val step = if (minutes < 60) MIN_ESTIMATE_MINUTES else 15
-    // 跨过一小时后，只能沿用新档位也有的值，不能把 50 分钟留到一小时以上。
+    val step = MIN_ESTIMATE_MINUTES
+    if (minutes < step) return 0
     if (last != null && last > 0 && last % step == 0 && abs(minutes - last) <= step * .75) return last
     return (minutes / step).roundToInt() * step
 }

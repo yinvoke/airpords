@@ -75,29 +75,26 @@ class BatteryTimeTest {
         }
     }
 
-    @Test fun roundsToQuarterHoursAndHoldsNearBoundaries() {
-        assertEquals(60, shownMinutes(67.49, null))
-        assertEquals(75, shownMinutes(67.5, null))
-        assertEquals(135, shownMinutes(137.0, null))
-        assertEquals(195, shownMinutes(200.0, null))
-        assertEquals(210, shownMinutes(198.75, 210))
-        assertEquals(195, shownMinutes(198.74, 210))
-        assertEquals(195, shownMinutes(206.25, 195))
-        assertEquals(210, shownMinutes(206.26, 195))
+    @Test fun roundsToTwentyMinutesAtAllDurations() {
+        assertEquals(20, shownMinutes(29.99, null))
+        assertEquals(40, shownMinutes(30.0, null))
+        assertEquals(40, shownMinutes(49.99, null))
+        assertEquals(60, shownMinutes(50.0, null))
+        assertEquals(60, shownMinutes(69.99, null))
+        assertEquals(80, shownMinutes(70.0, null))
+        assertEquals(140, shownMinutes(137.0, null))
+        assertEquals(1180, shownMinutes(1185.0, null))
     }
 
-    @Test fun lastHourUsesTenMinuteStepsAndCrossesCutoffsImmediately() {
-        assertEquals(0, shownMinutes(9.9, null))
-        assertEquals(0, shownMinutes(9.99, 10))
-        assertEquals(10, shownMinutes(10.0, 0))
-        assertEquals(20, shownMinutes(18.0, null))
-        assertEquals(30, shownMinutes(27.0, null))
-        assertEquals(40, shownMinutes(44.9, null))
-        assertEquals(50, shownMinutes(45.0, null))
-        assertEquals(60, shownMinutes(52.5, 60))
-        assertEquals(50, shownMinutes(52.49, 60))
-        assertEquals(60, shownMinutes(59.99, 50))
-        assertEquals(60, shownMinutes(60.0, 50))
+    @Test fun holdsNearBoundariesExceptAtTwentyMinuteCutoff() {
+        assertEquals(0, shownMinutes(15.0, null))
+        assertEquals(0, shownMinutes(19.99, 20))
+        assertEquals(20, shownMinutes(20.0, 0))
+        assertEquals(40, shownMinutes(25.0, 40))
+        assertEquals(20, shownMinutes(24.99, 40))
+        assertEquals(60, shownMinutes(75.0, 60))
+        assertEquals(80, shownMinutes(75.01, 60))
+        assertEquals(140, shownMinutes(137.0, 135))
     }
 
     private val saved = mutableMapOf<Boolean, String>()
@@ -140,7 +137,9 @@ class BatteryTimeTest {
         assertTrue(t.update(state(100, 100), now)!!.left.let { it.time is EarTime.Left && it.rough })
         now = drain(100, 30, now)
         val done = t.update(state(30, 30, charging = true), now)!!.left
-        assertTrue("$done", done.full!! in 180..210 && !done.rough)
+        // 两次学习后约 213 分钟，按 20 分钟一档取整到 220。
+        assertEquals(220, done.full)
+        assertTrue("$done", !done.rough)
     }
 
     @Test fun followsModeAndWearing() {
@@ -175,18 +174,24 @@ class BatteryTimeTest {
         assertTrue(t.update(state(80, 80), now)!!.left.time is EarTime.Left)
     }
 
-    @Test fun eachEarAndModeUsesItsOwnRemainingTimeStep() {
+    @Test fun bothEarsAndAllModesUseTwentyMinuteSteps() {
         val t = timer()
         val now = t.use(100, 60, 0)
         t.update(state(60, 60, charging = true), now)
-        val estimate = t.update(state(50, 8), now)!!
-        assertEquals(EarTime.Left(135), estimate.left.time)
+        val estimate = t.update(state(50, 10), now)!!
+        assertEquals(EarTime.Left(140), estimate.left.time)
         assertEquals(EarTime.Left(20), estimate.right.time)
-        assertEquals(135, estimate.left.byMode!![DischargeCurve.ANC])
+        assertEquals(140, estimate.left.byMode!![DischargeCurve.ANC])
         assertEquals(20, estimate.right.byMode!![DischargeCurve.ANC])
+        assertTrue((estimate.left.byMode + estimate.right.byMode).all { it % 20 == 0 })
         // 右耳切到关闭降噪能多用一档，提前算出的结果和实际切换一致。
-        assertEquals(30, estimate.right.byMode[0])
-        assertEquals(EarTime.Left(30), t.update(state(50, 8, mode = 1), now)!!.right.time)
+        assertEquals(40, estimate.right.byMode[0])
+        assertEquals(EarTime.Left(40), t.update(state(50, 10, mode = 1), now)!!.right.time)
+
+        val full = fullChargeInfo("A3441", saved[true], saved[false])!!
+        assertEquals(estimate.left.full, full.leftAncMin)
+        assertEquals(estimate.right.full, full.rightAncMin)
+        assertTrue((full.leftByMode!! + full.rightByMode!!).all { it % 20 == 0 })
     }
 
     @Test fun earsAreSeparate() {
