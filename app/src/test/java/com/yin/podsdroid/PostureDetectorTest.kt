@@ -34,21 +34,28 @@ class PostureDetectorTest {
     private fun calibrate() {
         repeat(76) { assertNull(sample(0)) }
         assertEquals(PosturePhase.BOW, detector.live.phase)
-        repeat(11) { assertNull(sample(18)) }
+        repeat(21) { assertNull(sample(18)) }
         assertEquals(PosturePhase.TRACKING, detector.live.phase)
         sample(0)
     }
 
     @Test fun calibrationRequiresSteadyLevelThenForwardBend() {
         hold(2, 0)
+        assertEquals(65, detector.live.progress)
         sample(0, rate = 1f)
+        assertEquals(0, detector.live.progress)
         hold(2, 0)
         assertEquals(PosturePhase.LEVEL, detector.live.phase)
         hold(2, 0)
         hold(1, 3, 23)
         assertEquals(PosturePhase.BOW, detector.live.phase)
+        assertEquals(0, detector.live.progress)
+        repeat(11) { sample(30) }
+        assertEquals(50, detector.live.progress)
+        assertEquals(30, detector.live.downDegrees)
         hold(1, 30)
         assertEquals(PosturePhase.TRACKING, detector.live.phase)
+        assertEquals(0, detector.live.progress)
     }
 
     @Test fun mirroredEarAndUpwardGaze() {

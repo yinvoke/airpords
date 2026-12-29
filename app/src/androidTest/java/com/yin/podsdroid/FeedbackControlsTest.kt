@@ -6,6 +6,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.yin.podsdroid.aap.*
 import com.yin.podsdroid.react.HeadLive
+import com.yin.podsdroid.react.PostureLive
+import com.yin.podsdroid.react.PosturePhase
 import com.yin.podsdroid.ui.PodsActions
 import com.yin.podsdroid.ui.PodsScreen
 import com.yin.podsdroid.ui.PodsTheme
@@ -24,6 +26,7 @@ class FeedbackControlsTest {
         controls = mapOf(Aap.Ctl.LISTENING_MODE to ListeningMode.TRANSPARENCY.code),
     )))
     private val taps = mutableListOf<ListeningMode>()
+    private val posture = MutableStateFlow(PostureLive())
     private val controls = mutableListOf<Pair<Int, Int>>()
     private val actions = PodsActions(
         reconnect = {}, listeningMode = { _, target, _ ->
@@ -36,16 +39,44 @@ class FeedbackControlsTest {
         smartScan = {}, batteryTime = {}, dismissLimited = {}, checkUpdate = {}, reset = {},
         ringCase = {}, prepareCase = {}, recordPlace = {}, resolvePlaceName = {},
         homeLayout = {}, headGestures = {}, practiceHead = {}, headLearned = {},
+        monitorPosture = { posture.value = if (it) PostureLive(PosturePhase.LEVEL) else PostureLive() },
     )
 
     private fun render() {
         val logs = MutableStateFlow(emptyList<String>())
         val head = MutableStateFlow(HeadLive())
-        compose.setContent { PodsTheme { PodsScreen(state.value, logs, head, actions, true) {} } }
+        compose.setContent { PodsTheme { PodsScreen(state.value, logs, head, actions, true, posture = posture) {} } }
     }
 
     private fun label(id: Int) = compose.activity.getString(id)
     private fun tap(id: Int) = compose.onNodeWithText(label(id)).performScrollTo().performClick()
+
+    @Test fun postureGuideReturnsToUsageAndLeavesTrackingOnOnlyAfterSuccess() {
+        state.value = state.value.copy(aap = state.value.aap.copy(
+            ear = AapMessage.EarDetection(PodPlacement.IN_EAR, PodPlacement.IN_EAR),
+        ))
+        render()
+        tap(R.string.page_usage)
+        tap(R.string.usage_period_day)
+        tap(R.string.posture_monitor)
+        tap(R.string.posture_start)
+        compose.onNodeWithText(compose.activity.getString(R.string.posture_countdown, 3)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+        compose.waitForIdle()
+        assertFalse(posture.value.active)
+        tap(R.string.posture_monitor)
+        tap(R.string.posture_start)
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.BOW) }
+        compose.onNodeWithText(label(R.string.posture_bow)).assertIsDisplayed()
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.TRACKING, 31, 8) }
+        compose.onNodeWithText(label(R.string.posture_done)).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(2_500)
+        compose.onNodeWithText(compose.activity.getString(R.string.posture_angles, 31, 8)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.usage_trend_day)).assertExists()
+        tap(R.string.posture_monitor)
+        compose.waitForIdle()
+        assertFalse(posture.value.active)
+    }
 
     @After fun cleanup() {
         compose.activity.getSharedPreferences("pods", android.content.Context.MODE_PRIVATE)
