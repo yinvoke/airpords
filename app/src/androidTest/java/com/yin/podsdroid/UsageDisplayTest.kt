@@ -220,7 +220,7 @@ class UsageDisplayTest {
         val res = compose.activity
         // 切到「今日」：今日 74% 比个人历史均值 56% 高 18%，显示独立使用小结
         compose.onNode(hasText(res.getString(R.string.usage_period_day)) and hasClickAction()).performClick()
-        compose.onNodeWithText(res.getString(R.string.usage_advice_higher_vol, 18)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(res.getString(R.string.usage_advice_higher_vol, res.getString(R.string.usage_summary_day_name), 74, 18)).performScrollTo().assertIsDisplayed()
         // 点击右侧「平均音量」KPI 卡联动切换到音量趋势图，显示个人平时均值参考线
         compose.onNodeWithText(res.getString(R.string.usage_card_volume)).performScrollTo().performClick()
         compose.onNodeWithText(res.getString(R.string.usage_vol_baseline_line, 56)).performScrollTo().assertIsDisplayed()

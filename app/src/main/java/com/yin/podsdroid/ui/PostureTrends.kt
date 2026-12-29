@@ -117,15 +117,22 @@ internal fun PostureTrends(summary: PeriodSummary) {
             val trend = remember(summary.bars) { PostureTrend(summary.bars) }
             val compare = summary.period == UsagePeriod.MONTH &&
                 summary.posture.downShare != null && summary.previousPosture.downShare != null
-            if (compare || trend.downDays >= PostureTrend.MIN_DAYS || trend.tiltedDays >= PostureTrend.MIN_DAYS) {
+            val hasTrend = trend.downDays >= PostureTrend.MIN_DAYS || trend.tiltedDays >= PostureTrend.MIN_DAYS
+            if (compare || hasTrend) {
                 Spacer(Modifier.height(12.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.ghost)
-                        .padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.ghost)
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     if (compare) MonthPostureComparison(summary)
-                    TrendNote(trend)
+                    if (compare && hasTrend) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(1.dp).background(p.line))
+                    }
+                    if (hasTrend) TrendNote(trend)
                 }
             }
         }
@@ -189,10 +196,18 @@ private fun TrendNote(trend: PostureTrend) {
     val enoughDown = trend.downDays >= PostureTrend.MIN_DAYS
     val enoughTilt = trend.tiltedDays >= PostureTrend.MIN_DAYS
     if (enoughDown) {
-        Text(stringResource(R.string.posture_down_days, trend.downDays, trend.mostlyDown), style = Ds.Foot.copy(lineHeight = 18.sp), color = p.ink)
+        Text(
+            stringResource(R.string.posture_down_days, trend.downDays, trend.mostlyDown),
+            style = Ds.Foot.copy(lineHeight = 19.sp, fontFeatureSettings = "tnum"),
+            color = p.ink2,
+        )
     }
     if (enoughTilt) {
-        Text(stringResource(R.string.posture_tilt_days, PostureTrend.LEAN, trend.left, trend.right), style = Ds.Foot.copy(lineHeight = 18.sp), color = p.ink)
+        Text(
+            stringResource(R.string.posture_tilt_days, PostureTrend.LEAN, trend.left, trend.right),
+            style = Ds.Foot.copy(lineHeight = 19.sp, fontFeatureSettings = "tnum"),
+            color = p.ink2,
+        )
     }
 }
 
@@ -210,5 +225,9 @@ private fun MonthPostureComparison(summary: PeriodSummary) {
     val text = if (left != null && right != null && priorLeft != null && priorRight != null) {
         stringResource(R.string.posture_month_delta, change(down, prior), change(left, priorLeft), change(right, priorRight))
     } else stringResource(R.string.posture_month_down_delta, change(down, prior))
-    Text(text, style = Ds.Foot.copy(fontWeight = FontWeight.Medium, lineHeight = 18.sp, fontFeatureSettings = "tnum"), color = LocalPalette.current.ink)
+    Text(
+        text,
+        style = Ds.Foot.copy(fontWeight = FontWeight.Medium, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
+        color = LocalPalette.current.ink,
+    )
 }
