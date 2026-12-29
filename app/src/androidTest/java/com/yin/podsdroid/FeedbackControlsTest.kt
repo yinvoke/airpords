@@ -57,7 +57,8 @@ class FeedbackControlsTest {
         ))
         render()
         tap(R.string.page_usage)
-        tap(R.string.usage_period_day)
+        // 中文横轴也叫「今日」，只点击周期选择器。
+        compose.onNode(hasText(label(R.string.usage_period_day)) and hasClickAction()).performScrollTo().performClick()
         tap(R.string.posture_monitor)
         tap(R.string.posture_start)
         compose.onNodeWithText(compose.activity.getString(R.string.posture_countdown, 3)).assertIsDisplayed()
