@@ -23,8 +23,15 @@ class SupportInviteTest {
             assertFalse(prefs.takeSupportInvite(start))
             assertFalse(Prefs(context).takeSupportInvite(due - 1))
             assertTrue(Prefs(context).takeSupportInvite(due))
+            val saved = app.getSharedPreferences(file, 0)
+            assertTrue(saved.getBoolean("sponsor-01", false))
             assertFalse(prefs.takeSupportInvite(due))
             assertFalse(Prefs(context).takeSupportInvite(due + TimeUnit.DAYS.toMillis(30)))
+
+            // 模拟从只保存了旧标记的版本升级。
+            saved.edit().remove("sponsor-01").putBoolean("support_invited", true).apply()
+            assertFalse(Prefs(context).takeSupportInvite(due))
+            assertTrue(saved.getBoolean("sponsor-01", false))
         } finally {
             app.deleteSharedPreferences(file)
         }
