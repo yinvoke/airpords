@@ -1,6 +1,7 @@
 package com.yin.podsdroid
 
 import com.yin.podsdroid.aap.Aap
+import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.AapState
 import com.yin.podsdroid.aap.AirPodsModels
@@ -129,6 +130,24 @@ class HeadGestureTest {
             assertEquals(model, PostureSupport.UNSUPPORTED, state(model).copy(capabilities = yes).postureSupport)
         }
         assertEquals(PostureSupport.PENDING, state(null).copy(capabilities = yes).postureSupport)
+    }
+
+    @Test fun calibrationIsScopedToTheWornHeadsetAndPrimaryEar() {
+        val headset = AapState(
+            connection = AapConnection.Connected("AirPods", "first"),
+            info = AapMessage.DeviceInfo("AirPods", "A3441", "Apple", null, null, null, null, null, null, null, null),
+            motionSensor = true,
+            primaryLeft = true,
+            ear = AapMessage.EarDetection(PodPlacement.IN_EAR, PodPlacement.IN_EAR),
+        )
+        val key = checkNotNull(headset.postureKey())
+        assertNull(headset.copy(ear = AapMessage.EarDetection(PodPlacement.OUT_OF_EAR, PodPlacement.OUT_OF_EAR)).postureKey())
+        assertNull(headset.copy(connection = AapConnection.Idle).postureKey())
+        assertNull(headset.copy(motionSensor = false).postureKey())
+        assertEquals(key, headset.copy(connection = AapConnection.Connected("Renamed", "first")).postureKey())
+        assertFalse(key == headset.copy(connection = AapConnection.Connected("AirPods", "second")).postureKey())
+        assertFalse(key == headset.copy(primaryLeft = false).postureKey())
+        assertFalse(key == headset.copy(primaryLeft = null).postureKey())
     }
 
     @Test fun whichHeadsets() {

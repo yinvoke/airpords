@@ -121,10 +121,10 @@ class FeedbackControlsTest {
         compose.onNodeWithText(label(R.string.posture_bow)).assertIsDisplayed()
         compose.runOnIdle { posture.value = PostureLive(PosturePhase.LEFT) }
         compose.onNodeWithText(label(R.string.posture_left_title)).assertIsDisplayed()
-        compose.runOnIdle { posture.value = PostureLive(PosturePhase.TRACKING, 31, 8, hasReading = true) }
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.TRACKING) }
         compose.onNodeWithText(label(R.string.posture_done)).assertIsDisplayed()
         compose.mainClock.advanceTimeBy(2_500)
-        compose.onNodeWithText(compose.activity.getString(R.string.posture_angles, 31, compose.activity.getString(R.string.posture_left_angle, 8))).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.posture_monitor)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(label(R.string.usage_trend_day)).assertExists()
         tap(R.string.posture_monitor)
         compose.waitForIdle()

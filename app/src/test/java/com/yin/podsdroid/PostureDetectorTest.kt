@@ -135,6 +135,26 @@ class PostureDetectorTest {
         assertEquals(-21, detector.live.tiltDegrees)
     }
 
+    @Test fun savedCalibrationRestoresAxesWithoutReplayingSamples() {
+        sign = -1
+        calibrate(left = -20)
+        val restored = checkNotNull(PostureDetector.restore(detector.calibration()))
+        assertEquals(PosturePhase.TRACKING, restored.live.phase)
+        val angle = Math.toRadians(5.0)
+        val roll = Math.toRadians(-20.0)
+        val g = floatArrayOf((sin(angle) * cos(roll)).toFloat(), (cos(angle) * cos(roll)).toFloat(), sin(roll).toFloat())
+        assertNull(restored.add(MotionSample(0, FloatArray(3), g)))
+        assertNull(restored.add(MotionSample(500_000, FloatArray(3), g)))
+        val second = checkNotNull(restored.add(MotionSample(1_000_000, FloatArray(3), g)))
+        assertEquals(PostureAngles(1, 1, 0, 30, 20), second.angles)
+        restored.add(MotionSample(1_500_000, FloatArray(3), g, floatArrayOf(0f, 0f, -1f)))
+        assertEquals(PosturePhase.RETRY, restored.live.phase)
+        assertNull(PostureDetector.restore(null))
+        assertNull(PostureDetector.restore("0,0,1"))
+        assertNull(PostureDetector.restore(List(4) { "0,0,1" }.joinToString(",")))
+        assertNull(PostureDetector.restore("NaN,0,0,0,1,0,0,0,1,0,0,1"))
+    }
+
     @Test fun directionFollowsWearerAndIncludesSmallAnglesBelowAlertThreshold() {
         calibrate(left = -20)
         measure(1, 10, -20)
@@ -215,7 +235,8 @@ class PostureDetectorTest {
         advanceTimeBy(8_001)
         assertEquals(listOf(2000L, 8000L), updates.map { it.first })
         assertEquals(listOf(true, false), updates.map { it.second.sampling })
-        assertEquals(30, updates.last().second.downDegrees)
+        assertEquals(PostureLive(PosturePhase.TRACKING), updates.last().second)
+        assertEquals(30, history.single().angles.meanDown)
         assertEquals(12, samples)
         advanceTimeBy(53_999)
         assertEquals(12, samples)

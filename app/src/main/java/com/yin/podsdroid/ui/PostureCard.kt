@@ -9,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -27,11 +26,12 @@ import com.yin.podsdroid.UiState
 import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.postureSupport
-import com.yin.podsdroid.react.PostureDetector
 import com.yin.podsdroid.react.PostureLive
 import com.yin.podsdroid.react.PosturePhase
 import com.yin.podsdroid.worn
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun PostureCard(
@@ -42,11 +42,16 @@ internal fun PostureCard(
 ) {
     val p = LocalPalette.current
     val connected = state.aap.connection is AapConnection.Connected
+    // 前台只关心开关与校准步骤。后台每分钟的采样开始、结束无需刷新开关。
+    val phase by remember(posture) { posture.map { it.phase }.distinctUntilChanged() }
+        .collectAsStateWithLifecycle(initialValue = posture.value.phase)
+    val live = PostureLive(phase)
+    val enabled = state.settings.postureEnabled || phase == PosturePhase.TRACKING
     val notice = when {
         state.limited -> R.string.posture_limited
         !connected -> null
         else -> when (state.aap.postureSupport) {
-            PostureSupport.PENDING -> R.string.posture_unconfirmed
+            PostureSupport.PENDING -> if (state.settings.postureEnabled) null else R.string.posture_unconfirmed
             PostureSupport.UNSUPPORTED -> R.string.posture_unsupported
             PostureSupport.SUPPORTED -> null
         }
@@ -72,45 +77,22 @@ internal fun PostureCard(
     }
 
     val stats = summary.posture
-    val live by posture.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val unavailable = when {
         !connected -> R.string.posture_connect
         !worn(state.aap.ear) -> R.string.posture_not_worn_note
         else -> null
     }
-    val showStats = live.phase == PosturePhase.TRACKING && unavailable == null
+    val canBrowse = state.settings.postureCalibrated || stats.trackedSec > 0
     var notify by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         notify = Notifications.canRemindPosture(context)
         onPauseOrDispose {}
     }
 
-    // 分区标题行：开启监测时右侧显示柔和运行指示与累计时长
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Ds.Margin + Ds.s3)
-            .padding(top = Ds.s6, bottom = Ds.s2),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(R.string.posture_caption), Modifier.weight(1f), style = Ds.Label, color = p.ink2)
-        if (showStats) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(6.dp).background(p.on, Ds.FullShape))
-                Text(
-                    if (stats.trackedSec > 0) stringResource(R.string.posture_total, formatDurationPrecise(stats.trackedSec))
-                    else stringResource(R.string.posture_status_active),
-                    style = Ds.Foot.copy(fontFeatureSettings = "tnum"),
-                    color = p.ink2,
-                )
-            }
-        }
-    }
-
+    Caption(stringResource(R.string.posture_caption))
     val title = stringResource(R.string.posture_monitor)
-    if (!showStats) {
-        // 关闭 / 未连接 / 未佩戴：精致双段卡片（功能概览头 + 清晰开关行）
+    if (!enabled) {
         val statusTag = when {
             !connected -> stringResource(R.string.posture_status_disconnected)
             !worn(state.aap.ear) -> stringResource(R.string.posture_status_not_worn)
@@ -119,6 +101,7 @@ internal fun PostureCard(
             else -> stringResource(R.string.usage_off)
         }
         val introBody = when {
+            canBrowse -> stringResource(R.string.posture_off_body)
             !connected -> stringResource(R.string.posture_connect)
             !worn(state.aap.ear) -> stringResource(R.string.posture_wear_body)
             else -> stringResource(R.string.posture_off_body)
@@ -151,51 +134,30 @@ internal fun PostureCard(
                 }
             }
             RowLine()
-            if (unavailable != null && !live.active) {
+            if (unavailable != null && !canBrowse && !live.active) {
                 BaseRow(title, note = stringResource(unavailable)) {
                     DisabledSwitchIndicator()
                 }
             } else {
-                val note = postureStatusNote(live)
+                val note = if (phase == PosturePhase.OFF && !canBrowse) stringResource(R.string.posture_note) else postureStatusNote(phase)
                 ToggleRow(title, live.active, note, onChange = onMonitor)
             }
         }
         return
     }
 
-    // 已开启监测：1. 顶部实时状态与开关卡  2. 1×2 独立指标双卡  3. 独立趋势卡片
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        ToggleRow(title, live.active, postureStatusNote(live), onChange = onMonitor)
+        ToggleRow(title, true, postureStatusNote(phase), onChange = onMonitor)
+        if (!live.active && unavailable == null && state.aap.postureSupport == PostureSupport.SUPPORTED) {
+            RowLine()
+            LinkRow(stringResource(R.string.posture_calibrate)) { onMonitor(true) }
+        }
         if (!notify) {
             RowLine()
             LinkRow(stringResource(R.string.posture_muted), stringResource(R.string.go_settings)) {
                 KeepAlive.openNotificationSettings(context)
             }
         }
-    }
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Ds.Margin)
-            .padding(top = Ds.s3)
-            .height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(Ds.s3),
-    ) {
-        PostureKpiCard(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            down = true,
-            measured = stats.trackedSec > 0,
-            seconds = stats.downSec,
-            count = stats.longDown,
-        )
-        PostureKpiCard(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            down = false,
-            measured = stats.trackedSec > 0,
-            seconds = stats.tiltSec,
-            count = stats.longTilt,
-        )
     }
 
     if (stats.trackedSec > 0) {
@@ -206,20 +168,11 @@ internal fun PostureCard(
 }
 
 @Composable
-private fun postureStatusNote(live: PostureLive): String = when (live.phase) {
-    PosturePhase.OFF -> stringResource(R.string.posture_note)
+private fun postureStatusNote(phase: PosturePhase): String? = when (phase) {
     PosturePhase.CHECKING -> stringResource(R.string.posture_checking)
-    PosturePhase.READY -> stringResource(R.string.posture_calibrate)
-    PosturePhase.LEVEL -> stringResource(R.string.posture_calibrate)
-    PosturePhase.BOW -> stringResource(R.string.posture_bow)
-    PosturePhase.LEFT -> stringResource(R.string.posture_left_title)
-    PosturePhase.TRACKING -> when {
-        live.sampling -> stringResource(R.string.posture_sampling)
-        live.hasReading -> stringResource(R.string.posture_angles, live.downDegrees, tiltLabel(live.tiltDegrees))
-        else -> stringResource(R.string.posture_waiting)
-    }
     PosturePhase.NO_DATA -> stringResource(R.string.posture_no_data)
     PosturePhase.RETRY -> stringResource(R.string.posture_retry)
+    else -> null
 }
 
 @Composable
@@ -273,54 +226,6 @@ private fun DisabledSwitchIndicator() {
                 .size(24.dp)
                 .clip(Ds.FullShape)
                 .background(p.surface.copy(alpha = 0.75f)),
-        )
-    }
-}
-
-@Composable
-private fun PostureKpiCard(
-    modifier: Modifier = Modifier,
-    down: Boolean,
-    measured: Boolean,
-    seconds: Int,
-    count: Int,
-) {
-    val p = LocalPalette.current
-    Column(
-        modifier
-            .heightIn(min = 114.dp)
-            .shadow(
-                if (p.dark) 0.dp else 20.dp, Ds.InnerShape, clip = false,
-                ambientColor = Color(0x66000000), spotColor = Color(0x66000000),
-            )
-            .clip(Ds.InnerShape)
-            .background(p.surface)
-            .padding(horizontal = Ds.s4, vertical = 16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(34.dp).clip(Ds.FullShape).background(p.ghost),
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(Modifier.size(28.dp)) {
-                    drawFigure(p, center, size.width / 224f, if (down) 35f else 0f, if (down) 36f else 0f, if (down) 0f else 26f)
-                }
-            }
-            Spacer(Modifier.width(9.dp))
-            Column {
-                Text(stringResource(if (down) R.string.posture_down else R.string.posture_tilt), style = Ds.Label, color = p.ink)
-                val degrees = if (down) PostureDetector.DOWN else PostureDetector.TILT
-                Text(stringResource(R.string.posture_threshold, degrees), style = Ds.Foot.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), color = p.ink2)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        if (measured) DurationKpiValue(seconds)
-        else Text(stringResource(R.string.posture_empty), style = Ds.Num.copy(fontSize = 25.sp), color = p.ink3)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            stringResource(R.string.posture_count, PostureDetector.MINUTES, count),
-            style = Ds.Foot.copy(fontWeight = if (count > 0) FontWeight.Medium else FontWeight.Normal, fontFeatureSettings = "tnum"),
-            color = if (count > 0) p.warn else p.ink2,
         )
     }
 }

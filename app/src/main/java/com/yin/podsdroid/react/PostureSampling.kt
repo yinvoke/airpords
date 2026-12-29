@@ -29,7 +29,7 @@ internal suspend fun checkPostureMotion(motion: Flow<MotionSample>): Boolean = w
 
 /**
  * 校准完成后让用户先回正。仅在采样窗口订阅动作流，休息时也不收其他功能的动作。
- * 每轮发布一次均值。手机休眠错过的窗口不补采，不用定时唤醒或持有唤醒锁。
+ * 每轮只累计一次统计。手机休眠错过的窗口不补采，不用定时唤醒或持有唤醒锁。
  */
 internal suspend fun samplePosture(
     detector: PostureDetector,
@@ -56,12 +56,7 @@ internal suspend fun samplePosture(
         }
         if (!detector.live.active) return detector.live.phase
         if (!received) return PosturePhase.NO_DATA
-        publish(PostureLive(
-            phase = PosturePhase.TRACKING,
-            downDegrees = stats.angles.meanDown ?: 0,
-            tiltDegrees = stats.angles.meanTilt ?: 0,
-            hasReading = stats.trackedSec > 0,
-        ))
+        publish(PostureLive(PosturePhase.TRACKING))
         val result = reminders.finish(start, stats)
         if (result.trackedSec > 0) record(result)
         delay(PERIOD_MS - WINDOW_MS)

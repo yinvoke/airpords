@@ -86,7 +86,7 @@ class UsageDisplayTest {
         node(R.string.posture_monitor).assertExists()
         compose.runOnIdle { live.value = PostureLive(PosturePhase.TRACKING, sampling = true) }
         node(R.string.posture_week).assertExists()
-        compose.runOnIdle { live.value = PostureLive(PosturePhase.TRACKING, hasReading = true) }
+        compose.runOnIdle { live.value = PostureLive(PosturePhase.TRACKING) }
         node(R.string.posture_week).assertExists()
         node(R.string.posture_monitor).performScrollTo().performClick()
         collapsed()
@@ -107,6 +107,21 @@ class UsageDisplayTest {
         node(R.string.posture_unsupported).assertDoesNotExist()
         compose.runOnIdle { state.value = UiState(aap = connected) }
         node(R.string.posture_week).assertExists()
+        val enabled = Settings(postureEnabled = true, postureCalibrated = true)
+        val removed = connected.copy(ear = AapMessage.EarDetection(PodPlacement.OUT_OF_EAR, PodPlacement.OUT_OF_EAR))
+        compose.runOnIdle {
+            live.value = PostureLive()
+            state.value = UiState(aap = removed, settings = enabled)
+        }
+        node(R.string.posture_week).assertExists()
+        node(R.string.posture_status_not_worn).assertDoesNotExist()
+        compose.runOnIdle { state.value = UiState(settings = enabled) }
+        node(R.string.posture_week).assertExists()
+        compose.runOnIdle { state.value = UiState(aap = connected.copy(capabilities = null), settings = enabled) }
+        node(R.string.posture_week).assertExists()
+        compose.runOnIdle { state.value = UiState(aap = removed, settings = enabled.copy(postureEnabled = false)) }
+        collapsed()
+        node(R.string.posture_monitor).assertHasClickAction()
     }
 
     @Test fun twentyMinuteStepsDisplayWithoutExtraRounding() {
