@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -120,8 +119,6 @@ internal fun PostureCard(
                             Modifier.weight(1f),
                             style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold),
                             color = p.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                         if (statusTag != null) PosturePill(statusTag, p.ink2, p.ghost)
                     }

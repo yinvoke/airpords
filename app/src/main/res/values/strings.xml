@@ -524,7 +524,7 @@
     <string name="posture_tilt">Side tilt</string>
     <string name="posture_empty">—</string>
     <string name="posture_monitor">Posture tracking</string>
-    <string name="posture_off_title">Head down &amp; tilt habits</string>
+    <string name="posture_off_title">Posture habits</string>
     <string name="posture_off_body">Checks your head angle while worn and sends gentle reminders.</string>
     <string name="posture_wear_body">Wear your headphones for the first calibration.</string>
     <string name="posture_status_disconnected">Not connected</string>
