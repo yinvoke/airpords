@@ -66,6 +66,9 @@ data class Settings(
     val headGestures: Boolean = false,
     /** 点头和摇头都学会过：「头部姿势」页不再一进来就教 */
     val headLearned: Boolean = false,
+    /** 用户的开关选择与当前是否正在采样分开保存。 */
+    val postureEnabled: Boolean = false,
+    val postureCalibrated: Boolean = false,
 ) {
     fun showOnHome(item: HomeItem): Boolean = item !in hiddenHomeItems
     val isHomeCustomDefault: Boolean get() = homeLayout == HomeLayout.MIXED && hiddenHomeItems.isEmpty() && homeOrder == HomeItem.entries
@@ -82,7 +85,9 @@ class Prefs(context: Context) {
             decodeHomeOrder(sp.getString(K_HOME_ORDER, null)),
             decodeHiddenHome(sp.getString(K_HIDDEN_HOME, null)),
             decodeThemeMode(sp.getString(K_THEME_MODE, null)),
-            sp.getBoolean(K_HEAD, false), sp.getBoolean(K_HEAD_LEARNED, false)),
+            sp.getBoolean(K_HEAD, false), sp.getBoolean(K_HEAD_LEARNED, false),
+            postureEnabled = sp.getBoolean(K_POSTURE_ENABLED, false),
+            postureCalibrated = sp.all.keys.any { it.startsWith(K_POSTURE_FRAME) }),
     )
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
@@ -156,6 +161,34 @@ class Prefs(context: Context) {
     fun setUsageAnalysis(on: Boolean) {
         sp.edit().putBoolean(K_USAGE_ANALYSIS, on).apply()
         _settings.value = _settings.value.copy(usageAnalysis = on)
+    }
+
+    /** 旧版本只保存每日统计。升级后可浏览已有历史，收到首次校准前不会自动采集。 */
+    fun showExistingPostureHistory() {
+        if (!sp.contains(K_POSTURE_ENABLED)) setPostureEnabled(true)
+    }
+
+    fun setPostureEnabled(on: Boolean) {
+        sp.edit { putBoolean(K_POSTURE_ENABLED, on) }
+        _settings.value = _settings.value.copy(postureEnabled = on)
+    }
+
+    fun postureFrame(key: String): String? = sp.getString(K_POSTURE_FRAME + key, null)
+
+    fun savePostureFrame(key: String, frame: String) {
+        sp.edit {
+            putString(K_POSTURE_FRAME + key, frame)
+            putBoolean(K_POSTURE_ENABLED, true)
+        }
+        _settings.value = _settings.value.copy(postureEnabled = true, postureCalibrated = true)
+    }
+
+    fun clearPosture() {
+        sp.edit {
+            for (key in sp.all.keys) if (key.startsWith(K_POSTURE_FRAME)) remove(key)
+            putBoolean(K_POSTURE_ENABLED, false)
+        }
+        _settings.value = _settings.value.copy(postureEnabled = false, postureCalibrated = false)
     }
 
     fun dismissLimitedHint() {
@@ -397,6 +430,8 @@ class Prefs(context: Context) {
         private const val K_SMART_SCAN = "smart_scan"
         private const val K_BATTERY_TIME = "battery_time"
         private const val K_USAGE_ANALYSIS = "usage_analysis"
+        private const val K_POSTURE_ENABLED = "posture_enabled"
+        private const val K_POSTURE_FRAME = "posture_frame_"
         private const val K_FIRST_HOME = "first_home_ms"
         private const val SUPPORT_INVITE_ID = "sponsor-01"
         private const val K_LIMITED_HINT_DISMISSED = "limited_hint_dismissed"

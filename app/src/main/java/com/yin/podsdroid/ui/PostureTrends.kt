@@ -82,9 +82,7 @@ internal fun PostureTrends(summary: PeriodSummary) {
                 Spacer(Modifier.width(Ds.s2))
             }
             Text(
-                if (bar == null) stringResource(R.string.posture_share)
-                else if (bar.posture == null) stringResource(R.string.posture_missing)
-                else stringResource(R.string.posture_total, formatDurationPrecise(stats.trackedSec)),
+                stringResource(if (bar != null && bar.posture == null) R.string.posture_missing else R.string.posture_share),
                 style = Ds.Foot.copy(fontFeatureSettings = "tnum"), color = p.ink2,
             )
         }
@@ -116,21 +114,20 @@ internal fun PostureTrends(summary: PeriodSummary) {
         if (daily) {
             Spacer(Modifier.height(6.dp))
             ChartXAxis(summary, selected)
-            Spacer(Modifier.height(12.dp))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(p.ghost)
-                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (summary.period == UsagePeriod.MONTH) MonthPostureComparison(summary)
-                TrendNote(summary)
+            val trend = remember(summary.bars) { PostureTrend(summary.bars) }
+            val compare = summary.period == UsagePeriod.MONTH &&
+                summary.posture.downShare != null && summary.previousPosture.downShare != null
+            if (compare || trend.downDays >= PostureTrend.MIN_DAYS || trend.tiltedDays >= PostureTrend.MIN_DAYS) {
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(p.ghost)
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (compare) MonthPostureComparison(summary)
+                    TrendNote(trend)
+                }
             }
-        }
-        if (summary.posture.angles.seconds < summary.posture.trackedSec) {
-            Text(stringResource(R.string.posture_legacy), Modifier.padding(top = Ds.s2), style = Ds.Foot, color = p.ink2)
         }
     }
 }
@@ -187,9 +184,8 @@ private fun ShareBars(
 }
 
 @Composable
-private fun TrendNote(summary: PeriodSummary) {
+private fun TrendNote(trend: PostureTrend) {
     val p = LocalPalette.current
-    val trend = remember(summary.bars) { PostureTrend(summary.bars) }
     val enoughDown = trend.downDays >= PostureTrend.MIN_DAYS
     val enoughTilt = trend.tiltedDays >= PostureTrend.MIN_DAYS
     if (enoughDown) {
@@ -198,9 +194,6 @@ private fun TrendNote(summary: PeriodSummary) {
     if (enoughTilt) {
         Text(stringResource(R.string.posture_tilt_days, PostureTrend.LEAN, trend.left, trend.right), style = Ds.Foot.copy(lineHeight = 18.sp), color = p.ink)
     }
-    val note = if (enoughDown && enoughTilt) stringResource(R.string.posture_days_note, PostureTrend.MINUTES)
-    else stringResource(R.string.posture_pending, PostureTrend.MINUTES, PostureTrend.MIN_DAYS)
-    Text(note, style = Ds.Foot.copy(lineHeight = 18.sp), color = p.ink2)
 }
 
 @Composable

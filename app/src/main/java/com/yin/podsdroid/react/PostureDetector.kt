@@ -21,9 +21,8 @@ data class PostureLive(
     val tiltDegrees: Int = 0,
     /** 当前校准步骤的进度，取自有效采样，耳机没报数据时不倒计时。 */
     val progress: Int = 0,
-    /** 校准后仅在实际采样时请求动作数据，间隔期只保留上一轮的均值。 */
+    /** 仅用于调度后台传感器，不在页面上显示采样状态。 */
     val sampling: Boolean = false,
-    val hasReading: Boolean = false,
 ) {
     val calibrating get() = phase.calibrating
     val needsFastMotion get() = phase == PosturePhase.CHECKING || calibrating
@@ -47,6 +46,12 @@ internal class PostureDetector {
     private lateinit var forward: Vec
     private var down = false
     private var tiltSide = 0
+
+    /** 只保存校准坐标系和耳机声明的方向，不保存试读、姿态样本或监测进度。 */
+    fun calibration(): String {
+        check(live.phase == PosturePhase.TRACKING)
+        return listOf(level, forward, side, checkNotNull(axis)).joinToString(",") { "${it.x},${it.y},${it.z}" }
+    }
 
     /** 耳机重新开始上报时，时间戳可能延续也可能归零。保留校准，丢弃上次的半秒样本。 */
     fun beginWindow() {
@@ -183,6 +188,23 @@ internal class PostureDetector {
     }
 
     companion object {
+        /** 恢复时仍会用首个样本校验两耳连线，耳机坐标系改变后不能沿用旧方向。 */
+        fun restore(saved: String?): PostureDetector? {
+            val values = saved?.split(',')?.takeIf { it.size == 12 }
+                ?.map { it.toFloatOrNull() ?: return null } ?: return null
+            val axes = values.chunked(3).map { Vec(it[0], it[1], it[2]) }
+            if (axes.any { it.length !in 0.99f..1.01f }) return null
+            val (level, forward, side, axis) = axes
+            if (abs(level.cross(forward).dot(side)) < 0.99f || abs(axis.dot(side)) < 0.64f) return null
+            return PostureDetector().also {
+                it.level = level
+                it.forward = forward
+                it.side = side
+                it.axis = axis
+                it.live = PostureLive(PosturePhase.TRACKING)
+            }
+        }
+
         const val MAX_GAP_US = 750_000L
         private val GRAVITY_RANGE = 0.8f..1.2f
 

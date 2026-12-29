@@ -112,6 +112,13 @@ internal val AapState.postureSupport: PostureSupport
 
 internal val AapState.supportsPosture get() = postureSupport == PostureSupport.SUPPORTED
 
+/** 左右主耳的坐标轴可能互为镜像，校准结果只按本机、型号和主耳复用。 */
+internal fun AapState.postureKey(): String? {
+    val headset = connection as? AapConnection.Connected ?: return null
+    if (!supportsPosture || !worn(ear)) return null
+    return "${headset.address}_${info?.modelNumber}_${primaryLeft ?: "unknown"}"
+}
+
 internal fun shouldConnect(linked: Boolean?, candidates: Int, force: Boolean) =
     candidates > 0 && (force || linked == true || (linked == null && candidates == 1))
 
@@ -459,6 +466,8 @@ class PodsRepository(private val app: Application) {
         // 启动时即清理过期记录，不依赖下一次佩戴。
         if (!prefs.settings.value.usageAnalysis) usageWrites.trySend { usageStore.clear() }
         scope.launch { watchUsage() }
+        if (usage.value.days.values.any { it.posture.trackedSec > 0 }) prefs.showExistingPostureHistory()
+        scope.launch { watchPostureWear() }
         scope.launch {
             while (true) {
                 val now = java.time.ZonedDateTime.now()
@@ -563,26 +572,46 @@ class PodsRepository(private val app: Application) {
         if (on) prefs.setUsageAnalysis(true) else clearUsage(disable = true)
     }
 
-    /** 仅本次佩戴有效。离开分析页后继续记录，但摘戴、换主耳后必须重新校准。 */
+    /** 摘戴只结束这一段采样。重新戴好后，如果主耳有匹配的校准结果就恢复间歇采样。 */
+    private suspend fun watchPostureWear() {
+        aap.state.map { it.postureKey() to it.ear }.distinctUntilChanged().collect { (key, _) ->
+            if (posture.value.phase != PosturePhase.OFF) stopPosture()
+            val settings = prefs.settings.value
+            if (key == null || clearingUsage.value || !settings.usageAnalysis || !settings.postureEnabled) return@collect
+            val detector = PostureDetector.restore(prefs.postureFrame(key)) ?: return@collect
+            postureJob = scope.launch { trackPosture(detector) }
+        }
+    }
+
     fun setPosture(on: Boolean) {
-        if (!on) return stopPosture()
-        val initial = aap.state.value
-        if (clearingUsage.value || !prefs.settings.value.usageAnalysis || posture.value.active ||
-            initial.connection !is AapConnection.Connected || !initial.supportsPosture || !worn(initial.ear)) return
+        if (!on) {
+            // 返回或切到后台只取消本次校准，不改变已开启的历史展示。
+            if (!posture.value.preparing) prefs.setPostureEnabled(false)
+            return stopPosture()
+        }
+        val settings = prefs.settings.value
+        if (clearingUsage.value || !settings.usageAnalysis || posture.value.active) return
+        val key = aap.state.value.postureKey()
+        if (key == null) {
+            if (settings.postureCalibrated || usage.value.days.values.any { it.posture.trackedSec > 0 }) {
+                prefs.setPostureEnabled(true)
+            }
+            return
+        }
 
         _posture.value = PostureLive(PosturePhase.CHECKING)
         log("姿态监测：检查耳机动作数据")
         postureJob = scope.launch {
-            launch {
-                aap.state.first {
-                    it.connection != initial.connection || it.ear != initial.ear || it.primaryLeft != initial.primaryLeft ||
-                        !it.supportsPosture
-                }
-                stopPosture()
-            }
             if (!checkPostureMotion(aap.motion)) {
                 log("姿态监测：未收到连续有效的动作数据")
                 return@launch stopPosture(PosturePhase.NO_DATA)
+            }
+            if (key != aap.state.value.postureKey()) return@launch stopPosture()
+            if (!settings.postureEnabled) {
+                PostureDetector.restore(prefs.postureFrame(key))?.let {
+                    prefs.setPostureEnabled(true)
+                    return@launch trackPosture(it)
+                }
             }
             // 准备页不占用传感器。保持对连接和佩戴状态的监听，点开始后再建立平视基准。
             _posture.value = PostureLive(PosturePhase.READY)
@@ -617,17 +646,24 @@ class PodsRepository(private val app: Application) {
             }
             calibrationTimeout.cancel()
             if (!detector.live.active) return@launch stopPosture(detector.live.phase)
-            val reason = samplePosture(detector, aap.motion, SystemClock::elapsedRealtime, { _posture.value = it }) { delta ->
-                val date = LocalDate.now()
-                usageTracker.recordPosture(date, delta)
-                _usage.value = usageTracker.snapshot(date)
-                if (delta.longDown > 0 || delta.longTilt > 0) {
-                    saveUsage(usage.value)
-                    Notifications.showPosture(app, state.value, delta)
-                }
-            }
-            stopPosture(reason)
+            if (key != aap.state.value.postureKey()) return@launch stopPosture()
+            prefs.savePostureFrame(key, detector.calibration())
+            trackPosture(detector)
         }
+    }
+
+    private suspend fun trackPosture(detector: PostureDetector) {
+        _posture.value = detector.live
+        val reason = samplePosture(detector, aap.motion, SystemClock::elapsedRealtime, { _posture.value = it }) { delta ->
+            val date = LocalDate.now()
+            usageTracker.recordPosture(date, delta)
+            _usage.value = usageTracker.snapshot(date)
+            if (delta.longDown > 0 || delta.longTilt > 0) {
+                saveUsage(usage.value)
+                Notifications.showPosture(app, state.value, delta)
+            }
+        }
+        stopPosture(reason)
     }
 
     fun calibratePosture() {
@@ -669,6 +705,7 @@ class PodsRepository(private val app: Application) {
             val deleted = usageStore.clear()
             scope.launch {
                 if (deleted) {
+                    prefs.clearPosture()
                     if (disable) prefs.setUsageAnalysis(false)
                     usageTracker.clear()
                     _usage.value = usageTracker.snapshot(LocalDate.now())
