@@ -29,12 +29,15 @@ import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +45,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -55,6 +60,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -63,8 +69,6 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +88,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -96,6 +105,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -103,6 +114,7 @@ import com.yin.podsdroid.LastPlace
 import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.update.AppUpdate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -297,27 +309,281 @@ private fun SupportBadge() {
     }
 }
 
+private val InviteEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/** 方案 A：暖意杯盏居中邀请弹窗（sponsor-01） */
 @Composable
 internal fun SupportInviteDialog(onDismiss: () -> Unit, onSupport: () -> Unit) {
     val p = LocalPalette.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = Ds.CardShape,
-        containerColor = p.surface,
-        icon = { SupportBadge() },
-        title = { Text(stringResource(R.string.support_invite_title), style = Ds.Title, textAlign = TextAlign.Center) },
-        text = { Text(stringResource(R.string.support_invite_body), style = Ds.Body, color = p.ink2) },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.support_invite_close), style = Ds.Body, color = p.ink2)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onSupport) {
-                Text(stringResource(R.string.page_support), style = Ds.Body, fontWeight = FontWeight.SemiBold)
-            }
-        },
+    val density = LocalDensity.current
+
+    val cardProgress = remember { Animatable(0f) }
+    val emblemProgress = remember { Animatable(0f) }
+    val steam1Progress = remember { Animatable(0f) }
+    val steam2Progress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        launch { cardProgress.animateTo(1f, tween(280, easing = InviteEaseOut)) }
+        launch {
+            delay(50)
+            emblemProgress.animateTo(1f, tween(340, easing = InviteEaseOut))
+        }
+        launch {
+            delay(180)
+            steam1Progress.animateTo(1f, tween(620, easing = InviteEaseOut))
+        }
+        launch {
+            delay(260)
+            steam2Progress.animateTo(1f, tween(620, easing = InviteEaseOut))
+        }
+    }
+
+    val cardBg = remember(p.dark, p.surface) {
+        if (p.dark) {
+            Brush.verticalGradient(
+                0f to Color(0xFF2A1E1C),
+                0.34f to Color(0xFF211C1C),
+                0.68f to p.surface,
+            )
+        } else {
+            Brush.verticalGradient(
+                0f to Color(0xFFFFF6F2),
+                0.34f to Color(0xFFFFFBF9),
+                0.68f to p.surface,
+            )
+        }
+    }
+    val borderColor = if (p.dark) Color(0x1CFFFFFF) else Color(0x10000000)
+
+    val primaryInteraction = remember { MutableInteractionSource() }
+    val primaryPressed by primaryInteraction.collectIsPressedAsState()
+    val primaryScale by animateFloatAsState(
+        targetValue = if (primaryPressed) 0.975f else 1f,
+        animationSpec = tween(120, easing = InviteEaseOut),
+        label = "invitePrimaryScale",
     )
+
+    val closeInteraction = remember { MutableInteractionSource() }
+    val closePressed by closeInteraction.collectIsPressedAsState()
+    val closeScale by animateFloatAsState(
+        targetValue = if (closePressed) 0.98f else 1f,
+        animationSpec = tween(120, easing = InviteEaseOut),
+        label = "inviteCloseScale",
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        val enter = cardProgress.value
+        val enterOffsetPx = with(density) { (10.dp * (1f - enter)).toPx() }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 30.dp)
+                .widthIn(max = 316.dp)
+                .graphicsLayer {
+                    alpha = enter
+                    val s = 0.94f + 0.06f * enter
+                    scaleX = s
+                    scaleY = s
+                    translationY = enterOffsetPx
+                }
+                .shadow(
+                    elevation = if (p.dark) 0.dp else 24.dp,
+                    shape = Ds.CardShape,
+                    clip = false,
+                    ambientColor = Color(0x28000000),
+                    spotColor = Color(0x28000000),
+                )
+                .clip(Ds.CardShape)
+                .background(p.surface)
+                .background(cardBg)
+                .border(0.5.dp, borderColor, Ds.CardShape)
+                .padding(start = Ds.s6, end = Ds.s6, top = 28.dp, bottom = Ds.s4),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            SupportInviteEmblem(
+                dark = p.dark,
+                emblemProgress = emblemProgress.value,
+                steam1 = steam1Progress.value,
+                steam2 = steam2Progress.value,
+            )
+            Spacer(Modifier.height(Ds.s4))
+            Text(
+                text = stringResource(R.string.support_invite_title),
+                style = Ds.Title.copy(fontSize = 19.sp, lineHeight = 25.sp, letterSpacing = (-0.3).sp),
+                color = p.ink,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.support_invite_body),
+                style = Ds.Detail.copy(fontSize = 14.5.sp, lineHeight = 23.sp),
+                color = p.ink2,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = Ds.s1),
+            )
+            Spacer(Modifier.height(Ds.s6))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Ds.Touch)
+                    .graphicsLayer {
+                        scaleX = primaryScale
+                        scaleY = primaryScale
+                        alpha = if (primaryPressed) 0.9f else 1f
+                    }
+                    .clip(Ds.FullShape)
+                    .background(p.ink)
+                    .clickable(
+                        interactionSource = primaryInteraction,
+                        indication = null,
+                        onClick = onSupport,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.page_support),
+                    style = Ds.Title.copy(fontSize = 15.5.sp, letterSpacing = (-0.15).sp),
+                    color = p.onInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .graphicsLayer {
+                        scaleX = closeScale
+                        scaleY = closeScale
+                    }
+                    .clip(Ds.FullShape)
+                    .background(if (closePressed) p.ghost else Color.Transparent)
+                    .clickable(
+                        interactionSource = closeInteraction,
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.support_invite_close),
+                    style = Ds.Body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+                    color = if (closePressed) p.ink else p.ink2,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 暖意双环咖啡杯徽章：入场时杯口热气轻柔描边升起一次后静止 */
+@Composable
+private fun SupportInviteEmblem(
+    dark: Boolean,
+    emblemProgress: Float,
+    steam1: Float,
+    steam2: Float,
+) {
+    val haloColor = if (dark) Color(0x24FF8672) else Color(0x1CEE6C5B)
+    val badgeBrush = remember(dark) {
+        if (dark) Brush.linearGradient(listOf(Color(0xFFE96D68), Color(0xFFEC8F62)))
+        else Brush.linearGradient(listOf(Color(0xFFF2726B), Color(0xFFF39464)))
+    }
+    val innerRim = if (dark) Color(0x2EFFFFFF) else Color(0x4DFFFFFF)
+
+    Box(
+        modifier = Modifier
+            .size(60.dp)
+            .graphicsLayer {
+                alpha = emblemProgress
+                val s = 0.88f + 0.12f * emblemProgress
+                scaleX = s
+                scaleY = s
+            }
+            .clip(Ds.FullShape)
+            .background(haloColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .shadow(
+                    elevation = if (dark) 0.dp else 10.dp,
+                    shape = Ds.FullShape,
+                    clip = false,
+                    ambientColor = Color(0x44F2726B),
+                    spotColor = Color(0x44F2726B),
+                )
+                .clip(Ds.FullShape)
+                .background(badgeBrush)
+                .border(0.5.dp, innerRim, Ds.FullShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(22.dp)) {
+                val sx = size.width / 24f
+                val sy = size.height / 24f
+                // 视觉居中微调（杯身 + 右侧杯柄整体略偏右，向左校正 0.7）
+                fun x(v: Float) = (v - 0.7f) * sx
+                fun y(v: Float) = v * sy
+
+                val cupStroke = Stroke(width = 1.85f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val steamStroke = Stroke(width = 1.65f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+                // 杯口热气（一次性自下而上轻盈描边）
+                fun drawSteam(x0: Float, progress: Float) {
+                    if (progress <= 0f) return
+                    val full = Path().apply {
+                        moveTo(x(x0), y(7.3f))
+                        cubicTo(x(x0), y(5.9f), x(x0 + 1.1f), y(5.5f), x(x0 + 1.1f), y(4.1f))
+                    }
+                    val partial = Path()
+                    val measure = PathMeasure().apply { setPath(full, false) }
+                    measure.getSegment(0f, measure.length * progress, partial, true)
+                    drawPath(partial, Color.White.copy(alpha = (progress * 1.4f).coerceAtMost(0.92f)), style = steamStroke)
+                }
+                drawSteam(8.8f, steam1)
+                drawSteam(12.6f, steam2)
+
+                // 极简杯身
+                val cup = Path().apply {
+                    moveTo(x(5.5f), y(10.2f))
+                    lineTo(x(16.5f), y(10.2f))
+                    lineTo(x(16.5f), y(14.5f))
+                    cubicTo(x(16.5f), y(17.54f), x(14.04f), y(20.0f), x(11.0f), y(20.0f))
+                    cubicTo(x(7.96f), y(20.0f), x(5.5f), y(17.54f), x(5.5f), y(14.5f))
+                    close()
+                }
+                drawPath(cup, Color.White, style = cupStroke)
+
+                // 杯柄
+                val handle = Path().apply {
+                    moveTo(x(16.5f), y(11.4f))
+                    lineTo(x(18.1f), y(11.4f))
+                    cubicTo(x(19.43f), y(11.4f), x(20.5f), y(12.47f), x(20.5f), y(13.8f))
+                    cubicTo(x(20.5f), y(15.13f), x(19.43f), y(16.2f), x(18.1f), y(16.2f))
+                    lineTo(x(16.3f), y(16.2f))
+                }
+                drawPath(handle, Color.White, style = cupStroke)
+
+                // 杯身小心形
+                val heart = Path().apply {
+                    moveTo(x(11.0f), y(16.9f))
+                    cubicTo(x(11.0f), y(16.9f), x(8.65f), y(15.35f), x(8.65f), y(13.85f))
+                    cubicTo(x(8.65f), y(13.1f), x(9.25f), y(12.6f), x(9.95f), y(12.6f))
+                    cubicTo(x(10.42f), y(12.6f), x(10.8f), y(12.85f), x(11.0f), y(13.22f))
+                    cubicTo(x(11.2f), y(12.85f), x(11.58f), y(12.6f), x(12.05f), y(12.6f))
+                    cubicTo(x(12.75f), y(12.6f), x(13.35f), y(13.1f), x(13.35f), y(13.85f))
+                    cubicTo(x(13.35f), y(15.35f), x(11.0f), y(16.9f), x(11.0f), y(16.9f))
+                    close()
+                }
+                drawPath(heart, Color.White.copy(alpha = 0.96f))
+            }
+        }
+    }
 }
 
 /** 「其他」页独立的彩色暖心「支持作者」卡片 */
