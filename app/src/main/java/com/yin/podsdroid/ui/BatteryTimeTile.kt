@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -192,28 +191,32 @@ private fun CapsuleSummary(
     }
 
     val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterEnd) {
-        val availPx = constraints.maxWidth
-        val fitsOneLine = measurer.measure(singleLine, CapsuleSummaryStyle, maxLines = 1, softWrap = false).size.width <= availPx
-        if (fitsOneLine) {
-            Text(
-                singleLine,
-                modifier = Modifier.fillMaxWidth(),
-                style = CapsuleSummaryStyle,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                softWrap = false,
-            )
-        } else {
-            // 极窄屏或大字号时按左右耳分行，避免「小时」或单耳文案被截断到两行
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(leftSpan, style = CapsuleSummaryStyle.copy(lineHeight = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                Text(rightSpan, style = CapsuleSummaryStyle.copy(lineHeight = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            }
+    val density = LocalDensity.current
+    val titleText = stringResource(R.string.battery_time)
+    val availPx = with(density) {
+        val titleWidth = measurer.measure(titleText, Ds.Detail, maxLines = 1, softWrap = false).size.width
+        val fixedPx = (Ds.Margin * 2 + Ds.s4 * 2 + 17.dp + Ds.s2 + Ds.s3 + Ds.s1 + 16.dp).roundToPx()
+        (LocalConfiguration.current.screenWidthDp.dp.roundToPx() - fixedPx - titleWidth).coerceAtLeast(0)
+    }
+    val fitsOneLine = measurer.measure(singleLine, CapsuleSummaryStyle, maxLines = 1, softWrap = false).size.width <= availPx
+    if (fitsOneLine) {
+        Text(
+            singleLine,
+            modifier = modifier,
+            style = CapsuleSummaryStyle,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+        )
+    } else {
+        // 极窄屏或大字号时按左右耳分行，避免「小时」或单耳文案被截断到两行
+        Column(
+            modifier,
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(leftSpan, style = CapsuleSummaryStyle.copy(lineHeight = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(rightSpan, style = CapsuleSummaryStyle.copy(lineHeight = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -234,6 +237,7 @@ private fun EarTimeValue(
     time: EarTime?,
     size: TextUnit,
     words: TextStyle,
+    maxWidth: Dp,
     modifier: Modifier = Modifier,
     valueColor: Color = LocalPalette.current.ink,
     wordsColor: Color = LocalPalette.current.ink2,
@@ -241,62 +245,60 @@ private fun EarTimeValue(
     val p = LocalPalette.current
     val text = earTimeText(time)
     val measurer = rememberTextMeasurer()
+    val availPx = with(LocalDensity.current) { maxWidth.roundToPx().coerceAtLeast(0) }
 
     if (time !is EarTime.Left || time.minutes <= 0) {
         val color = if (time is EarTime.Left) valueColor else wordsColor
         val candidates = listOf(words.fontSize, 16.sp, 14.5.sp)
-        BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
-            val availPx = constraints.maxWidth
-            val chosen = candidates.firstOrNull { fs ->
-                measurer.measure(text, words.copy(fontSize = fs), maxLines = 1, softWrap = false).size.width <= availPx
-            } ?: candidates.last()
-            Text(
-                text,
-                style = words.copy(fontSize = chosen),
-                color = color,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        return
-    }
-
-    val candidates = listOf(size to 13.sp, 25.sp to 12.5.sp, 22.sp to 12.sp, 19.sp to 11.5.sp)
-    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
-        val availPx = constraints.maxWidth
-        fun buildStyled(unitSize: TextUnit) = buildAnnotatedString {
-            append(text)
-            val unitStyle = Ds.Label.toSpanStyle().copy(
-                fontSize = unitSize,
-                color = p.ink2,
-                letterSpacing = 0.sp,
-            )
-            var i = 0
-            while (i < text.length) {
-                if (text[i].isDigit()) {
-                    i++
-                } else {
-                    val start = i
-                    while (i < text.length && !text[i].isDigit()) i++
-                    addStyle(unitStyle, start, i)
-                }
-            }
-        }
-        val (chosenNum, chosenUnit) = candidates.firstOrNull { (numFs, unitFs) ->
-            val styled = buildStyled(unitFs)
-            measurer.measure(styled, Ds.Num.copy(fontSize = numFs), maxLines = 1, softWrap = false).size.width <= availPx
+        val chosen = candidates.firstOrNull { fs ->
+            measurer.measure(text, words.copy(fontSize = fs), maxLines = 1, softWrap = false).size.width <= availPx
         } ?: candidates.last()
-
         Text(
-            buildStyled(chosenUnit),
-            style = Ds.Num.copy(fontSize = chosenNum),
-            color = valueColor,
+            text,
+            modifier,
+            style = words.copy(fontSize = chosen),
+            color = color,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
+        return
     }
+
+    val candidates = listOf(size to 13.sp, 25.sp to 12.5.sp, 22.sp to 12.sp, 19.sp to 11.5.sp)
+    fun buildStyled(unitSize: TextUnit) = buildAnnotatedString {
+        append(text)
+        val unitStyle = Ds.Label.toSpanStyle().copy(
+            fontSize = unitSize,
+            color = p.ink2,
+            letterSpacing = 0.sp,
+        )
+        var i = 0
+        while (i < text.length) {
+            if (text[i].isDigit()) {
+                i++
+            } else {
+                val start = i
+                while (i < text.length && !text[i].isDigit()) i++
+                addStyle(unitStyle, start, i)
+            }
+        }
+    }
+    val safeAvailPx = (availPx - with(LocalDensity.current) { 4.dp.roundToPx() }).coerceAtLeast(0)
+    val (chosenNum, chosenUnit) = candidates.firstOrNull { (numFs, unitFs) ->
+        val styled = buildStyled(unitFs)
+        measurer.measure(styled, Ds.Num.copy(fontSize = numFs), maxLines = 1, softWrap = false).size.width <= safeAvailPx
+    } ?: candidates.last()
+
+    Text(
+        buildStyled(chosenUnit),
+        modifier,
+        style = Ds.Num.copy(fontSize = chosenNum),
+        color = valueColor,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+    )
 }
 
 // ───────────────────────── 「预计可用」二级页 ─────────────────────────
@@ -460,11 +462,13 @@ private fun EarHeroCell(
                 }
             }
         }
+        val cellInnerWidth = (LocalConfiguration.current.screenWidthDp.dp - Ds.Margin * 2 - 1.dp) / 2 - Ds.s4 * 2
         Box(Modifier.padding(top = 6.dp).heightIn(min = 36.dp), contentAlignment = Alignment.CenterStart) {
             EarTimeValue(
                 time = time,
                 size = Ds.Num.fontSize,
                 words = Ds.Title.copy(fontSize = 18.sp),
+                maxWidth = cellInnerWidth,
                 valueColor = levelColor(level, charging = false) ?: p.ink,
                 wordsColor = wordColor,
             )

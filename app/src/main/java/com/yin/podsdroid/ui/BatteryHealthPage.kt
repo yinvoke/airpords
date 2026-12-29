@@ -137,29 +137,40 @@ private fun FullChargeTablePanel(fullCharge: FullChargeInfo) {
 
     val leftLabel = stringResource(R.string.left)
     val rightLabel = stringResource(R.string.right)
+    val headerTitle = stringResource(R.string.usage_full_modes_title)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val valueStyleStrong = Ds.Detail.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
     val titleStyleStrong = Ds.Detail.copy(fontWeight = FontWeight.SemiBold)
+    val headerStyle = Ds.Foot.copy(fontWeight = FontWeight.Medium)
     fun widest(texts: List<String>, style: TextStyle) =
         with(density) { texts.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp() }
 
-    val leftCol = maxOf(68.dp, widest(rows.mapNotNull { it.left } + leftLabel, valueStyleStrong) + Ds.s3)
-    val rightCol = maxOf(68.dp, widest(rows.mapNotNull { it.right } + rightLabel, valueStyleStrong) + Ds.s3)
+    val leftCol = maxOf(68.dp, widest(rows.mapNotNull { it.left } + leftLabel, valueStyleStrong) + 10.dp)
+    val rightCol = maxOf(68.dp, widest(rows.mapNotNull { it.right } + rightLabel, valueStyleStrong) + 10.dp)
     val room = LocalConfiguration.current.screenWidthDp.dp - Ds.Margin * 2 - 36.dp - leftCol - rightCol
     val titleWidth = widest(rows.map { it.title }, titleStyleStrong)
     val showIcons = titleWidth + 26.dp <= room
     val stacked = titleWidth > room
+    val headerFontSize = if (stacked || widest(listOf(headerTitle), headerStyle) <= room) headerStyle.fontSize else 11.sp
 
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.usage_full_modes_title), Modifier.weight(1f), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2)
+            Text(
+                headerTitle,
+                Modifier.weight(1f),
+                style = headerStyle.copy(fontSize = headerFontSize),
+                color = p.ink2,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (!stacked) {
-                Text(leftLabel, Modifier.width(leftCol), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
-                Text(rightLabel, Modifier.width(rightCol), style = Ds.Foot.copy(fontWeight = FontWeight.Medium), color = p.ink2, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                Text(leftLabel, Modifier.width(leftCol), style = headerStyle, color = p.ink2, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+                Text(rightLabel, Modifier.width(rightCol), style = headerStyle, color = p.ink2, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
             }
         }
         Column(Modifier.padding(bottom = 6.dp)) {
