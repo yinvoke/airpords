@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,6 +106,12 @@ class LastPlace(
         job?.cancel()
         job = null
         save(null)
+    }
+
+    /** 控制通道关闭可能比蓝牙断开广播早几十毫秒。只等广播触发的那次定位，不自行发起请求。 */
+    internal suspend fun awaitDisconnect() {
+        if (requestedOnConnect || job == null) delay(250)
+        if (!requestedOnConnect) job?.join()
     }
 
     private fun save(p: Place?) {

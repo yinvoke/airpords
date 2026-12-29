@@ -69,13 +69,14 @@ class PodsService : Service() {
                 }.distinctUntilChanged().collectLatest { keep ->
                     if (!keep) {
                         // 控制通道断了但耳机还连着手机（切换设备、重新握手）：等一会儿，不要让通知闪一下。
-                        // 耳机真的从手机上断开了（放回盒里、关蓝牙）就不用等，通知马上跟着消失
                         if (repo.state.value.settings.batteryNotification) {
                             var waited = 0L
                             while (waited < LINGER_MS && repo.isHeadsetLinked()) {
                                 delay(LINGER_POLL_MS)
                                 waited += LINGER_POLL_MS
                             }
+                            // 后台提前退出会让系统立即限制定位频率。只等断开定位剩余的时间，最多 8 秒。
+                            repo.awaitDisconnectPlace()
                         }
                         stopSelf()
                     }
