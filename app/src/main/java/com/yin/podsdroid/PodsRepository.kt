@@ -55,6 +55,9 @@ import com.yin.podsdroid.react.HeadGesture
 import com.yin.podsdroid.react.HeadGestures
 import com.yin.podsdroid.react.HeadLive
 import com.yin.podsdroid.react.MediaControl
+import com.yin.podsdroid.react.PostureDetector
+import com.yin.podsdroid.react.PostureLive
+import com.yin.podsdroid.react.PosturePhase
 import com.yin.podsdroid.react.Reactions
 import com.yin.podsdroid.react.Scheduler
 import com.yin.podsdroid.widget.BatteryWidget
@@ -72,6 +75,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -91,6 +95,9 @@ import java.util.Locale
 
 internal fun worn(ear: AapMessage.EarDetection?) =
     ear != null && (ear.primary == PodPlacement.IN_EAR || ear.secondary == PodPlacement.IN_EAR)
+
+internal val AapState.supportsPosture get() = AirPodsModels.canReadHead(info?.modelNumber) &&
+    capabilities?.has(Aap.Cap.HEAD_GESTURES) != false
 
 internal fun shouldConnect(linked: Boolean?, candidates: Int, force: Boolean) =
     candidates > 0 && (force || linked == true || (linked == null && candidates == 1))
@@ -311,6 +318,9 @@ class PodsRepository(private val app: Application) {
     private val _usage = MutableStateFlow(usageTracker.snapshot(LocalDate.now()))
     /** 使用分析快照。与日志一样不放进 [UiState]，采样时不触发主页、弹窗和通知重画 */
     val usage: StateFlow<UsageSnapshot> get() = _usage
+    private val _posture = MutableStateFlow(PostureLive())
+    val posture: StateFlow<PostureLive> get() = _posture
+    private var postureJob: Job? = null
 
     private val base = combine(btOn, pairedName, systemBattery, linked, support) { on, paired, sys, link, (old, known, noLocation) ->
         UiState(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, linked = link, oldSystem = old, knownLimited = known,
@@ -446,7 +456,7 @@ class PodsRepository(private val app: Application) {
         }
         scope.launch { watchEar() }
         scope.launch { watchEvents() }
-        head.start()
+        head.start(posture)
         calls.sync(prefs.settings.value.headGestures)
         scope.launch { BatteryWidget.watch(app, state, prefs) }
         scope.launch { oldSystem.collect { BatteryWidget.setModeWidgetAvailable(app, !it) } }
@@ -540,6 +550,68 @@ class PodsRepository(private val app: Application) {
         if (on) prefs.setUsageAnalysis(true) else clearUsage(disable = true)
     }
 
+    /** 仅本次佩戴有效。离开分析页后继续记录，但摘戴、换主耳后必须重新校准。 */
+    fun setPosture(on: Boolean) {
+        if (!on) return stopPosture()
+        val initial = aap.state.value
+        if (clearingUsage.value || !prefs.settings.value.usageAnalysis || posture.value.active ||
+            initial.connection !is AapConnection.Connected || !initial.supportsPosture || !worn(initial.ear)) return
+
+        val detector = PostureDetector()
+        _posture.value = detector.live
+        log("姿态监测：开始校准")
+        postureJob = scope.launch {
+            launch {
+                aap.state.first {
+                    it.connection != initial.connection || it.ear != initial.ear || it.primaryLeft != initial.primaryLeft ||
+                        !it.supportsPosture
+                }
+                stopPosture()
+            }
+            val started = SystemClock.elapsedRealtime()
+            var lastSample = started
+            launch {
+                while (true) {
+                    delay(1_000L)
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastSample >= 7_000L) return@launch stopPosture(PosturePhase.NO_DATA)
+                    if (detector.live.phase != PosturePhase.TRACKING && now - started >= 30_000L) {
+                        return@launch stopPosture(PosturePhase.RETRY)
+                    }
+                }
+            }
+            aap.motion.collect { sample ->
+                lastSample = SystemClock.elapsedRealtime()
+                val delta = detector.add(sample)
+                if (!detector.live.active) return@collect stopPosture(detector.live.phase)
+                if (detector.live.phase != posture.value.phase) {
+                    log(if (detector.live.phase == PosturePhase.BOW) "姿态监测：等待低头" else "姿态监测：校准完成")
+                }
+                _posture.value = detector.live
+                if (delta != null) {
+                    val date = LocalDate.now()
+                    usageTracker.recordPosture(date, delta)
+                    _usage.value = usageTracker.snapshot(date)
+                    if (delta.longDown > 0 || delta.longTilt > 0) {
+                        saveUsage(usage.value)
+                        Notifications.showPosture(app, state.value, delta)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopPosture(reason: PosturePhase = PosturePhase.OFF) {
+        postureJob?.cancel()
+        postureJob = null
+        if (posture.value.active) {
+            if (posture.value.phase == PosturePhase.TRACKING) saveUsage(usage.value)
+            log("姿态监测：已停止")
+        }
+        _posture.value = PostureLive(reason)
+        Notifications.cancelPosture(app)
+    }
+
     private fun saveUsage(snapshot: UsageSnapshot) {
         if (!clearingUsage.value && prefs.settings.value.usageAnalysis) {
             usageWrites.trySend { usageStore.save(snapshot.days, snapshot.today) }
@@ -556,6 +628,7 @@ class PodsRepository(private val app: Application) {
     /** 与保存共用一个先进先出队列，清除期间暂停采样，删除成功后才更新界面。 */
     fun clearUsage(disable: Boolean = false) {
         if (!clearingUsage.compareAndSet(false, true)) return
+        stopPosture()
         usageWrites.trySend {
             val deleted = usageStore.clear()
             scope.launch {

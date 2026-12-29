@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yin.podsdroid.HealthAdvice
 import com.yin.podsdroid.PeriodSummary
+import com.yin.podsdroid.PostureStats
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UsageBar
 import com.yin.podsdroid.UsagePeriod
@@ -81,13 +82,14 @@ import kotlin.math.roundToInt
 
 private enum class UsageChartTab { DURATION, VOLUME }
 
-/** 「使用分析」页：听力健康（时长与音量）+ 本地存储说明 */
+/** 「使用分析」页：听力健康、头部姿态与本地存储说明 */
 @Composable
 fun ColumnScope.UsageContent(
     usageFlow: StateFlow<UsageSnapshot>,
     enabled: Boolean,
     onToggleEnabled: (Boolean) -> Unit,
     onClearUsage: () -> Unit,
+    posture: @Composable (PostureStats) -> Unit = {},
 ) {
     val snapshot by usageFlow.collectAsStateWithLifecycle()
     var period by rememberSaveable { mutableStateOf(UsagePeriod.WEEK) }
@@ -172,13 +174,13 @@ fun ColumnScope.UsageContent(
         onSelectBar = { idx -> selectedBar = if (selectedBar == idx) null else idx },
     )
 
-    // 2. 本地存储告知与清除记录
+    posture(summary.posture)
+
     LocalStorageNotice(
         recordedDays = snapshot.recordedDays,
         onClear = { confirmClear = true },
     )
 
-    // 3. 底部醒目按钮：关闭 / 开启使用分析
     UsageToggleButton(
         enabled = enabled,
         onClick = { if (enabled) confirmDisable = true else onToggleEnabled(true) },
@@ -950,7 +952,7 @@ private fun LocalStorageNotice(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = Ds.Margin)
-            .padding(top = 56.dp)
+            .padding(top = Ds.s6)
             .clip(RoundedCornerShape(22.dp))
             .background(p.ghost)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -992,7 +994,7 @@ private fun UsageToggleButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DurationKpiValue(seconds: Int) {
+internal fun DurationKpiValue(seconds: Int) {
     val p = LocalPalette.current
     val unitStyle = SpanStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = p.ink2)
     val text = when {
@@ -1046,7 +1048,7 @@ private fun formatDurationCompact(mins: Int): String {
 }
 
 @Composable
-private fun formatDurationPrecise(seconds: Int): String = when {
+internal fun formatDurationPrecise(seconds: Int): String = when {
     seconds <= 0 -> stringResource(R.string.time_minutes, 0)
     seconds < 60 -> stringResource(R.string.usage_under_1_min)
     else -> formatDurationCompact((seconds / 60.0).roundToInt())

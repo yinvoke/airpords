@@ -1,0 +1,143 @@
+package com.yin.podsdroid.react
+
+import com.yin.podsdroid.PostureStats
+import com.yin.podsdroid.aap.MotionSample
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+enum class PosturePhase { OFF, LEVEL, BOW, TRACKING, NO_DATA, RETRY }
+
+data class PostureLive(
+    val phase: PosturePhase = PosturePhase.OFF,
+    val downDegrees: Int = 0,
+    val tiltDegrees: Int = 0,
+) {
+    val active get() = phase == PosturePhase.LEVEL || phase == PosturePhase.BOW || phase == PosturePhase.TRACKING
+}
+
+/**
+ * 以平视时的重力为零点。沿两耳连线区分侧倾，再用一次低头确定俯仰的正方向，
+ * 这样换左右主耳或没有 H2H 校正的机型都不用猜正负。静止时角度不会自动回零。
+ */
+internal class PostureDetector {
+    var live = PostureLive(PosturePhase.LEVEL)
+        private set
+    private var lastUs = -1L
+    private var windowStart = -1L
+    private var sum = Vec.ZERO
+    private var axis: Vec? = null
+    private lateinit var level: Vec
+    private lateinit var side: Vec
+    private lateinit var forward: Vec
+    private var downRun = 0
+    private var tiltRun = 0
+
+    /** 每秒结算一次，校准、信号中断和剧烈运动都不计时。 */
+    fun add(sample: MotionSample): PostureStats? {
+        val now = sample.atUs
+        if (now == lastUs) return null
+        if (now - lastUs !in 1..750_000L) resetWindow()
+        lastUs = now
+        val g = Vec(sample.gravity)
+        val ears = Vec(sample.ears)
+        if (axis?.let { it.dot(ears) < 0.9f } == true) {
+            live = PostureLive(PosturePhase.RETRY)
+            return null
+        }
+        axis = ears
+        val rate = Vec(sample.rate).length
+        if (g.length !in 0.8f..1.2f || rate > if (live.phase == PosturePhase.TRACKING) 1.4f else 0.25f) {
+            resetWindow()
+            return null
+        }
+        val unit = g.normal()
+        if (windowStart < 0 || (live.phase != PosturePhase.TRACKING && unit.dot(sum.normal()) < 0.998f)) {
+            windowStart = now
+            sum = Vec.ZERO
+        }
+        sum += unit
+        val elapsed = now - windowStart
+        when (live.phase) {
+            PosturePhase.LEVEL -> if (elapsed >= 3_000_000) {
+                level = sum.normal()
+                val lateral = ears - level * ears.dot(level)
+                if (lateral.length < 0.65f) {
+                    resetWindow()
+                    return null
+                }
+                side = lateral.normal()
+                forward = side.cross(level)
+                live = PostureLive(PosturePhase.BOW)
+                resetWindow()
+            }
+            PosturePhase.BOW -> if (elapsed >= 400_000) {
+                val bow = sum.normal()
+                val projection = bow.dot(forward)
+                // 至少低头约 12°，侧倾不能比低头更明显。
+                if (abs(projection) >= 0.21f && abs(bow.dot(side)) < abs(projection) && bow.dot(level) > 0.4f) {
+                    if (projection < 0) forward *= -1f
+                    live = PostureLive(PosturePhase.TRACKING)
+                    resetWindow()
+                }
+            }
+            PosturePhase.TRACKING -> if (elapsed >= 1_000_000) {
+                val mean = sum.normal()
+                windowStart += 1_000_000
+                sum = Vec.ZERO
+                return measure(mean)
+            }
+            else -> Unit
+        }
+        return null
+    }
+
+    private fun resetWindow() {
+        windowStart = -1L
+        downRun = 0
+        tiltRun = 0
+    }
+
+    private fun measure(g: Vec): PostureStats {
+        val pitch = atan2(g.dot(forward), g.dot(level)) * DEGREES
+        val roll = asin(g.dot(side).coerceIn(-1f, 1f)) * DEGREES
+        live = PostureLive(PosturePhase.TRACKING, pitch.coerceIn(0f, 90f).roundToInt(), abs(roll).roundToInt())
+        // 接近水平躺卧时俯仰方向不可靠。两种姿势各自计时，回正后才可再次提醒。
+        downRun = if (pitch <= 80f && pitch >= (if (downRun == 0) DOWN else DOWN - 5)) downRun + 1 else 0
+        val sameSide = (roll > 0) == (tiltRun > 0)
+        val previous = if (sameSide) abs(tiltRun) else 0
+        tiltRun = when {
+            abs(roll) < (if (previous == 0) TILT else TILT - 5) -> 0
+            roll > 0 -> previous + 1
+            else -> -previous - 1
+        }
+        return PostureStats(
+            trackedSec = 1,
+            downSec = if (downRun > 0) 1 else 0,
+            tiltSec = if (tiltRun != 0) 1 else 0,
+            longDown = if (downRun == MINUTES * 60) 1 else 0,
+            longTilt = if (abs(tiltRun) == MINUTES * 60) 1 else 0,
+        )
+    }
+
+    private data class Vec(val x: Float, val y: Float, val z: Float) {
+        constructor(v: FloatArray) : this(v[0], v[1], v[2])
+        val length get() = sqrt(dot(this))
+        fun normal() = this * (1f / length.coerceAtLeast(0.0001f))
+        fun dot(b: Vec) = x * b.x + y * b.y + z * b.z
+        fun cross(b: Vec) = Vec(y * b.z - z * b.y, z * b.x - x * b.z, x * b.y - y * b.x)
+        operator fun plus(b: Vec) = Vec(x + b.x, y + b.y, z + b.z)
+        operator fun minus(b: Vec) = Vec(x - b.x, y - b.y, z - b.z)
+        operator fun times(k: Float) = Vec(x * k, y * k, z * k)
+        companion object { val ZERO = Vec(0f, 0f, 0f) }
+    }
+
+    companion object {
+        const val DOWN = 25
+        const val TILT = 15
+        const val MINUTES = 10
+        private const val DEGREES = 57.29578f
+    }
+}
