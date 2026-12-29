@@ -13,6 +13,7 @@ import com.yin.podsdroid.react.PostureLive
 import com.yin.podsdroid.react.PosturePhase
 import com.yin.podsdroid.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.LocalDate
@@ -111,8 +112,13 @@ class UsageDisplayTest {
         val removed = connected.copy(ear = AapMessage.EarDetection(PodPlacement.OUT_OF_EAR, PodPlacement.OUT_OF_EAR))
         compose.runOnIdle {
             live.value = PostureLive()
-            state.value = UiState(aap = removed, settings = enabled)
+            state.value = UiState(aap = connected, settings = enabled)
         }
+        val chart = compose.onNodeWithContentDescription(compose.activity.getString(R.string.posture_tilt))
+        val chartBottom = chart.getUnclippedBoundsInRoot().bottom
+        assertTrue(chartBottom < node(R.string.posture_monitor).getUnclippedBoundsInRoot().top)
+        assertTrue(chartBottom < node(R.string.posture_calibrate).getUnclippedBoundsInRoot().top)
+        compose.runOnIdle { state.value = UiState(aap = removed, settings = enabled) }
         node(R.string.posture_week).assertExists()
         node(R.string.posture_status_not_worn).assertDoesNotExist()
         compose.runOnIdle { state.value = UiState(settings = enabled) }

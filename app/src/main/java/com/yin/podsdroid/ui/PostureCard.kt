@@ -143,6 +143,13 @@ internal fun PostureCard(
         return
     }
 
+    if (stats.trackedSec > 0) {
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            PostureTrends(summary)
+        }
+        Spacer(Modifier.height(Ds.s3))
+    }
+
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
         ToggleRow(title, true, postureStatusNote(phase), onChange = onMonitor)
         if (!live.active && unavailable == null && state.aap.postureSupport == PostureSupport.SUPPORTED) {
@@ -154,12 +161,6 @@ internal fun PostureCard(
             LinkRow(stringResource(R.string.posture_muted), stringResource(R.string.go_settings)) {
                 KeepAlive.openNotificationSettings(context)
             }
-        }
-    }
-
-    if (stats.trackedSec > 0) {
-        Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
-            PostureTrends(summary)
         }
     }
 }
