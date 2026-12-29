@@ -55,7 +55,8 @@ internal class PostureTrend(bars: List<UsageBar>) {
     val right = angles.count { it.tiltSum <= -it.seconds * LEAN }
 
     companion object {
-        const val MINUTES = 10
+        // 间歇采样约十轮才累计一分钟有效数据。
+        const val MINUTES = 1
         const val MIN_DAYS = 3
         const val LEAN = 3
     }

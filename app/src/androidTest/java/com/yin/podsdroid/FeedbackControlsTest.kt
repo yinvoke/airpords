@@ -22,6 +22,7 @@ class FeedbackControlsTest {
     private val address = "test-ear"
     private val state = mutableStateOf(UiState(aap = AapState(
         connection = AapConnection.Connected("AirPods", address),
+        capabilities = AapMessage.Capabilities(mapOf(Aap.Cap.HEAD_GESTURES to 1)),
         info = AapMessage.DeviceInfo("AirPods", "A3441", "Apple", null, null, null, null, null, null, null, null),
         controls = mapOf(Aap.Ctl.LISTENING_MODE to ListeningMode.TRANSPARENCY.code),
     )))
@@ -71,7 +72,7 @@ class FeedbackControlsTest {
         compose.onNodeWithText(label(R.string.posture_bow)).assertIsDisplayed()
         compose.runOnIdle { posture.value = PostureLive(PosturePhase.LEFT) }
         compose.onNodeWithText(label(R.string.posture_left_title)).assertIsDisplayed()
-        compose.runOnIdle { posture.value = PostureLive(PosturePhase.TRACKING, 31, 8) }
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.TRACKING, 31, 8, hasReading = true) }
         compose.onNodeWithText(label(R.string.posture_done)).assertIsDisplayed()
         compose.mainClock.advanceTimeBy(2_500)
         compose.onNodeWithText(compose.activity.getString(R.string.posture_angles, 31, compose.activity.getString(R.string.posture_left_angle, 8))).performScrollTo().assertIsDisplayed()

@@ -5,6 +5,17 @@ import com.yin.podsdroid.aap.MotionPacer
 import com.yin.podsdroid.aap.Sensors
 import com.yin.podsdroid.react.PostureDetector
 import com.yin.podsdroid.react.PosturePhase
+import com.yin.podsdroid.react.PostureLive
+import com.yin.podsdroid.react.PostureReminders
+import com.yin.podsdroid.react.samplePosture
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +23,7 @@ import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PostureDetectorTest {
     private val detector = PostureDetector()
     private var now = 0L
@@ -98,7 +110,7 @@ class PostureDetectorTest {
         sample(34, 24)
         assertEquals(PostureStats(500, 500, 500), hold(500, 34, 24))
         interval = Sensors.INTERVAL_US
-        assertEquals(PostureStats(100, 100, 100, 1, 1), hold(100, 34, 24))
+        assertEquals(PostureStats(100, 100, 100), hold(100, 34, 24))
     }
 
     @Test fun fastFirmwareReportsAreThinnedOnlyDuringPassiveMonitoring() {
@@ -120,13 +132,72 @@ class PostureDetectorTest {
         assertEquals(40_000, Sensors.requestedInterval(true, true, false, true))
     }
 
-    @Test fun holdsBothAxesAndNotifiesJustOnceUntilUpright() {
+    @Test fun repeatedPostureMustSpanTenMinutesWithoutMissesOrSideChanges() {
+        val reminders = PostureReminders()
+        val left = PostureStats(5, 4, 5, angles = PostureAngles(5, 5))
+        val right = left.copy(angles = PostureAngles(5, 0, 5))
+        var minute = 0L
+        fun check(s: PostureStats) = reminders.finish(minute++ * 60_000L, s)
+        repeat(10) { assertEquals(left, check(left)) }
+        assertEquals(right.copy(longDown = 1), check(right))
+        repeat(9) { assertEquals(right, check(right)) }
+        assertEquals(right.copy(longTilt = 1), check(right))
+        repeat(20) { assertEquals(right, check(right)) }
+        check(PostureStats(5))
+        repeat(10) { assertEquals(left, check(left)) }
+        minute += 1
+        repeat(10) { assertEquals(left, check(left)) }
+        check(PostureStats(3, 3, 3, angles = PostureAngles(3, 3)))
+        repeat(10) { assertEquals(left, check(left)) }
+        assertEquals(left.copy(longDown = 1, longTilt = 1), check(left))
+    }
+
+    @Test fun sixSecondsEachMinuteWithNoSamplesCollectedDuringRest() = runTest {
         calibrate()
-        assertEquals(PostureStats(599, 599, 599), hold(599, 32, 20))
-        assertEquals(PostureStats(1, 1, 1, 1, 1), hold(1, 32, 20))
-        assertEquals(PostureStats(600, 600, 600), hold(600, 32, 20))
-        assertEquals(PostureStats(3), hold(3, 0))
-        assertEquals(PostureStats(600, 600, 0, 1, 0), hold(600, 33))
+        val updates = mutableListOf<Pair<Long, PostureLive>>()
+        val history = mutableListOf<PostureStats>()
+        var samples = 0
+        val source = flow {
+            while (true) {
+                samples++
+                val rad = Math.toRadians(65.0)
+                emit(MotionSample(testScheduler.currentTime * 1000, FloatArray(3),
+                    floatArrayOf(sin(rad).toFloat(), cos(rad).toFloat(), 0f)))
+                delay(500)
+            }
+        }
+        val job = launch {
+            samplePosture(detector, source, { testScheduler.currentTime },
+                { updates += testScheduler.currentTime to it }, { history += it })
+        }
+        advanceTimeBy(8_001)
+        assertEquals(listOf(2000L, 8000L), updates.map { it.first })
+        assertEquals(listOf(true, false), updates.map { it.second.sampling })
+        assertEquals(30, updates.last().second.downDegrees)
+        assertEquals(12, samples)
+        advanceTimeBy(53_999)
+        assertEquals(12, samples)
+        runCurrent()
+        assertEquals(62_000L, updates.last().first)
+        advanceTimeBy(6_001)
+        assertEquals(24, samples)
+        assertEquals(10, history.sumOf { it.trackedSec })
+        assertEquals(10, history.sumOf { it.downSec })
+        job.cancel()
+        advanceTimeBy(120_000)
+        assertEquals(24, samples)
+    }
+
+    @Test fun missingSamplesOnlyTimeOutDuringAnActiveWindow() = runTest {
+        calibrate()
+        val source = flow<MotionSample> { delay(120_000) }
+        val job = async {
+            samplePosture(detector, source, { testScheduler.currentTime }, {}, { error("Unexpected reading") })
+        }
+        advanceTimeBy(7_999)
+        assertFalse(job.isCompleted)
+        assertEquals(PosturePhase.NO_DATA, job.await())
+        assertEquals(8_000L, testScheduler.currentTime)
     }
 
     @Test fun thresholdsResistJitterAndOppositeTiltsStartOver() {
@@ -137,7 +208,7 @@ class PostureDetectorTest {
         assertEquals(PostureStats(1), hold(1, 18, 9))
         assertEquals(PostureStats(590, 0, 590), hold(590, 0, -25))
         assertEquals(PostureStats(12, 0, 12), hold(12, 0, 25))
-        assertEquals(PostureStats(588, 0, 588, 0, 1), hold(588, 0, 25))
+        assertEquals(PostureStats(588, 0, 588), hold(588, 0, 25))
     }
 
     @Test fun movementMissingReportsAndInvalidGravityBreakContinuity() {

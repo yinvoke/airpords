@@ -58,6 +58,7 @@ import com.yin.podsdroid.react.MediaControl
 import com.yin.podsdroid.react.PostureDetector
 import com.yin.podsdroid.react.PostureLive
 import com.yin.podsdroid.react.PosturePhase
+import com.yin.podsdroid.react.samplePosture
 import com.yin.podsdroid.react.Reactions
 import com.yin.podsdroid.react.Scheduler
 import com.yin.podsdroid.widget.BatteryWidget
@@ -96,8 +97,19 @@ import java.util.Locale
 internal fun worn(ear: AapMessage.EarDetection?) =
     ear != null && (ear.primary == PodPlacement.IN_EAR || ear.secondary == PodPlacement.IN_EAR)
 
-internal val AapState.supportsPosture get() = AirPodsModels.canReadHead(info?.modelNumber) &&
-    capabilities?.has(Aap.Cap.HEAD_GESTURES) != false
+/** 型号和动作能力可能分批到达。缺失时不启动传感器，也不把未识别的连接误报为不支持。 */
+internal enum class PostureSupport { PENDING, SUPPORTED, UNSUPPORTED }
+
+internal val AapState.postureSupport: PostureSupport
+    get() = when {
+        info?.modelNumber == null -> PostureSupport.PENDING
+        !AirPodsModels.supportsPosture(info.modelNumber) -> PostureSupport.UNSUPPORTED
+        capabilities != null && !capabilities.has(Aap.Cap.HEAD_GESTURES) -> PostureSupport.UNSUPPORTED
+        motionSensor || capabilities != null -> PostureSupport.SUPPORTED
+        else -> PostureSupport.PENDING
+    }
+
+internal val AapState.supportsPosture get() = postureSupport == PostureSupport.SUPPORTED
 
 internal fun shouldConnect(linked: Boolean?, candidates: Int, force: Boolean) =
     candidates > 0 && (force || linked == true || (linked == null && candidates == 1))
@@ -570,41 +582,41 @@ class PodsRepository(private val app: Application) {
             }
             var stepStarted = SystemClock.elapsedRealtime()
             var lastSample = stepStarted
-            launch {
+            val calibrationTimeout = launch {
                 while (true) {
                     delay(1_000L)
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastSample >= 7_000L) return@launch stopPosture(PosturePhase.NO_DATA)
-                    if (detector.live.calibrating && now - stepStarted >= 30_000L) {
-                        return@launch stopPosture(PosturePhase.RETRY)
-                    }
+                    if (now - stepStarted >= 30_000L) return@launch stopPosture(PosturePhase.RETRY)
                 }
             }
-            aap.motion.collect { sample ->
+            aap.motion.first { sample ->
                 lastSample = SystemClock.elapsedRealtime()
-                val delta = detector.add(sample)
-                if (!detector.live.active) return@collect stopPosture(detector.live.phase)
+                detector.add(sample)
                 if (detector.live.phase != posture.value.phase) {
                     stepStarted = lastSample
                     when (detector.live.phase) {
                         PosturePhase.BOW -> log("姿态监测：等待低头")
                         PosturePhase.LEFT -> log("姿态监测：等待向左歪头")
-                        PosturePhase.TRACKING -> log("姿态监测：校准完成")
+                        PosturePhase.TRACKING -> log("姿态监测：校准完成，开始间歇采样")
                         else -> Unit
                     }
                 }
                 _posture.value = detector.live
-                if (delta != null) {
-                    val date = LocalDate.now()
-                    usageTracker.recordPosture(date, delta)
-                    // 统计页不在前台时沿用佩戴记录的定时快照，避免每秒复制三个月的图表数据。
-                    if (_usage.subscriptionCount.value > 0) _usage.value = usageTracker.snapshot(date)
-                    if (delta.longDown > 0 || delta.longTilt > 0) {
-                        saveUsage(usageTracker.snapshot(date))
-                        Notifications.showPosture(app, state.value, delta)
-                    }
+                !detector.live.calibrating
+            }
+            calibrationTimeout.cancel()
+            if (!detector.live.active) return@launch stopPosture(detector.live.phase)
+            val reason = samplePosture(detector, aap.motion, SystemClock::elapsedRealtime, { _posture.value = it }) { delta ->
+                val date = LocalDate.now()
+                usageTracker.recordPosture(date, delta)
+                _usage.value = usageTracker.snapshot(date)
+                if (delta.longDown > 0 || delta.longTilt > 0) {
+                    saveUsage(usage.value)
+                    Notifications.showPosture(app, state.value, delta)
                 }
             }
+            stopPosture(reason)
         }
     }
 

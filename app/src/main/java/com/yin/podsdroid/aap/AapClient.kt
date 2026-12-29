@@ -144,6 +144,8 @@ data class AapState(
     val primaryLeft: Boolean? = null,
     /** 耳机声明的能力；没收到能力包为 null */
     val capabilities: AapMessage.Capabilities? = null,
+    /** 当前连接是否声明过可解析的动作传感器。传感器列表可能分多包到达。 */
+    val motionSensor: Boolean = false,
     /** 控制命令当前值：identifier -> value */
     val controls: Map<Int, Int> = emptyMap(),
     /** 控制命令的第二个字节（少数设置用到，例如通话控制） */
@@ -257,6 +259,7 @@ class AapClient(
 
     @Volatile private var motionIntervalUs = 0
     private val motionPacer = MotionPacer()
+    private var postureIntervalUs = Sensors.POSTURE_US
     private var motionJob: Job? = null
     /** 握过手的那条通道。握手之前发的命令耳机不理 */
     private var handshaken: BluetoothSocket? = null
@@ -673,14 +676,17 @@ class AapClient(
             }
             is AapMessage.SensorList -> {
                 sensors = sensors + msg.names
+                if (msg.names.any { (id, name) -> id in Sensors.MOTION_OLD..Sensors.MOTION && name == Sensors.MOTION_NAME }) {
+                    _state.update { it.copy(motionSensor = true) }
+                }
                 msg.ears?.let { ears = it.toFloatArray() }
                 log("← 传感器 ${msg.names.entries.joinToString(" ") { "${it.key}=${it.value}" }}${msg.ears?.let { " 两耳连线 $it" }.orEmpty()}")
             }
             is AapMessage.Motion -> {
-                // 每秒几十个包，不逐个写日志；布局不认识时只留第一个包的原文
+                // 动作数据不写日志，即使布局不认识也只记录长度。
                 if (motionPackets++ == 0 && msg.samples.isEmpty()) {
                     diagnostics.record(Event.HEAD_UNKNOWN, packet.size)
-                    log("← 头部动作的格式不认识: ${packet.hex()}")
+                    log("← 头部动作的格式不认识，长度 ${packet.size}")
                 }
                 val axis = ears
                 motionSamples += msg.samples.size
@@ -689,7 +695,7 @@ class AapClient(
                 }
             }
             is AapMessage.Other -> {
-                log("← opcode 0x%02X: %s".format(msg.opcode, packet.hex()))
+                if (msg.opcode != Sensors.OPCODE) log("← opcode 0x%02X: %s".format(msg.opcode, packet.hex()))
             }
             null -> {
                 log("← ${packet.hex(48)}")
@@ -818,6 +824,7 @@ class AapClient(
     /** 请耳机开始或停止上报头部动作。很费电，用完就停。要在主线程调用 */
     fun setMotion(intervalUs: Int) {
         if (motionIntervalUs == intervalUs) return
+        val wasSampling = motionIntervalUs == Sensors.POSTURE_US
         motionIntervalUs = intervalUs
         val on = intervalUs > 0
         val s = socket
@@ -826,24 +833,28 @@ class AapClient(
             motionJob?.cancel()
             _motionFeed.value = if (on) MotionFeed.STARTING else MotionFeed.OFF
         } else if (!on) {
-            stopMotion(s)
-        } else if (_motionFeed.value == MotionFeed.ON) {
-            // 在已经确认可用的传感器上直接改间隔，不重新试探一遍服务编号。
+            stopMotion(s, wasSampling)
+        } else if (intervalUs == Sensors.POSTURE_US && motionService != 0) {
+            // 本次佩戴已校准，直接复用已验证的传感器。每分钟启停不重复探测，也不写入诊断历史。
             motionJob?.cancel()
             motionJob = scope.launch {
                 val service = motionService
-                if (!send(Sensors.setInterval(service, intervalUs), s)) return@launch
-                log("头部动作：编号 $service 请求间隔 ${intervalUs / 1000} 毫秒")
-                delay(800)
                 val before = motionSamples
-                delay(3_000)
-                val count = motionSamples - before
-                log("头部动作：调频后 3 秒收到 $count 个有效采样")
-                if (count < 5L && intervalUs == Sensors.POSTURE_US && usable(s)) {
-                    log("头部动作：低频采样不足，改为请求每秒 5 次")
-                    send(Sensors.setInterval(service, 200_000), s)
+                if (!send(Sensors.setInterval(service, postureIntervalUs), s, trace = false)) return@launch
+                _motionFeed.value = MotionFeed.ON
+                if (postureIntervalUs == Sensors.POSTURE_US) {
+                    delay(3_000)
+                    if (motionSamples - before < 4 && usable(s)) {
+                        log("头部动作：低频采样不足，改为请求每秒 5 次")
+                        postureIntervalUs = 200_000
+                        send(Sensors.setInterval(service, postureIntervalUs), s, trace = false)
+                    }
                 }
             }
+        } else if (_motionFeed.value == MotionFeed.ON) {
+            // 采样过程中需要练习或识别来电手势时直接恢复高频。
+            motionJob?.cancel()
+            motionJob = scope.launch { send(Sensors.setInterval(motionService, intervalUs), s) }
         } else startMotion(s)
     }
 
@@ -875,19 +886,21 @@ class AapClient(
         }
     }
 
-    private fun stopMotion(s: BluetoothSocket) {
+    private fun stopMotion(s: BluetoothSocket, wasSampling: Boolean) {
         motionJob?.cancel()
         _motionFeed.value = MotionFeed.OFF
         motionJob = scope.launch {
             for (service in Sensors.stopOrder(motionService)) {
-                if (!send(Sensors.setInterval(service, 0), s)) return@launch
+                if (!send(Sensors.setInterval(service, 0), s, trace = !wasSampling)) return@launch
                 // 停下之前可能还有几个包在路上
                 delay(MOTION_SETTLE_MS)
                 val before = motionPackets
                 delay(MOTION_SILENT_MS)
                 if (motionPackets == before) {
-                    diagnostics.record(Event.HEAD_STOPPED, service)
-                    log("头部动作：编号 $service 停止成功")
+                    if (!wasSampling) {
+                        diagnostics.record(Event.HEAD_STOPPED, service)
+                        log("头部动作：编号 $service 停止成功")
+                    }
                     return@launch
                 }
                 log("头部动作：往编号 $service 写停止后还在报")
@@ -906,7 +919,7 @@ class AapClient(
 
     private suspend fun send(
         bytes: ByteArray, s: BluetoothSocket? = socket, request: ModeRequest? = null,
-        control: AapMessage.Control? = null,
+        control: AapMessage.Control? = null, trace: Boolean = true,
     ): Boolean = withContext(Dispatchers.IO) {
         writeLock.withLock {
             if (s == null || socket !== s) return@withLock false
@@ -919,7 +932,7 @@ class AapClient(
                 if (control != null) diagnostics.controlWriting(control)
                 s.outputStream.write(bytes)
                 s.outputStream.flush()
-                log("→ ${bytes.hex(32)}")
+                if (trace) log("→ ${bytes.hex(32)}")
                 true
             } catch (e: IOException) {
                 diagnostics.record(Event.WRITE_FAILED)
@@ -970,6 +983,8 @@ class AapClient(
         takenSocket = null
         handshakes.clear()
         sensors = emptyMap()
+        motionService = 0
+        postureIntervalUs = Sensors.POSTURE_US
         ears = null
         _state.update { AapState(connection = next) }
     }

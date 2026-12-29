@@ -4,10 +4,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.yin.podsdroid.aap.*
+import com.yin.podsdroid.react.PostureLive
+import com.yin.podsdroid.react.PosturePhase
 import com.yin.podsdroid.ui.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
@@ -52,6 +55,58 @@ class UsageDisplayTest {
         // 双耳主数值、两条电量条、四个模式的左右耳。
         compose.onAllNodesWithText(short).assertCountEquals(12)
         compose.onAllNodesWithText(short).onFirst().assertIsDisplayed()
+    }
+
+    @Test fun postureHidesStoredHistoryWhenOffOrUnsupportedAndReturnsAfterCalibration() {
+        val today = LocalDate.now()
+        val day = DailyUsage(today, posture = PostureStats(300, 120, 90, angles = PostureAngles(300, 60, 30)))
+        val summary = summarizeUsage(UsageSnapshot(mapOf(today to day), today = today), UsagePeriod.WEEK)
+        val connected = batteryState(30, 30).aap.copy(
+            connection = AapConnection.Connected("AirPods", "test"),
+            capabilities = AapMessage.Capabilities(mapOf(Aap.Cap.HEAD_GESTURES to 1)),
+            ear = AapMessage.EarDetection(PodPlacement.IN_EAR, PodPlacement.IN_EAR),
+        )
+        val state = mutableStateOf(UiState(aap = connected))
+        val live = MutableStateFlow(PostureLive())
+        compose.setContent {
+            PodsTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    PostureCard(summary, state.value, live) { if (!it) live.value = PostureLive() }
+                }
+            }
+        }
+        fun node(id: Int) = compose.onNodeWithText(compose.activity.getString(id))
+        fun collapsed() {
+            node(R.string.posture_caption).assertExists()
+            node(R.string.posture_down).assertDoesNotExist()
+            node(R.string.posture_tilt).assertDoesNotExist()
+            node(R.string.posture_week).assertDoesNotExist()
+        }
+        collapsed()
+        node(R.string.posture_monitor).assertExists()
+        compose.runOnIdle { live.value = PostureLive(PosturePhase.TRACKING, sampling = true) }
+        node(R.string.posture_week).assertExists()
+        compose.runOnIdle { live.value = PostureLive(PosturePhase.TRACKING, hasReading = true) }
+        node(R.string.posture_week).assertExists()
+        node(R.string.posture_monitor).performScrollTo().performClick()
+        collapsed()
+        compose.runOnIdle {
+            live.value = PostureLive(PosturePhase.TRACKING)
+            state.value = UiState(aap = connected.copy(info = connected.info!!.copy(modelNumber = "A2564")))
+        }
+        collapsed()
+        node(R.string.posture_unsupported).assertIsDisplayed()
+        node(R.string.posture_monitor).assertDoesNotExist()
+        compose.runOnIdle { state.value = UiState(aap = connected.copy(capabilities = null)) }
+        node(R.string.posture_unconfirmed).assertIsDisplayed()
+        node(R.string.posture_monitor).assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = UiState(oldSystem = true, linked = true, aap = AapState(connection = AapConnection.Failed(true, null)))
+        }
+        node(R.string.posture_limited).assertIsDisplayed()
+        node(R.string.posture_unsupported).assertDoesNotExist()
+        compose.runOnIdle { state.value = UiState(aap = connected) }
+        node(R.string.posture_week).assertExists()
     }
 
     @Test fun twentyMinuteStepsDisplayWithoutExtraRounding() {

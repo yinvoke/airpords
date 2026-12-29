@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.aap.AapConnection
+import com.yin.podsdroid.react.POSTURE_WINDOW_SEC
 import com.yin.podsdroid.react.HeadGesture
 import com.yin.podsdroid.react.HeadLive
 import com.yin.podsdroid.react.PostureDetector
@@ -131,7 +132,7 @@ internal fun PostureGuide(
                 stringResource(if (live.phase == PosturePhase.OFF) R.string.posture_start else R.string.retry),
                 Modifier.padding(horizontal = Ds.Margin),
             ) { onMonitor(true) }
-            Hint(stringResource(R.string.posture_calibration_note))
+            Hint(stringResource(R.string.posture_calibration_note, POSTURE_WINDOW_SEC))
         }
     }
 }
