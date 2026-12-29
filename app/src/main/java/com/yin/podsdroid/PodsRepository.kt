@@ -1,6 +1,8 @@
 package com.yin.podsdroid
 
 import android.app.ActivityManager
+import android.app.LocaleManager
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Build
 import com.yin.podsdroid.feedback.ConnectAction
@@ -10,6 +12,7 @@ import com.yin.podsdroid.feedback.Diagnostics.Event
 import com.yin.podsdroid.feedback.DiagnosticsHistory
 import com.yin.podsdroid.feedback.deviceSummary
 import com.yin.podsdroid.feedback.exitSummary
+import com.yin.podsdroid.feedback.settingsSummary
 import com.yin.podsdroid.update.AppUpdate
 import android.Manifest
 import android.annotation.SuppressLint
@@ -1220,15 +1223,30 @@ class PodsRepository(private val app: Application) {
                 val shown = visibleBroadcast(broadcast, linked.value, state.connection)
                 appendLine("Battery sources L/R/C=${batterySources(state.battery, shown)} system=${systemBattery.value ?: "?"}")
                 if (this@PodsRepository.state.value.limited) appendLine("Limited mode=true")
-                appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert} smartScan=$smartScan batteryTime=${settings.batteryTime}")
+                appendLine(settings.settingsSummary(smartScan, prefs.widgetGlass()))
+                appendLine("App language=${feedbackLanguage()} compatScan=${oldSystem.value} posturePhase=${posture.value.phase}")
                 append("System overlay=${status { ConnectPopup.canShow(app) }} notifications=${status { Notifications.canPost(app) }}")
                 append(" batteryExempt=${status { KeepAlive.isIgnoringBatteryOptimizations(app) }} autoStart=${status { KeepAlive.isAutoStartAllowed(app) }}")
-                append(" autoWake=${status { AutoWake.isOn(app, currentDevice?.address) }}")
-                if (KeepAlive.isXiaomi) append(" fastConnect=${status { KeepAlive.isFastConnectOn(app) }}")
+                append(" autoWake=${status { wakeTarget()?.let { AutoWake.isOn(app, it) } }}")
+                append(" backgroundRestricted=${status { app.getSystemService(ActivityManager::class.java).isBackgroundRestricted }}")
+                append(" powerSave=${status { app.getSystemService(PowerManager::class.java).isPowerSaveMode }}")
+                append(" placePermission=${status { LastPlace.canRecord(app) }} callPermission=${status { CallControl.hasPermission(app) }}")
+                if (KeepAlive.isXiaomi) {
+                    append(" fastConnect=${status { KeepAlive.isFastConnectOn(app) }}")
+                    append(" shortcut=${status { KeepAlive.isShortcutAllowed(app) }}")
+                }
                 diagnostics.totals()?.let { append("\nSince app start: $it") }
             },
             history.report(diagnostics.snapshot(state.connection is AapConnection.Connected && state.needsModeRetry())),
         )
+    }
+
+    private fun feedbackLanguage(): String {
+        if (Build.VERSION.SDK_INT < 33) return "system"
+        return runCatching {
+            val locales = app.getSystemService(LocaleManager::class.java).applicationLocales
+            if (locales.isEmpty) "system" else locales[0].language.takeIf { it == "zh" || it == "en" }
+        }.getOrNull() ?: "?"
     }
 
     // 系统音频状态覆盖所有已连接设备，只作对照，不能据此选择耳机。

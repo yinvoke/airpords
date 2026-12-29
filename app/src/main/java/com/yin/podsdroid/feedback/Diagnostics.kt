@@ -1,5 +1,7 @@
 package com.yin.podsdroid.feedback
 
+import com.yin.podsdroid.HomeItem
+import com.yin.podsdroid.Settings
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.PodBattery
@@ -170,7 +172,7 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
     }
 
     private fun control(stage: String, msg: AapMessage.Control) {
-        append(nowMs() - start, "CONTROL_$stage ${msg.settingName()}=${msg.settingValue()}")
+        append(nowMs() - start, "CONTROL_$stage ${msg.id.settingName()}=${msg.settingValue()}")
     }
 
     @Synchronized fun controlWritten(request: AapMessage.Control, written: Boolean) {
@@ -326,24 +328,61 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
     }
 }
 
-private fun AapMessage.Control.settingName() = when (id) {
-    Aap.Ctl.EAR_DETECTION -> "EAR_DETECTION"
-    Aap.Ctl.LISTENING_MODE_CONFIGS -> "MODE_CYCLE"
-    Aap.Ctl.CONVERSATION_DETECT -> "CONVERSATION_DETECT"
-    Aap.Ctl.ALLOW_OFF_OPTION -> "ALLOW_OFF"
-    Aap.Ctl.MIC_MODE -> "MIC_MODE"
-    Aap.Ctl.DOUBLE_CLICK_INTERVAL -> "DOUBLE_CLICK_INTERVAL"
-    Aap.Ctl.CLICK_HOLD_INTERVAL -> "CLICK_HOLD_INTERVAL"
-    Aap.Ctl.CHIME_VOLUME -> "CHIME_VOLUME"
-    Aap.Ctl.CALL_MANAGEMENT -> "CALL_MANAGEMENT"
-    Aap.Ctl.IN_CASE_TONE -> "IN_CASE_TONE"
-    Aap.Ctl.ONE_BUD_ANC -> "ONE_BUD_ANC"
-    Aap.Ctl.ADAPTIVE_VOLUME -> "ADAPTIVE_VOLUME"
-    Aap.Ctl.SLEEP_DETECTION -> "SLEEP_DETECTION"
-    else -> id.toString()
+private val switches = mapOf(
+    Aap.Ctl.EAR_DETECTION to "EAR_DETECTION",
+    Aap.Ctl.CONVERSATION_DETECT to "CONVERSATION_DETECT",
+    Aap.Ctl.SLEEP_DETECTION to "SLEEP_DETECTION",
+    Aap.Ctl.ADAPTIVE_VOLUME to "ADAPTIVE_VOLUME",
+    Aap.Ctl.ONE_BUD_ANC to "ONE_BUD_ANC",
+    Aap.Ctl.IN_CASE_TONE to "IN_CASE_TONE",
+    Aap.Ctl.ALLOW_OFF_OPTION to "ALLOW_OFF",
+)
+private val numericControls = mapOf(
+    Aap.Ctl.MIC_MODE to "MIC_MODE",
+    Aap.Ctl.LISTENING_MODE_CONFIGS to "MODE_CYCLE",
+    Aap.Ctl.CALL_MANAGEMENT to "CALL_MANAGEMENT",
+    Aap.Ctl.DOUBLE_CLICK_INTERVAL to "DOUBLE_CLICK_INTERVAL",
+    Aap.Ctl.CLICK_HOLD_INTERVAL to "CLICK_HOLD_INTERVAL",
+    Aap.Ctl.CHIME_VOLUME to "CHIME_VOLUME",
+)
+
+private fun Int.settingName() = switches[this] ?: numericControls[this] ?: toString()
+private fun AapMessage.Control.settingValue() = if (id == Aap.Ctl.CALL_MANAGEMENT) value2 else value
+
+/** 只列出已知设置。controls 还可能含本机记忆值或待确认的写入，不能当作耳机确认。 */
+private fun StringBuilder.appendHeadsetSettings(aap: AapState) {
+    val source = when {
+        aap.controls[Aap.Ctl.EAR_DETECTION] in 1..2 -> "reported"
+        aap.earPreference != null -> "preference"
+        aap.connection is AapConnection.Connected -> "default"
+        else -> null
+    }
+    val enabled = source?.let { aap.earEnabled }
+    appendLine("Ear earEnabled=${enabled ?: "?"} earSource=${source ?: "?"} earPreference=${aap.earPreference ?: "?"}")
+    append("Switches")
+    for ((id, name) in switches) {
+        val value = when (aap.controls[id]) { 1 -> "true"; 2 -> "false"; else -> "?" }
+        append(" $name=$value")
+    }
+    append("\nControls")
+    for ((id, name) in numericControls) {
+        val value = if (id == Aap.Ctl.CALL_MANAGEMENT) aap.controls2[id] else aap.controls[id]
+        append(" $name=${value ?: "?"}")
+    }
+    aap.eq?.let { append(" EQ=${it.h1} bands=${it.low}/${it.mid}/${it.high}") }
 }
 
-private fun AapMessage.Control.settingValue() = if (id == Aap.Ctl.CALL_MANAGEMENT) value2 else value
+/** 反馈中的配置快照只随设备信息发送。不要把偏好文件、位置、校准数据或使用记录放进来。 */
+internal fun Settings.settingsSummary(smartScanActive: Boolean, widgetGlass: Boolean): String = buildString {
+    append("Settings popup=$connectPopup notification=$batteryNotification lowBattery=$lowBatteryAlert")
+    appendLine(" smartScan=$smartScanActive batteryTime=$batteryTime smartScanPreference=$smartScan")
+    appendLine("Settings hideRecents=$hideRecents debug=$debug recordPlace=$recordPlace limitedHintDismissed=$limitedHintDismissed")
+    append("Settings headGestures=$headGestures headLearned=$headLearned usageAnalysis=$usageAnalysis")
+    appendLine(" postureEnabled=$postureEnabled postureCalibrated=$postureCalibrated")
+    append("Appearance theme=${themeMode.key} widgetGlass=$widgetGlass homeLayout=${homeLayout.key}")
+    append(" homeOrder=${homeOrder.joinToString(",") { it.key }}")
+    append(" hiddenHomeItems=${HomeItem.entries.filter { it in hiddenHomeItems }.joinToString(",") { it.key }.ifEmpty { "-" }}")
+}
 
 private fun PodBattery?.summary() = if (this == null) "?" else level.toString() + if (charging) "+" else ""
 private fun AapMessage.Battery.summary() = "L=${left.summary()} R=${right.summary()} C=${case.summary()}"
@@ -391,6 +430,8 @@ fun deviceSummary(
     if (aap.modeQueued) append(" queued=true")
     if (aap.modeUnconfirmed) append(" modeUnconfirmed=true")
     aap.pendingStrength?.let { append(" pendingStrength=${it.value}") }
+    appendLine()
+    appendHeadsetSettings(aap)
 }
 
 data class DiagnosticSnapshot(val device: String, val logs: String)
