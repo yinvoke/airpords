@@ -1,6 +1,7 @@
 package com.yin.podsdroid
 
 import com.yin.podsdroid.aap.Aap
+import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AapState
 import com.yin.podsdroid.aap.earPreferenceOf
 import com.yin.podsdroid.aap.AapMessage
@@ -8,8 +9,15 @@ import com.yin.podsdroid.aap.PodPlacement
 import com.yin.podsdroid.aap.PodPlacement.IN_CASE
 import com.yin.podsdroid.aap.PodPlacement.IN_EAR
 import com.yin.podsdroid.aap.PodPlacement.OUT_OF_EAR
+import com.yin.podsdroid.aap.PodPlacement.UNKNOWN
+import com.yin.podsdroid.feedback.Diagnostics.Event
 import com.yin.podsdroid.react.MediaPort
+import com.yin.podsdroid.react.MediaPort.Playback
 import com.yin.podsdroid.react.Reactions
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,9 +28,25 @@ class ReactionsTest {
         val calls = mutableListOf<String>()
         var restoredAtOnce = false
         private var saved: Pair<Int, Int>? = null
-        override fun isPlaying() = playing
-        override fun pause() { calls += "pause"; playing = false }
-        override fun play() { calls += "play"; playing = true }
+        var unavailable: Playback? = null
+        var dispatch = true
+        var onQuery: () -> Unit = {}
+        override fun playback(): Playback {
+            onQuery()
+            return unavailable ?: if (playing) Playback.PLAYING else Playback.IDLE
+        }
+        override fun pause(): Boolean {
+            if (!dispatch) return false
+            calls += "pause"
+            playing = false
+            return true
+        }
+        override fun play(): Boolean {
+            if (!dispatch) return false
+            calls += "play"
+            playing = true
+            return true
+        }
         override fun duck(): Boolean {
             val low = Reactions.duckedVolume(volume, 30)
             if (saved != null || low >= volume) return false
@@ -45,12 +69,13 @@ class ReactionsTest {
     private var now = 0L
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private val media = FakeMedia()
+    private val events = mutableListOf<Pair<Event, Int?>>()
     private val reactions = Reactions(media, { now }, { ms, block ->
         val timer = (now + ms) to block
         timers += timer
         val cancel: () -> Unit = { timers -= timer }
         cancel
-    })
+    }, record = { event, count -> events += event to count })
 
     private fun advance(ms: Long) {
         now += ms
@@ -59,6 +84,89 @@ class ReactionsTest {
 
     private fun ear(a: PodPlacement, b: PodPlacement, enabled: Boolean = true) =
         reactions.onEar(AapMessage.EarDetection(a, b), enabled)
+
+    @Test fun singleBudTransitionsWorkAndQueuedRoundTripIsReportedWithoutLateMediaKeys() = runTest {
+        val states = MutableStateFlow(AapState(connection = AapConnection.Connected("test", "test")))
+        fun report(primary: PodPlacement, secondary: PodPlacement) {
+            states.value = states.value.reported(AapMessage.EarDetection(primary, secondary))
+        }
+        backgroundScope.launch { reactions.watchEar(states) }
+        report(IN_EAR, IN_CASE)
+        yield()
+        report(OUT_OF_EAR, IN_CASE)
+        yield()
+        report(IN_EAR, IN_CASE)
+        yield()
+        assertEquals(listOf("pause", "play"), media.calls)
+        // 模拟读线程连续收到三次变化，期间媒体线程没有运行。重复包不计入变化。
+        report(IN_EAR, UNKNOWN)
+        report(OUT_OF_EAR, UNKNOWN)
+        report(OUT_OF_EAR, UNKNOWN)
+        report(IN_EAR, UNKNOWN)
+        yield()
+        assertEquals(listOf(Event.EAR_PAUSE to 0, Event.EAR_RESUME to 1, Event.EAR_COALESCED to 2), events)
+        assertEquals(listOf("pause", "play"), media.calls)
+        report(OUT_OF_EAR, UNKNOWN)
+        yield()
+        assertEquals(listOf("pause", "play", "pause"), media.calls)
+        // 同一副耳机重新连接，断开的中间状态也可能被合并。
+        states.value = AapState()
+        states.value = AapState(connection = AapConnection.Connected("test", "test"))
+        report(IN_EAR, UNKNOWN)
+        yield()
+        assertEquals(listOf("pause", "play", "pause"), media.calls)
+    }
+
+    @Test fun newerEarReportDuringAudioQuerySupersedesTheKeyButKeepsTheBaseline() = runTest {
+        val inside = AapMessage.EarDetection(IN_EAR, UNKNOWN)
+        val outside = AapMessage.EarDetection(OUT_OF_EAR, UNKNOWN)
+        val states = MutableStateFlow(AapState(connection = AapConnection.Connected("test", "test")).reported(inside))
+        backgroundScope.launch { reactions.watchEar(states) }
+        yield()
+        media.onQuery = { states.value = states.value.reported(inside) }
+        states.value = states.value.reported(outside)
+        yield()
+        assertTrue(media.calls.isEmpty())
+        assertEquals(Event.EAR_SUPERSEDED, events.single().first)
+        media.onQuery = { states.value = states.value.reported(AapMessage.EarDetection(IN_CASE, UNKNOWN)) }
+        states.value = states.value.reported(outside)
+        yield()
+        assertEquals(listOf("pause"), media.calls)
+    }
+
+    @Test fun skippedAndFailedPausesAreDistinguishableAndCannotStartPlayback() {
+        ear(IN_EAR, UNKNOWN)
+        ear(OUT_OF_EAR, UNKNOWN, enabled = false)
+        for (reason in listOf(Playback.IDLE, Playback.NO_BLUETOOTH, Playback.UNKNOWN)) {
+            media.unavailable = reason
+            ear(IN_EAR, UNKNOWN)
+            ear(OUT_OF_EAR, UNKNOWN)
+        }
+        media.unavailable = null
+        ear(IN_EAR, UNKNOWN)
+        media.dispatch = false
+        ear(OUT_OF_EAR, UNKNOWN)
+        media.dispatch = true
+        media.playing = false
+        ear(IN_EAR, UNKNOWN)
+        assertTrue(media.calls.isEmpty())
+        assertEquals(listOf(Event.EAR_DISABLED, Event.EAR_NO_PLAYBACK, Event.EAR_NO_BLUETOOTH,
+            Event.EAR_CHECK_FAILED, Event.EAR_PAUSE_FAILED), events.map { it.first })
+    }
+
+    @Test fun resumeNeedsBluetoothAndASuccessfulKeyDispatch() {
+        ear(IN_EAR, UNKNOWN)
+        ear(OUT_OF_EAR, UNKNOWN)
+        media.unavailable = Playback.NO_BLUETOOTH
+        ear(IN_EAR, UNKNOWN)
+        media.unavailable = null
+        media.playing = true
+        ear(OUT_OF_EAR, UNKNOWN)
+        media.dispatch = false
+        ear(IN_EAR, UNKNOWN)
+        assertEquals(listOf("pause", "pause"), media.calls)
+        assertEquals(listOf(Event.EAR_PAUSE, Event.EAR_PAUSE, Event.EAR_RESUME_FAILED), events.map { it.first })
+    }
 
     @Test fun savedOffPreventsPauseUntilARealReportOverridesIt() {
         val id = Aap.Ctl.EAR_DETECTION

@@ -311,8 +311,10 @@ class PodsRepository(private val app: Application) {
     private val aap = AapClient(scope, ::log, diagnostics, prefs::savedControls) { address, c ->
         prefs.saveControl(address, c.id, c.value, c.value2)
     }
+    // 媒体控制和音量渐变串行执行，不等界面主线程，也不阻塞蓝牙读包。
+    private val mediaDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val reactionTimer: Scheduler = { ms, block ->
-        val job = scope.launch { delay(ms); block() }
+        val job = scope.launch(mediaDispatcher) { delay(ms); block() }
         val cancel: () -> Unit = { job.cancel() }
         cancel
     }
@@ -479,8 +481,9 @@ class PodsRepository(private val app: Application) {
                 refreshUsageDate()
             }
         }
-        scope.launch { watchEar() }
-        scope.launch { watchEvents() }
+        scope.launch(mediaDispatcher) { reactions.watchEar(aap.state) }
+        scope.launch(mediaDispatcher) { watchEvents() }
+        scope.launch { watchFindVolume() }
         head.start(posture)
         calls.sync(prefs.settings.value.headGestures)
         scope.launch { BatteryWidget.watch(app, state, prefs) }
@@ -1498,12 +1501,9 @@ class PodsRepository(private val app: Application) {
         }
     }
 
-    /** 摘下暂停、戴回续播，耳机没回报时沿用这副耳机的本机偏好 */
-    private suspend fun watchEar() {
-        aap.state.distinctUntilChangedBy { Triple(it.ear, it.connection, it.earEnabled) }.collect { s ->
-            if (s.connection !is AapConnection.Connected) reactions.reset()
-            else reactions.onEar(s.ear, s.earEnabled)
-            // 正在找耳机：取下后拉满音量，又戴上就降回来
+    /** 查找提示音仍由主线程管理，取下后拉满音量，又戴上就降回来。 */
+    private suspend fun watchFindVolume() {
+        aap.state.distinctUntilChangedBy { it.ear }.collect { s ->
             if (finding.value) currentDevice?.address?.let { findSound.loud(it, !worn(s.ear)) }
         }
     }
