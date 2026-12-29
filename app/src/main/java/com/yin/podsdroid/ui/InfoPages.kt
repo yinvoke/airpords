@@ -63,6 +63,8 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -284,6 +286,40 @@ fun ColumnScope.VersionContent(
     ResetSection(actions.reset)
 }
 
+@Composable
+private fun SupportBadge() {
+    val badgeBg = remember { Brush.linearGradient(listOf(Color(0xFFFF6584), Color(0xFFFF8E53))) }
+    Box(
+        Modifier.size(42.dp).clip(Ds.FullShape).background(badgeBg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.Favorite, null, Modifier.size(20.dp), tint = Color.White)
+    }
+}
+
+@Composable
+internal fun SupportInviteDialog(onDismiss: () -> Unit, onSupport: () -> Unit) {
+    val p = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = Ds.CardShape,
+        containerColor = p.surface,
+        icon = { SupportBadge() },
+        title = { Text(stringResource(R.string.support_invite_title), style = Ds.Title, textAlign = TextAlign.Center) },
+        text = { Text(stringResource(R.string.support_invite_body), style = Ds.Body, color = p.ink2) },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.support_invite_close), style = Ds.Body, color = p.ink2)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSupport) {
+                Text(stringResource(R.string.support_invite_action), style = Ds.Body, fontWeight = FontWeight.SemiBold)
+            }
+        },
+    )
+}
+
 /** 「其他」页独立的彩色暖心「支持作者」卡片 */
 @Composable
 private fun SupportBanner(onClick: () -> Unit) {
@@ -293,7 +329,6 @@ private fun SupportBanner(onClick: () -> Unit) {
         else Brush.horizontalGradient(listOf(Color(0xFFFFF8F6), Color(0xFFFFEFEA)))
     }
     val borderColor = if (p.dark) Color(0xFF422B2F) else Color(0xFFFFDFD6)
-    val badgeBg = remember { Brush.linearGradient(listOf(Color(0xFFFF6584), Color(0xFFFF8E53))) }
     val subColor = if (p.dark) Color(0xFFC7A49E) else Color(0xFF7D5B56)
     val arrowColor = if (p.dark) Color(0xFFA0706B) else Color(0xFFD6897D)
 
@@ -312,12 +347,7 @@ private fun SupportBanner(onClick: () -> Unit) {
             .padding(horizontal = Ds.s5, vertical = Ds.s4),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(42.dp).clip(Ds.FullShape).background(badgeBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Favorite, null, Modifier.size(20.dp), tint = Color.White)
-        }
+        SupportBadge()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.page_support), style = Ds.FieldTitle, color = p.ink)

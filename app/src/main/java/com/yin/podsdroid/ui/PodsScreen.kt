@@ -173,6 +173,7 @@ class PodsActions(
     /** 主页的兼容模式提示「不再提示」：以后都不显示 */
     val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
+    val takeSupportInvite: () -> Boolean = { false },
     /** 开启 / 关闭使用分析 */
     val usageAnalysis: (Boolean) -> Unit = {},
     /** 清空本机保存的使用分析历史记录 */
@@ -196,6 +197,22 @@ fun PodsScreen(
     if (!granted && page != Page.Feedback) {
         PermissionScreen(onRequest, openFeedback)
         return
+    }
+    var showSupportInvite by rememberSaveable { mutableStateOf(false) }
+    if (page == Page.Main) {
+        LifecycleResumeEffect(Unit) {
+            if (!showSupportInvite) showSupportInvite = actions.takeSupportInvite()
+            onPauseOrDispose {}
+        }
+        if (showSupportInvite) {
+            SupportInviteDialog(
+                onDismiss = { showSupportInvite = false },
+                onSupport = {
+                    showSupportInvite = false
+                    page = Page.Support
+                },
+            )
+        }
     }
     val mainScroll = rememberScrollState()
     // 兼容模式提示点了「知道了」只收起这一次：放在这里，进出子页面不会又冒出来，下次打开 App 才再显示

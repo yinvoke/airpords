@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
             practiceHead = repo::practiceHead,
             headLearned = repo::headLearned,
             dismissLimited = repo.prefs::dismissLimitedHint,
+            takeSupportInvite = { repo.prefs.takeSupportInvite() },
             checkUpdate = { repo.checkAppUpdate() },
             usageAnalysis = repo::setUsageAnalysis,
             clearUsage = { repo.clearUsage() },
