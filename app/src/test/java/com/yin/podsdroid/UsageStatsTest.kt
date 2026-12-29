@@ -197,7 +197,7 @@ class UsageStatsTest {
         assertEquals(7200, daySum.totalWearSec)
         assertEquals(100, daySum.deltaPercent)
         assertEquals(24, daySum.bars.size)
-        assertEquals(HealthAdvice.GOOD, daySum.advice)
+        assertEquals(HealthAdvice.STEADY, daySum.advice)
 
         val weekSum = summarizeUsage(snap, UsagePeriod.WEEK)
         assertEquals(7, weekSum.bars.size)
@@ -210,34 +210,46 @@ class UsageStatsTest {
         assertNull(monthSum.deltaPercent)
     }
 
-    @Test fun healthAdviceReflectsLoudAndLongUsage() {
+    @Test fun usageSummaryFollowsDurationAndPersonalVolumeBaseline() {
         val today = LocalDate.of(2026, 12, 28)
-        // 仅佩戴未播放音频（没有音量数据）时保持记录中，不误报「音量在 60% 以内」
-        val noVol = summarizeUsage(
+        // 佩戴不足 5 分钟时保持记录中
+        val pending = summarizeUsage(
             UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 45, sessions = 1)), today = today),
             UsagePeriod.DAY,
         )
-        assertEquals(HealthAdvice.PENDING, noVol.advice)
+        assertEquals(HealthAdvice.PENDING, pending.advice)
 
-        // 仅高音量
-        val loud = summarizeUsage(
-            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 3600, volSum = 84L * 1800, volSamples = 1800, volMax = 92, volHighSec = 1200, volTiers = intArrayOf(0, 600, 1200))), today = today),
+        // 单日高百分比（84%）但没有个人基线时，不按绝对百分比判偏高，保持平稳
+        val singleHighNoBaseline = summarizeUsage(
+            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 3600, volSum = 84L * 1800, volSamples = 1800, volMax = 92)), today = today),
             UsagePeriod.DAY,
         )
-        assertEquals(HealthAdvice.LOUD, loud.advice)
+        assertNull(singleHighNoBaseline.baselineVolume)
+        assertEquals(HealthAdvice.STEADY, singleHighNoBaseline.advice)
 
-        // 仅佩戴偏久（5 小时，音量舒适）
+        // 建立 4 天历史基线（平时 50%），今日升至 68%（高于加权基线 >= 8）-> HIGHER_VOLUME
+        val baselineDays = mapOf(
+            today.minusDays(4) to DailyUsage(today.minusDays(4), wearSec = 3600, volSum = 50L * 3600, volSamples = 3600, volMax = 55),
+            today.minusDays(3) to DailyUsage(today.minusDays(3), wearSec = 3600, volSum = 50L * 3600, volSamples = 3600, volMax = 55),
+            today.minusDays(2) to DailyUsage(today.minusDays(2), wearSec = 3600, volSum = 50L * 3600, volSamples = 3600, volMax = 55),
+            today.minusDays(1) to DailyUsage(today.minusDays(1), wearSec = 3600, volSum = 50L * 3600, volSamples = 3600, volMax = 55),
+            today to DailyUsage(today, wearSec = 3600, volSum = 68L * 1800, volSamples = 1800, volMax = 76),
+        )
+        val higher = summarizeUsage(UsageSnapshot(baselineDays, today = today), UsagePeriod.DAY)
+        assertEquals(52, higher.baselineVolume)
+        assertEquals(16, higher.volumeVsBaseline)
+        assertEquals(HealthAdvice.HIGHER_VOLUME, higher.advice)
+
+        // 仅佩戴偏久（5 小时）
         val longUse = summarizeUsage(
-            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 5 * 3600, volSum = 48L * 3600, volSamples = 3600, volMax = 55, volTiers = intArrayOf(3600, 0, 0))), today = today),
+            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 5 * 3600, volSum = 48L * 3600, volSamples = 3600, volMax = 55)), today = today),
             UsagePeriod.DAY,
         )
         assertEquals(HealthAdvice.LONG, longUse.advice)
 
-        // 两者兼有
-        val both = summarizeUsage(
-            UsageSnapshot(mapOf(today to DailyUsage(today, wearSec = 5 * 3600, volSum = 85L * 3600, volSamples = 3600, volMax = 95, volHighSec = 2400, volTiers = intArrayOf(0, 1200, 2400))), today = today),
-            UsagePeriod.DAY,
-        )
+        // 佩戴偏久且音量高于个人基线
+        val bothDays = baselineDays + (today to DailyUsage(today, wearSec = 5 * 3600, volSum = 68L * 1800, volSamples = 1800, volMax = 76))
+        val both = summarizeUsage(UsageSnapshot(bothDays, today = today), UsagePeriod.DAY)
         assertEquals(HealthAdvice.BOTH, both.advice)
     }
 
@@ -275,18 +287,21 @@ class UsageStatsTest {
         assertEquals(1, days.getValue(next).sessions)
     }
 
-    @Test fun adviceAndRoundingRespectVolumeBoundaries() {
+    @Test fun baselineRequiresThreeValidPlaybackDays() {
         val day = LocalDate.of(2026, 12, 28)
-        fun summary(volume: Int, samples: Int = 300): PeriodSummary {
-            val d = DailyUsage(day, wearSec = 600, volSum = volume.toLong() * samples,
-                volSamples = samples, volTiers = intArrayOf(101, 99, 0))
-            return summarizeUsage(UsageSnapshot(mapOf(day to d), today = day), UsagePeriod.DAY)
-        }
-        assertEquals(HealthAdvice.PENDING, summary(45, 1).advice)
-        assertEquals(HealthAdvice.GOOD, summary(59).advice)
-        for (v in listOf(60, 75, 79)) assertEquals(HealthAdvice.MODERATE, summary(v).advice)
-        assertEquals(HealthAdvice.LOUD, summary(80).advice)
-        assertEquals(100, summary(60).volTierPercents.sum())
+        val twoDays = mapOf(
+            day.minusDays(1) to DailyUsage(day.minusDays(1), wearSec = 600, volSum = 50L * 600, volSamples = 600),
+            day to DailyUsage(day, wearSec = 600, volSum = 80L * 600, volSamples = 600),
+        )
+        val s2 = summarizeUsage(UsageSnapshot(twoDays, today = day), UsagePeriod.DAY)
+        assertNull(s2.baselineVolume)
+        assertEquals(HealthAdvice.STEADY, s2.advice)
+
+        val threeDays = twoDays + (day.minusDays(2) to DailyUsage(day.minusDays(2), wearSec = 600, volSum = 50L * 600, volSamples = 600))
+        val s3 = summarizeUsage(UsageSnapshot(threeDays, today = day), UsagePeriod.DAY)
+        assertEquals(60, s3.baselineVolume)
+        assertEquals(20, s3.volumeVsBaseline)
+        assertEquals(HealthAdvice.HIGHER_VOLUME, s3.advice)
     }
 
     @Test fun fullChargeInfoReadsLearnedCurve() {

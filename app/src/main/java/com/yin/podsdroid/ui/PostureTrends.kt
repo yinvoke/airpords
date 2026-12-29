@@ -1,20 +1,25 @@
 package com.yin.podsdroid.ui
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yin.podsdroid.PeriodSummary
 import com.yin.podsdroid.PostureStats
 import com.yin.podsdroid.PostureTrend
@@ -32,6 +37,7 @@ internal fun tiltLabel(angle: Int) = when {
 @Composable
 internal fun PostureTrends(summary: PeriodSummary) {
     val p = LocalPalette.current
+    val view = LocalView.current
     val daily = summary.period != UsagePeriod.DAY
     var selected by rememberSaveable(summary.period, summary.endDate) { mutableStateOf<Int?>(null) }
     val bar = selected?.let { summary.bars.getOrNull(it) }
@@ -43,11 +49,36 @@ internal fun PostureTrends(summary: PeriodSummary) {
         UsagePeriod.MONTH -> R.string.posture_month
     }
     Column(Modifier.padding(horizontal = Ds.s5, vertical = Ds.s4)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (bar != null) Modifier.clickable {
+                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        selected = null
+                    } else Modifier,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 if (bar == null) stringResource(title) else barSlotTitle(bar, summary.period),
                 Modifier.weight(1f), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink,
             )
+            if (bar != null) {
+                Box(
+                    Modifier
+                        .clip(Ds.FullShape)
+                        .background(p.ghost)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.usage_back_overview),
+                        style = Ds.Foot.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                        color = p.ink2,
+                    )
+                }
+                Spacer(Modifier.width(Ds.s2))
+            }
             Text(
                 if (bar == null) stringResource(R.string.posture_share)
                 else if (bar.posture == null) stringResource(R.string.posture_missing)
@@ -63,7 +94,10 @@ internal fun PostureTrends(summary: PeriodSummary) {
                 Text(stringResource(R.string.posture_mean_down, it), style = Ds.Foot, color = p.ink2)
             }
         }
-        val select: (Int?) -> Unit = { selected = it }
+        val select: (Int?) -> Unit = { idx ->
+            if (idx != selected) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            selected = idx
+        }
         if (daily) ShareBars(summary, selected, false, select)
         if (summary.posture.angles.seconds > 0) {
             Spacer(Modifier.height(Ds.s3))

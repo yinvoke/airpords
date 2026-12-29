@@ -125,11 +125,15 @@ class UsageDisplayTest {
         compose.onAllNodesWithText(res.getString(R.string.time_under_twenty_min)).onFirst().assertIsDisplayed()
     }
 
-    @Test fun moderateVolumeShowsMatchingGuidance() {
+    @Test fun volumeSummaryUsesPersonalBaselineWithoutFixedThresholdWarning() {
         val today = LocalDate.now()
-        val day = DailyUsage(today, wearSec = 600, sessions = 1, volSum = 45000, volSamples = 600,
-            volMax = 75, volTiers = intArrayOf(0, 600, 0))
-        val flow = MutableStateFlow(UsageSnapshot(mapOf(today to day), today = today))
+        val days = mapOf(
+            today.minusDays(3) to DailyUsage(today.minusDays(3), wearSec = 1800, sessions = 1, volSum = 50L * 1800, volSamples = 1800, volMax = 55),
+            today.minusDays(2) to DailyUsage(today.minusDays(2), wearSec = 1800, sessions = 1, volSum = 50L * 1800, volSamples = 1800, volMax = 55),
+            today.minusDays(1) to DailyUsage(today.minusDays(1), wearSec = 1800, sessions = 1, volSum = 50L * 1800, volSamples = 1800, volMax = 55),
+            today to DailyUsage(today, wearSec = 1800, sessions = 1, volSum = 74L * 1800, volSamples = 1800, volMax = 80),
+        )
+        val flow = MutableStateFlow(UsageSnapshot(days, today = today))
         compose.setContent {
             PodsTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -137,8 +141,18 @@ class UsageDisplayTest {
                 }
             }
         }
-        compose.onNodeWithText(compose.activity.getString(R.string.usage_advice_moderate)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(compose.activity.getString(R.string.usage_advice_good)).assertDoesNotExist()
+        val res = compose.activity
+        // 切到「今日」：今日 74% 比个人历史均值 56% 高 18%，显示独立使用小结
+        compose.onNode(hasText(res.getString(R.string.usage_period_day)) and hasClickAction()).performClick()
+        compose.onNodeWithText(res.getString(R.string.usage_advice_higher_vol, 18)).performScrollTo().assertIsDisplayed()
+        // 点击右侧「平均音量」KPI 卡联动切换到音量趋势图，显示个人平时均值参考线
+        compose.onNodeWithText(res.getString(R.string.usage_card_volume)).performScrollTo().performClick()
+        compose.onNodeWithText(res.getString(R.string.usage_vol_baseline_line, 56)).performScrollTo().assertIsDisplayed()
+        // 切回 7 天后点击趋势图选中某天，再点「总览」复位
+        compose.onNode(hasText(res.getString(R.string.usage_period_week)) and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithContentDescription(res.getString(R.string.usage_card_volume)).performScrollTo().performTouchInput { click(center) }
+        compose.onNodeWithText(res.getString(R.string.usage_back_overview)).assertIsDisplayed().performClick()
+        compose.onNodeWithText(res.getString(R.string.usage_back_overview)).assertDoesNotExist()
     }
 
     @Test fun monthlyHistorySupportsDraggingAndShowsPreviousPeriodWithoutMixingDays() {
