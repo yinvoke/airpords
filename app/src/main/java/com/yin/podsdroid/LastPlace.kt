@@ -7,25 +7,24 @@ import android.content.pm.PackageManager
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
-import android.os.CancellationSignal
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.yin.podsdroid.feedback.Diagnostics
 import com.yin.podsdroid.feedback.Diagnostics.Event
 import java.util.Locale
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** 上次用耳机时手机在哪。[at] 是当时的时间（毫秒），[name] 是查到的地名 */
 data class Place(val lat: Double, val lon: Double, val at: Long, val name: String? = null) {
@@ -47,8 +46,7 @@ data class Place(val lat: Double, val lon: Double, val at: Long, val name: Strin
 /**
  * 记下上次用耳机的地方：耳机连上手机时记一次，断开时再记一次，后一次盖掉前一次。
  * 断开那次可能取不到位置，或者 App 已经被系统清掉，这时至少还有连上时的。
- * 只在这两个时刻各取一次，不持续定位，也不开 GPS：
- * 先用系统里现成的，没有再用 Wi-Fi 和基站定位一次。
+ * 连上时只用缓存或网络定位。只在断开时短暂请求 GPS，不在使用期间跟踪位置。
  */
 class LastPlace(
     private val context: Context,
@@ -72,6 +70,9 @@ class LastPlace(
         if (!prefs.settings.value.recordPlace) return null
         val t = SystemClock.elapsedRealtime()
         if (job != null && samePlaceEvent(requestedOnConnect, requestedAt, connected, t)) return job
+        // 后到的事件取代上一次，立即停掉还在进行的定位。
+        job?.cancel()
+        job = null
         requestedAt = t
         requestedOnConnect = connected
         diagnostics.record(Event.PLACE_REQUEST, if (connected) 1 else 0)
@@ -80,25 +81,29 @@ class LastPlace(
             log("记录位置：没有「始终允许」的位置权限")
             return null
         }
-        // 刚连上就断开：连上那次还没定位完的话不要了，免得它后写进去，盖掉断开的
-        job?.cancel()
         return scope.launch {
-            val at = System.currentTimeMillis()
-            val found = withContext(Dispatchers.IO) { recent() } ?: withTimeoutOrNull(LOCATE_MS) { locate() }
-            if (found == null) {
-                // 取不到就保留上一次的：界面上带着时间，不会被当成这一次的
+            val request = if (connected) PlaceRequest.CONNECT else PlaceRequest.DISCONNECT
+            val found = request.find(SystemClock::elapsedRealtimeNanos, ::cached, updates(request))
+            val nowNs = SystemClock.elapsedRealtimeNanos()
+            if (found == null || !request.accepts(found, nowNs)) {
                 diagnostics.record(Event.PLACE_NONE)
-                log("记录位置：这次没取到位置")
+                log("记录位置：没有取得符合要求的位置，保留上次记录")
                 return@launch
             }
-            diagnostics.record(Event.PLACE_SAVED, if (found.hasAccuracy()) found.accuracy.toInt() else null)
-            log("记录位置：${if (connected) "连上" else "断开"}时的已记下，误差约 ${found.accuracy.toInt()} 米，来自 ${found.provider}")
-            save(Place(found.latitude, found.longitude, at))
+            val now = System.currentTimeMillis()
+            val place = found.place(now, nowNs)
+            // 立即重连时，不能用较早的缓存覆盖刚刚测到的断开位置。
+            if (connected && _place.value?.at?.let { it in place.at..now } == true) return@launch
+            val age = found.ageMs(nowNs)
+            save(place)
+            diagnostics.placeSaved(found.provider, age, found.meters.toInt())
+            log("记录位置：${if (connected) "连上" else "断开"}时的已记下，来自 ${found.provider}，${age} 毫秒前，误差约 ${found.meters} 米")
         }.also { job = it }
     }
 
     fun clear() {
         job?.cancel()
+        job = null
         save(null)
     }
 
@@ -122,43 +127,47 @@ class LastPlace(
         }
     }
 
-    @SuppressLint("MissingPermission")
-    private fun recent(): Location? {
-        val lm = context.getSystemService(LocationManager::class.java)
-        val now = SystemClock.elapsedRealtimeNanos()
-        return runCatching {
-            lm.getProviders(true).mapNotNull { lm.getLastKnownLocation(it) }
-                .filter { now - it.elapsedRealtimeNanos < RECENT_NS && it.hasAccuracy() && it.accuracy <= GOOD_METERS }
-                .minByOrNull { it.accuracy }
-        }.getOrNull()
-    }
-
-    private suspend fun locate(): Location? {
-        val lm = context.getSystemService(LocationManager::class.java)
-        val providers = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
-        return providers.firstNotNullOfOrNull { locate(lm, it) }
-    }
+    private fun Location.fix() = PlaceFix(latitude, longitude, elapsedRealtimeNanos, if (hasAccuracy()) accuracy else 0f, provider.orEmpty())
 
     @SuppressLint("MissingPermission")
-    private suspend fun locate(lm: LocationManager, provider: String): Location? = suspendCancellableCoroutine { c ->
-        val signal = CancellationSignal()
-        c.invokeOnCancellation { signal.cancel() }
-        val request = LocationRequest.Builder(0).setQuality(LocationRequest.QUALITY_LOW_POWER).setDurationMillis(PROVIDER_MS).build()
-        runCatching {
-            lm.getCurrentLocation(provider, request, signal, context.mainExecutor) { if (c.isActive) c.resume(it) }
-        }.onFailure {
-            log("定位失败（$provider）: $it")
-            if (c.isActive) c.resume(null)
+    private suspend fun cached() = withContext(Dispatchers.IO) {
+        val lm = context.getSystemService(LocationManager::class.java)
+        listOf(LocationManager.PASSIVE_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it)?.fix() }.getOrNull() }
+    }
+
+    /** 单次查询也可能返回几分钟前的旧坐标。短暂监听，收到旧点后继续等，结束或取消时立即注销。 */
+    @SuppressLint("MissingPermission")
+    private fun updates(request: PlaceRequest) = callbackFlow {
+        val lm = context.getSystemService(LocationManager::class.java)
+        val listeners = request.providers.mapNotNull { provider ->
+            val gps = provider == LocationManager.GPS_PROVIDER
+            if (gps && !granted(context, Manifest.permission.ACCESS_FINE_LOCATION)) return@mapNotNull null
+            val listener = LocationListener { location ->
+                val fix = location.fix()
+                val now = SystemClock.elapsedRealtimeNanos()
+                if (!request.accepts(fix, now)) {
+                    log("记录位置：忽略 ${fix.provider} 的定位，${fix.ageMs(now)} 毫秒前，误差约 ${fix.meters} 米")
+                }
+                trySend(fix)
+            }
+            runCatching {
+                if (!lm.isProviderEnabled(provider)) return@mapNotNull null
+                val options = LocationRequest.Builder(if (gps) 1_000L else 3_000L)
+                    .setQuality(if (gps) LocationRequest.QUALITY_HIGH_ACCURACY else LocationRequest.QUALITY_LOW_POWER)
+                    .setDurationMillis(request.timeoutMs)
+                    .build()
+                lm.requestLocationUpdates(provider, options, context.mainExecutor, listener)
+                listener
+            }.onFailure { log("定位失败（$provider）：$it") }.getOrNull()
+        }
+        if (listeners.isEmpty()) close()
+        awaitClose {
+            listeners.forEach { runCatching { lm.removeUpdates(it) } }
         }
     }
 
     companion object {
-        private const val LOCATE_MS = 8_000L
-        private const val PROVIDER_MS = 5_000L
-        private const val RECENT_NS = 120_000_000_000L
-        private const val GOOD_METERS = 200f
-
         fun hasForeground(context: Context) =
             granted(context, Manifest.permission.ACCESS_FINE_LOCATION) || granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
 

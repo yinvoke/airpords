@@ -248,6 +248,15 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
     /** 耳机声明的能力，原样记下来，用来以后按能力而不是按型号决定显示哪些设置 */
     @Synchronized fun capabilities(summary: String) = append(nowMs() - start, "CAPABILITIES $summary")
 
+    /** 进程被清理后仍能分清旧缓存和新定位，只记来源类别、采样间隔和精度。 */
+    @Synchronized fun placeSaved(provider: String, ageMs: Long, meters: Int) {
+        val source = when (provider) {
+            "gps", "network", "fused", "passive" -> provider
+            else -> "other"
+        }
+        append(nowMs() - start, "${Event.PLACE_SAVED} $meters source=$source ageMs=$ageMs")
+    }
+
     @Synchronized fun record(event: Event, value: Int? = null) {
         if (event == Event.SOCKET_CLOSED || event == Event.SOCKET_CONNECTED) {
             awaitingModeSince = if (event == Event.SOCKET_CONNECTED) nowMs() - start else null
