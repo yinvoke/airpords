@@ -67,6 +67,7 @@ import com.yin.podsdroid.R
 import com.yin.podsdroid.UsageBar
 import com.yin.podsdroid.UsagePeriod
 import com.yin.podsdroid.UsageSnapshot
+import com.yin.podsdroid.UsageTracker
 import com.yin.podsdroid.summarizeUsage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -933,11 +934,28 @@ internal fun ChartXAxis(summary: PeriodSummary, selectedBar: Int?) {
     }
 }
 
-/** 独立「使用小结」卡片：与趋势图分离，仅基于客观佩戴时长和个人历史音量变化 */
+/** 独立「使用小结」卡片（方案 A）：去掉免责套话，基于周期真实数据给出一两句自然洞察 */
 @Composable
 private fun UsageSummaryCard(summary: PeriodSummary) {
     val p = LocalPalette.current
     val rise = (summary.volumeVsBaseline ?: 0).coerceAtLeast(1)
+    val periodName = when (summary.period) {
+        UsagePeriod.DAY -> stringResource(R.string.usage_summary_day_name)
+        UsagePeriod.WEEK -> stringResource(R.string.usage_summary_week_name)
+        UsagePeriod.MONTH -> stringResource(R.string.usage_summary_month_name)
+    }
+    val prevName = when (summary.period) {
+        UsagePeriod.DAY -> stringResource(R.string.usage_prev_day_name)
+        UsagePeriod.WEEK -> stringResource(R.string.usage_prev_week_name)
+        UsagePeriod.MONTH -> stringResource(R.string.usage_prev_month_name)
+    }
+    val peakWindow = summary.peakHourStart?.let { start ->
+        stringResource(R.string.usage_peak_window, start, (start + 2) % 24)
+    }
+    val wearText = formatDurationPrecise(if (summary.period == UsagePeriod.DAY) summary.totalWearSec else summary.dailyAvgSec)
+    val delta = summary.deltaPercent
+    val avgVol = summary.avgVolume
+
     val (dot, tagRes, fg, bg, body) = when (summary.advice) {
         HealthAdvice.PENDING -> SummaryUi(
             dot = p.ink3,
@@ -946,36 +964,57 @@ private fun UsageSummaryCard(summary: PeriodSummary) {
             bg = p.ghost,
             body = stringResource(R.string.usage_advice_pending),
         )
-        HealthAdvice.STEADY -> SummaryUi(
-            dot = p.ink2,
-            tagRes = R.string.usage_advice_steady_tag,
-            fg = p.ink,
-            bg = p.ghost,
-            body = stringResource(
-                if (summary.baselineVolume != null) R.string.usage_advice_steady_baseline
-                else R.string.usage_advice_steady,
-            ),
-        )
-        HealthAdvice.LONG -> SummaryUi(
-            dot = p.warn,
-            tagRes = R.string.usage_advice_mild_tag,
-            fg = p.warn,
-            bg = p.warn.copy(alpha = if (p.dark) 0.16f else 0.12f),
-            body = stringResource(R.string.usage_advice_long),
-        )
+        HealthAdvice.STEADY -> if (summary.baselineVolume == null) {
+            val totalText = formatDurationPrecise(summary.totalWearSec)
+            val text = if (avgVol != null) {
+                stringResource(R.string.usage_advice_early_vol, periodName, totalText, avgVol, UsageTracker.BASELINE_MIN_DAYS)
+            } else {
+                stringResource(R.string.usage_advice_early_time, periodName, totalText, UsageTracker.BASELINE_MIN_DAYS)
+            }
+            SummaryUi(p.ink2, R.string.usage_advice_building_tag, p.ink, p.ghost, text)
+        } else {
+            val text = when {
+                summary.period == UsagePeriod.DAY && peakWindow != null && avgVol != null ->
+                    stringResource(R.string.usage_advice_steady_day_peak, wearText, peakWindow, avgVol)
+                summary.period == UsagePeriod.DAY && avgVol != null ->
+                    stringResource(R.string.usage_advice_steady_day, wearText, avgVol)
+                summary.period != UsagePeriod.DAY && delta != null && avgVol != null ->
+                    stringResource(R.string.usage_advice_steady_delta, periodName, wearText, prevName, signedPercent(delta), avgVol)
+                summary.period != UsagePeriod.DAY && peakWindow != null && avgVol != null ->
+                    stringResource(R.string.usage_advice_steady_peak, periodName, wearText, peakWindow, avgVol)
+                summary.period != UsagePeriod.DAY && avgVol != null ->
+                    stringResource(R.string.usage_advice_steady_period, periodName, wearText, avgVol)
+                summary.period == UsagePeriod.DAY ->
+                    stringResource(R.string.usage_advice_steady_day_only, wearText)
+                else ->
+                    stringResource(R.string.usage_advice_steady_period_only, periodName, wearText)
+            }
+            SummaryUi(p.ink2, R.string.usage_advice_steady_tag, p.ink, p.ghost, text)
+        }
+        HealthAdvice.LONG -> {
+            val text = when {
+                summary.period == UsagePeriod.DAY && avgVol != null ->
+                    stringResource(R.string.usage_advice_long_day_vol, wearText, avgVol)
+                summary.period != UsagePeriod.DAY && delta != null ->
+                    stringResource(R.string.usage_advice_long_delta, periodName, wearText, prevName, signedPercent(delta))
+                else ->
+                    stringResource(R.string.usage_advice_long, periodName, wearText)
+            }
+            SummaryUi(p.warn, R.string.usage_advice_mild_tag, p.warn, p.warn.copy(alpha = if (p.dark) 0.16f else 0.12f), text)
+        }
         HealthAdvice.HIGHER_VOLUME -> SummaryUi(
             dot = p.warn,
             tagRes = R.string.usage_advice_higher_vol_tag,
             fg = p.warn,
             bg = p.warn.copy(alpha = if (p.dark) 0.16f else 0.12f),
-            body = stringResource(R.string.usage_advice_higher_vol, rise),
+            body = stringResource(R.string.usage_advice_higher_vol, periodName, avgVol ?: 0, rise),
         )
         HealthAdvice.BOTH -> SummaryUi(
             dot = p.warn,
             tagRes = R.string.usage_advice_warn_tag,
             fg = p.warn,
             bg = p.warn.copy(alpha = if (p.dark) 0.16f else 0.12f),
-            body = stringResource(R.string.usage_advice_both, rise),
+            body = stringResource(R.string.usage_advice_both, periodName, wearText, rise),
         )
     }
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
@@ -986,10 +1025,31 @@ private fun UsageSummaryCard(summary: PeriodSummary) {
                 Text(stringResource(R.string.usage_advice_title), Modifier.weight(1f), style = Ds.Detail.copy(fontWeight = FontWeight.SemiBold), color = p.ink)
                 StatusPill(stringResource(tagRes), fg, bg)
             }
-            Spacer(Modifier.height(6.dp))
-            Text(body, style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 19.sp), color = p.ink2)
+            Spacer(Modifier.height(7.dp))
+            Text(
+                highlightSummaryMetrics(body, p.ink),
+                style = Ds.Foot.copy(fontSize = 12.8.sp, lineHeight = 19.5.sp, fontFeatureSettings = "tnum"),
+                color = p.ink2,
+            )
         }
     }
+}
+
+private val SUMMARY_METRIC_REGEX = Regex(
+    """\d{2}:00–\d{2}:00|[+-]?\d+%|(?:<\s*)?\d+\s*小时(?:\s*\d+\s*分)?|(?:<\s*)?\d+\s*分钟|\d+h(?:\s*\d+m)?|\d+\s*(?:hr|min)\b|\d+\s*(?:天|days?)""",
+)
+
+/** 自动轻高亮小结中的关键时长、时段与百分比数值，使扫描层次更清晰 */
+private fun highlightSummaryMetrics(text: String, accent: Color) = buildAnnotatedString {
+    var cursor = 0
+    for (match in SUMMARY_METRIC_REGEX.findAll(text)) {
+        if (match.range.first > cursor) append(text.substring(cursor, match.range.first))
+        withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) {
+            append(match.value)
+        }
+        cursor = match.range.last + 1
+    }
+    if (cursor < text.length) append(text.substring(cursor))
 }
 
 private data class SummaryUi(val dot: Color, val tagRes: Int, val fg: Color, val bg: Color, val body: String)

@@ -256,6 +256,10 @@ data class PeriodSummary(
     val peakVolume: Int?,
     /** 个人近 90 天历史平均音量基线（至少积累 3 个有效播放日才给出，避免样本过少抖动） */
     val baselineVolume: Int?,
+    /** 近 90 天内已有有效播放记录的天数 */
+    val validVolumeDays: Int = 0,
+    /** 当前周期内累计佩戴最集中的 2 小时时段起点（0, 2, …, 22），不足 10 分钟为 null */
+    val peakHourStart: Int? = null,
     val highVolSec: Int,
     /** 保留历史三档分布字段兼容旧结构 */
     val volTierPercents: List<Int>,
@@ -390,6 +394,14 @@ internal fun summarizeUsage(
         else -> HealthAdvice.STEADY
     }
 
+    // 计算当前周期内最常佩戴的 2 小时连续时段（0..22 偶数起点，累计满 10 分钟才展示）
+    val bucketSec = IntArray(12)
+    for (d in curDays) {
+        for (h in 0 until 24) bucketSec[h / 2] += d.hourlySec[h]
+    }
+    val bestBucket = bucketSec.indices.maxByOrNull { bucketSec[it] }
+    val peakHourStart = bestBucket?.takeIf { bucketSec[it] >= 10 * 60 }?.times(2)
+
     return PeriodSummary(
         period = period,
         startDate = start,
@@ -403,6 +415,8 @@ internal fun summarizeUsage(
         avgVolume = avgVolume,
         peakVolume = peakVolume,
         baselineVolume = baselineVolume,
+        validVolumeDays = validVolDays.size,
+        peakHourStart = peakHourStart,
         highVolSec = volHighSec,
         volTierPercents = volTierPercents,
         bars = bars,
