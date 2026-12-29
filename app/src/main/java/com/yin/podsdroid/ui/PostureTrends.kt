@@ -115,24 +115,21 @@ internal fun PostureTrends(summary: PeriodSummary) {
             Spacer(Modifier.height(6.dp))
             ChartXAxis(summary, selected)
             val trend = remember(summary.bars) { PostureTrend(summary.bars) }
-            val compare = summary.period == UsagePeriod.MONTH &&
-                summary.posture.downShare != null && summary.previousPosture.downShare != null
-            val hasTrend = trend.downDays >= PostureTrend.MIN_DAYS || trend.tiltedDays >= PostureTrend.MIN_DAYS
-            if (compare || hasTrend) {
+            val summaryText = buildPostureSummary(summary, trend)
+            if (summaryText != null) {
                 Spacer(Modifier.height(12.dp))
-                Column(
+                Box(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(p.ghost)
                         .padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    if (compare) MonthPostureComparison(summary)
-                    if (compare && hasTrend) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(1.dp).background(p.line))
-                    }
-                    if (hasTrend) TrendNote(trend)
+                    Text(
+                        highlightSummaryMetrics(summaryText, p.ink),
+                        style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
+                        color = p.ink2,
+                    )
                 }
             }
         }
@@ -190,44 +187,50 @@ private fun ShareBars(
     }
 }
 
+/** 将前 30 天低头变化、低头天数与左右歪头偏向合并成一段自然总结 */
 @Composable
-private fun TrendNote(trend: PostureTrend) {
-    val p = LocalPalette.current
-    val enoughDown = trend.downDays >= PostureTrend.MIN_DAYS
-    val enoughTilt = trend.tiltedDays >= PostureTrend.MIN_DAYS
-    if (enoughDown) {
-        Text(
-            stringResource(R.string.posture_down_days, trend.downDays, trend.mostlyDown),
-            style = Ds.Foot.copy(lineHeight = 19.sp, fontFeatureSettings = "tnum"),
-            color = p.ink2,
-        )
-    }
-    if (enoughTilt) {
-        Text(
-            stringResource(R.string.posture_tilt_days, PostureTrend.LEAN, trend.left, trend.right),
-            style = Ds.Foot.copy(lineHeight = 19.sp, fontFeatureSettings = "tnum"),
-            color = p.ink2,
-        )
-    }
-}
+private fun buildPostureSummary(summary: PeriodSummary, trend: PostureTrend): String? {
+    val compareClause = if (summary.period == UsagePeriod.MONTH) {
+        val now = summary.posture.downShare
+        val prior = summary.previousPosture.downShare
+        if (now != null && prior != null) {
+            val diff = ((now - prior) * 100).roundToInt()
+            when {
+                diff <= -3 -> stringResource(R.string.posture_month_down_less, -diff)
+                diff >= 3 -> stringResource(R.string.posture_month_down_more, diff)
+                else -> stringResource(R.string.posture_month_down_same)
+            }
+        } else null
+    } else null
 
-@Composable
-private fun MonthPostureComparison(summary: PeriodSummary) {
-    val now = summary.posture
-    val before = summary.previousPosture
-    val down = now.downShare ?: return
-    val prior = before.downShare ?: return
-    fun change(a: Float, b: Float) = ((a - b) * 100).roundToInt()
-    val left = now.angles.leftShare
-    val right = now.angles.rightShare
-    val priorLeft = before.angles.leftShare
-    val priorRight = before.angles.rightShare
-    val text = if (left != null && right != null && priorLeft != null && priorRight != null) {
-        stringResource(R.string.posture_month_delta, change(down, prior), change(left, priorLeft), change(right, priorRight))
-    } else stringResource(R.string.posture_month_down_delta, change(down, prior))
-    Text(
-        text,
-        style = Ds.Foot.copy(fontWeight = FontWeight.Medium, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
-        color = LocalPalette.current.ink,
-    )
+    val habitClauses = buildList {
+        if (trend.downDays >= PostureTrend.MIN_DAYS) {
+            add(
+                if (trend.mostlyDown == 0) stringResource(R.string.posture_down_days_none, trend.downDays)
+                else stringResource(R.string.posture_down_days, trend.downDays, trend.mostlyDown),
+            )
+        }
+        if (trend.tiltedDays >= PostureTrend.MIN_DAYS) {
+            add(
+                when {
+                    trend.left == 0 && trend.right == 0 -> stringResource(R.string.posture_tilt_centered)
+                    trend.left > trend.right -> stringResource(R.string.posture_tilt_left_more, trend.left, trend.right)
+                    trend.right > trend.left -> stringResource(R.string.posture_tilt_right_more, trend.left, trend.right)
+                    else -> stringResource(R.string.posture_tilt_even, trend.left, trend.right)
+                },
+            )
+        }
+    }
+
+    if (compareClause == null && habitClauses.isEmpty()) return null
+    val minorSep = stringResource(R.string.posture_summary_sep_minor)
+    val majorSep = stringResource(R.string.posture_summary_sep_major)
+    val endMark = stringResource(R.string.posture_summary_end)
+    val habitPart = habitClauses.joinToString(minorSep)
+    val combined = when {
+        compareClause != null && habitPart.isNotEmpty() -> "$compareClause$majorSep$habitPart"
+        compareClause != null -> compareClause
+        else -> habitPart
+    }
+    return combined.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } + endMark
 }
