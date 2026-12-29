@@ -26,7 +26,7 @@ class BluetoothReceiver : BroadcastReceiver() {
         if (repo.prefs.settings.value.batteryNotification) PodsService.start(context) {}
     }
 
-    /** 耳机断开后常驻通知的服务会马上退出，靠这条广播撑到位置记完 */
+    /** 没有开常驻通知时也靠这条广播撑到位置记完 */
     private fun onDisconnected(context: Context, intent: Intent) {
         // 没开「记住上次使用的位置」时什么都不做，不为了这条广播把整套连接逻辑建起来
         if (!Prefs(context).settings.value.recordPlace) return

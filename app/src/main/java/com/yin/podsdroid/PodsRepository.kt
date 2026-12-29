@@ -1197,6 +1197,11 @@ class PodsRepository(private val app: Application) {
     fun onDeviceDisconnected(d: BluetoothDevice): Job? =
         if (hasBluetoothPermission() && isAirPods(d)) lastPlace.record(connected = false) else null
 
+    /** 只在后台借用已经运行的电量服务，不为定位单独启动服务。 */
+    internal suspend fun awaitDisconnectPlace() {
+        if (!uiVisible && prefs.settings.value.recordPlace && LastPlace.canRecord(app)) lastPlace.awaitDisconnect()
+    }
+
     fun clearLogs() {
         logBuffer.clear()
         diagnostics.clear()
