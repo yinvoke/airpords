@@ -26,6 +26,7 @@ import com.yin.podsdroid.PostureStats
 import com.yin.podsdroid.PostureTrend
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UsagePeriod
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -126,9 +127,9 @@ internal fun PostureTrends(summary: PeriodSummary) {
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                 ) {
                     Text(
-                        highlightSummaryMetrics(summaryText, p.ink),
-                        style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 19.sp, fontFeatureSettings = "tnum"),
-                        color = p.ink2,
+                        summaryText,
+                        style = Ds.Foot.copy(fontSize = 12.5.sp, lineHeight = 19.5.sp),
+                        color = p.ink,
                     )
                 }
             }
@@ -187,7 +188,7 @@ private fun ShareBars(
     }
 }
 
-/** 将前 30 天低头变化、低头天数与左右歪头偏向合并成一段自然总结 */
+/** 将前 30 天姿态变化、低头习惯与左右偏头倾向合并成结论型一句话；一直居中不提及，由偏转正时给予正向反馈 */
 @Composable
 private fun buildPostureSummary(summary: PeriodSummary, trend: PostureTrend): String? {
     val compareClause = if (summary.period == UsagePeriod.MONTH) {
@@ -196,9 +197,9 @@ private fun buildPostureSummary(summary: PeriodSummary, trend: PostureTrend): St
         if (now != null && prior != null) {
             val diff = ((now - prior) * 100).roundToInt()
             when {
-                diff <= -3 -> stringResource(R.string.posture_month_down_less, -diff)
-                diff >= 3 -> stringResource(R.string.posture_month_down_more, diff)
-                else -> stringResource(R.string.posture_month_down_same)
+                diff <= -3 -> stringResource(R.string.posture_month_improved)
+                diff >= 3 -> stringResource(R.string.posture_month_worse)
+                else -> stringResource(R.string.posture_month_same)
             }
         } else null
     } else null
@@ -206,19 +207,24 @@ private fun buildPostureSummary(summary: PeriodSummary, trend: PostureTrend): St
     val habitClauses = buildList {
         if (trend.downDays >= PostureTrend.MIN_DAYS) {
             add(
-                if (trend.mostlyDown == 0) stringResource(R.string.posture_down_days_none, trend.downDays)
-                else stringResource(R.string.posture_down_days, trend.downDays, trend.mostlyDown),
+                when {
+                    trend.mostlyDown == 0 -> stringResource(R.string.posture_down_rare)
+                    trend.mostlyDown * 2 >= trend.downDays -> stringResource(R.string.posture_down_often)
+                    else -> stringResource(R.string.posture_down_sometimes)
+                },
             )
         }
         if (trend.tiltedDays >= PostureTrend.MIN_DAYS) {
-            add(
-                when {
-                    trend.left == 0 && trend.right == 0 -> stringResource(R.string.posture_tilt_centered)
-                    trend.left > trend.right -> stringResource(R.string.posture_tilt_left_more, trend.left, trend.right)
-                    trend.right > trend.left -> stringResource(R.string.posture_tilt_right_more, trend.left, trend.right)
-                    else -> stringResource(R.string.posture_tilt_even, trend.left, trend.right)
-                },
-            )
+            val prevTilted = summary.period == UsagePeriod.MONTH &&
+                (summary.previousPosture.angles.meanTilt?.let { abs(it) >= PostureTrend.LEAN } == true)
+            val tiltClause = when {
+                trend.left == 0 && trend.right == 0 ->
+                    if (prevTilted) stringResource(R.string.posture_tilt_straightened) else null
+                trend.left > trend.right -> stringResource(R.string.posture_tilt_left_more)
+                trend.right > trend.left -> stringResource(R.string.posture_tilt_right_more)
+                else -> stringResource(R.string.posture_tilt_even)
+            }
+            if (tiltClause != null) add(tiltClause)
         }
     }
 
