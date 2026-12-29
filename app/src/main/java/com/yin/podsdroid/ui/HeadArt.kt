@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,7 +33,13 @@ import kotlin.math.sin
  * @param demo 循环演示哪个动作；null 是不演示
  * @param found 刚认出来，打勾
  */
-internal data class HeadScene(val demo: HeadGesture?, val found: Boolean)
+internal data class HeadScene(
+    val demo: HeadGesture?,
+    val found: Boolean,
+    /** 校准只示范一次低头停住，和来电时连续点头的节奏不同。 */
+    val holdBow: Boolean = false,
+    val progress: Int? = null,
+)
 
 /** 设计稿的高度 */
 internal const val HEAD_ART_HEIGHT = 268f
@@ -46,6 +53,7 @@ internal const val HEAD_ART_HEIGHT = 268f
 internal fun HeadArt(scene: HeadScene, live: () -> HeadLive, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val current by rememberUpdatedState(scene)
+    val currentLive by rememberUpdatedState(live)
     val motion = remember { HeadMotion() }
     val frame = remember { mutableLongStateOf(0L) }
     LaunchedEffect(motion) {
@@ -55,13 +63,13 @@ internal fun HeadArt(scene: HeadScene, live: () -> HeadLive, modifier: Modifier 
         while (true) withInfiniteAnimationFrameNanos { now ->
             val dt = if (last == 0L) 0f else min((now - last) / 1e9f, 0.033f)
             last = now
-            motion.step(dt, current, live(), still)
+            motion.step(dt, current, currentLive(), still)
             frame.longValue = now
         }
     }
     Canvas(modifier) {
         frame.longValue
-        drawHead(motion, p, size.height / HEAD_ART_HEIGHT)
+        drawHead(motion, current, p, min(size.height / HEAD_ART_HEIGHT, size.width / 310f))
     }
 }
 
@@ -115,6 +123,10 @@ private class HeadMotion {
                 toPitch /= far
                 toYaw /= far
             }
+        } else if (scene.holdBow) {
+            // 向下看、停一秒、慢慢回正。
+            val phase = ((clock - 0.3f) / 0.75f).coerceIn(0f, 1f) - ((clock - 2.1f) / 0.75f).coerceIn(0f, 1f)
+            toPitch = if (still) 25f else 14f * (1 - cos(PI.toFloat() * phase))
         } else if (!still && clock in 0f..DEMO_BEAT * 2) {
             val turn = 2 * PI.toFloat() * clock / DEMO_BEAT
             if (scene.demo == HeadGesture.NOD) toPitch = NOD_DEGREES * (1 - cos(turn)) / 2 else toYaw = SHAKE_DEGREES * sin(turn)
@@ -134,10 +146,18 @@ private class HeadMotion {
     }
 }
 
-private fun DrawScope.drawHead(m: HeadMotion, p: Palette, u: Float) {
+private fun DrawScope.drawHead(m: HeadMotion, scene: HeadScene, p: Palette, u: Float) {
     val cx = size.width / 2
     val stage = Offset(cx, 134 * u)
     drawFigure(p, stage, u, m.pitch, m.yaw)
+    scene.progress?.let { progress ->
+        val radius = 120 * u
+        drawCircle(p.track, radius, stage, style = Stroke(4 * u))
+        if (progress > 0) drawArc(
+            p.on, -90f, progress * 3.6f, false, stage - Offset(radius, radius), Size(2 * radius, 2 * radius),
+            style = Stroke(4 * u, cap = StrokeCap.Round),
+        )
+    }
 
     // 方向箭头：正在往哪边动，哪边就深
     if (m.arrows > 0.01f) {
@@ -154,7 +174,7 @@ private fun DrawScope.drawHead(m: HeadMotion, p: Palette, u: Float) {
             drawPath(path, p.ink, alpha = m.arrows * strength, style = Stroke(4.5f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         arrow(1f, m.forward)
-        arrow(-1f, m.backward)
+        if (!scene.holdBow) arrow(-1f, m.backward)
     }
 
     if (m.check > 0.01f) {

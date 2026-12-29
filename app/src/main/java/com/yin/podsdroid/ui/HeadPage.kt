@@ -181,13 +181,13 @@ private fun Steps(step: Int, found: Boolean, wrong: Boolean, worn: Boolean, read
 
 /** 学到哪一步了：正在学的是黑底，学会的打勾 */
 @Composable
-private fun LessonPill(text: String, active: Boolean, done: Boolean) {
+internal fun LessonPill(text: String, active: Boolean, done: Boolean, doneLabel: String = stringResource(R.string.head_learned)) {
     val p = LocalPalette.current
     val bg by animateColorAsState(if (active) p.ink else p.track, label = "bg")
     val tint by animateColorAsState(if (active) p.onInk else p.ink2, label = "tint")
     Row(Modifier.height(32.dp).background(bg, Ds.FullShape).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (done) {
-            Icon(Icons.Rounded.Check, stringResource(R.string.head_learned), Modifier.size(16.dp), tint = if (active) Color.White.takeIf { !p.dark } ?: p.onInk else p.on)
+            Icon(Icons.Rounded.Check, doneLabel, Modifier.size(16.dp), tint = if (active) Color.White.takeIf { !p.dark } ?: p.onInk else p.on)
             Spacer(Modifier.width(Ds.s1))
         }
         Text(text, style = Ds.Label, color = tint)

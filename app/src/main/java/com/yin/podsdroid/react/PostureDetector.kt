@@ -14,8 +14,11 @@ data class PostureLive(
     val phase: PosturePhase = PosturePhase.OFF,
     val downDegrees: Int = 0,
     val tiltDegrees: Int = 0,
+    /** 当前校准步骤的进度，取自有效采样，耳机没报数据时不倒计时。 */
+    val progress: Int = 0,
 ) {
-    val active get() = phase == PosturePhase.LEVEL || phase == PosturePhase.BOW || phase == PosturePhase.TRACKING
+    val calibrating get() = phase == PosturePhase.LEVEL || phase == PosturePhase.BOW
+    val active get() = calibrating || phase == PosturePhase.TRACKING
 }
 
 /**
@@ -49,11 +52,21 @@ internal class PostureDetector {
         }
         axis = ears
         val rate = Vec(sample.rate).length
-        if (g.length !in 0.8f..1.2f || rate > if (live.phase == PosturePhase.TRACKING) 1.4f else 0.25f) {
+        if (g.length !in 0.8f..1.2f || rate !in 0f..1.4f) {
             resetWindow()
             return null
         }
         val unit = g.normal()
+        if (live.phase == PosturePhase.BOW) {
+            // 还没确定哪一面是低头，跟随用户做出的幅度。侧倾时提示摆正。
+            val pitch = abs(atan2(unit.dot(forward), unit.dot(level))) * DEGREES
+            val roll = abs(asin(unit.dot(side).coerceIn(-1f, 1f))) * DEGREES
+            live = live.copy(downDegrees = pitch.roundToInt(), tiltDegrees = roll.roundToInt())
+        }
+        if (live.calibrating && rate > 0.25f) {
+            resetWindow()
+            return null
+        }
         if (windowStart < 0 || (live.phase != PosturePhase.TRACKING && unit.dot(sum.normal()) < 0.998f)) {
             windowStart = now
             sum = Vec.ZERO
@@ -61,7 +74,11 @@ internal class PostureDetector {
         sum += unit
         val elapsed = now - windowStart
         when (live.phase) {
-            PosturePhase.LEVEL -> if (elapsed >= 3_000_000) {
+            PosturePhase.LEVEL -> {
+                if (elapsed < LEVEL_US) {
+                    live = live.copy(progress = (elapsed * 100 / LEVEL_US).toInt())
+                    return null
+                }
                 level = sum.normal()
                 val lateral = ears - level * ears.dot(level)
                 if (lateral.length < 0.65f) {
@@ -73,15 +90,21 @@ internal class PostureDetector {
                 live = PostureLive(PosturePhase.BOW)
                 resetWindow()
             }
-            PosturePhase.BOW -> if (elapsed >= 400_000) {
+            PosturePhase.BOW -> {
                 val bow = sum.normal()
                 val projection = bow.dot(forward)
                 // 至少低头约 12°，侧倾不能比低头更明显。
-                if (abs(projection) >= 0.21f && abs(bow.dot(side)) < abs(projection) && bow.dot(level) > 0.4f) {
-                    if (projection < 0) forward *= -1f
-                    live = PostureLive(PosturePhase.TRACKING)
+                if (abs(projection) < 0.21f || abs(bow.dot(side)) >= abs(projection) || bow.dot(level) <= 0.4f) {
                     resetWindow()
+                    return null
                 }
+                if (elapsed < HOLD_US) {
+                    live = live.copy(progress = (elapsed * 100 / HOLD_US).toInt())
+                    return null
+                }
+                if (projection < 0) forward *= -1f
+                live = PostureLive(PosturePhase.TRACKING)
+                resetWindow()
             }
             PosturePhase.TRACKING -> if (elapsed >= 1_000_000) {
                 val mean = sum.normal()
@@ -95,6 +118,7 @@ internal class PostureDetector {
     }
 
     private fun resetWindow() {
+        if (live.progress > 0) live = live.copy(progress = 0)
         windowStart = -1L
         downRun = 0
         tiltRun = 0
@@ -138,6 +162,9 @@ internal class PostureDetector {
         const val DOWN = 25
         const val TILT = 15
         const val MINUTES = 10
+        const val LEVEL_SEC = 3
+        private const val LEVEL_US = LEVEL_SEC * 1_000_000L
+        private const val HOLD_US = 800_000L
         private const val DEGREES = 57.29578f
     }
 }

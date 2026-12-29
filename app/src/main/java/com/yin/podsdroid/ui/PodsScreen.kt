@@ -85,6 +85,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,7 +123,7 @@ private const val MODE_SETTLE_MS = 1000L
 /** 主页名称后面那个图标占的边长 */
 private val HeaderMark = 18.dp
 
-private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, HomeCustom, Usage, BatteryHealth, Logs, Feedback }
+private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, HomeCustom, Usage, Posture, BatteryHealth, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -220,6 +221,11 @@ fun PodsScreen(
         )
     }
     val mainScroll = rememberScrollState()
+    val usageState = rememberSaveableStateHolder()
+    fun closeCalibration(): Page {
+        if (posture.value.calibrating) actions.monitorPosture(false)
+        return Page.Usage
+    }
     // 兼容模式提示点了「知道了」只收起这一次：放在这里，进出子页面不会又冒出来，下次打开 App 才再显示
     var limitedHidden by rememberSaveable { mutableStateOf(false) }
     val connected = state.aap.connection is AapConnection.Connected
@@ -229,6 +235,7 @@ fun PodsScreen(
         Page.Faq, Page.HomeCustom, Page.Support -> Page.Version
         Page.Equalizer -> Page.Audio
         Page.Head -> Page.Gestures
+        Page.Posture -> closeCalibration()
         Page.Background, Page.Widgets, Page.Find, Page.Usage, Page.BatteryHealth -> featureFrom
         else -> Page.Main
     } }
@@ -282,11 +289,16 @@ fun PodsScreen(
                 Page.HomeCustom -> SubPage(stringResource(R.string.page_home_custom), { page = Page.Version }) {
                     HomeCustomContent(state.settings, actions.homeLayout, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
                 }
-                Page.Usage -> SubPage(stringResource(R.string.page_usage), { page = featureFrom }) {
-                    UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage) { stats ->
-                        PostureCard(stats, state, posture, actions.monitorPosture)
+                Page.Usage -> usageState.SaveableStateProvider("usage") {
+                    SubPage(stringResource(R.string.page_usage), { page = featureFrom }) {
+                        UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage) { stats ->
+                            PostureCard(stats, state, posture) { on ->
+                                if (on) page = Page.Posture else actions.monitorPosture(false)
+                            }
+                        }
                     }
                 }
+                Page.Posture -> PostureGuide(state, posture, actions.monitorPosture) { page = closeCalibration() }
                 Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = featureFrom }) {
                     BatteryHealthContent(state, usage, actions.batteryTime)
                 }

@@ -3,11 +3,8 @@ package com.yin.podsdroid.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -47,29 +44,11 @@ internal fun PostureCard(
         !worn(state.aap.ear) -> R.string.head_not_worn
         else -> null
     }
-    var confirm by rememberSaveable { mutableStateOf(false) }
     var notify by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         notify = Notifications.canRemindPosture(context)
         onPauseOrDispose {}
     }
-    LaunchedEffect(unavailable) { if (unavailable != null) confirm = false }
-    if (confirm && unavailable == null) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.posture_calibrate)) },
-            text = { Text(stringResource(R.string.posture_calibration_note)) },
-            confirmButton = {
-                TextButton(onClick = { confirm = false; onMonitor(true) }) {
-                    Text(stringResource(R.string.posture_start))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
-
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Ds.Margin + Ds.s3).padding(top = Ds.s6, bottom = Ds.s2),
         verticalAlignment = Alignment.CenterVertically,
@@ -92,13 +71,13 @@ internal fun PostureCard(
         } else {
             val note = when (live.phase) {
                 PosturePhase.OFF -> stringResource(R.string.posture_note, PostureDetector.MINUTES)
-                PosturePhase.LEVEL -> stringResource(R.string.posture_level)
+                PosturePhase.LEVEL -> stringResource(R.string.posture_calibrate)
                 PosturePhase.BOW -> stringResource(R.string.posture_bow)
                 PosturePhase.TRACKING -> stringResource(R.string.posture_angles, live.downDegrees, live.tiltDegrees)
                 PosturePhase.NO_DATA -> stringResource(R.string.posture_no_data)
                 PosturePhase.RETRY -> stringResource(R.string.posture_retry)
             }
-            ToggleRow(title, live.active, note) { if (it) confirm = true else onMonitor(false) }
+            ToggleRow(title, live.active, note, onChange = onMonitor)
             if (!notify) {
                 RowLine()
                 LinkRow(stringResource(R.string.posture_muted), stringResource(R.string.go_settings)) {
