@@ -327,7 +327,7 @@
     <!-- Support -->
     <string name="support_invite_title">Thanks for using AirPords</string>
     <string name="support_invite_body">If AirPords has been helpful, you can buy the developer a coffee or give the project a star on GitHub.</string>
-    <string name="support_invite_close">I’m rooting for you</string>
+    <string name="support_invite_close">I’m already cheering you on</string>
     <string name="support_card_subtitle">Free, open source &amp; ad-free · Your support keeps updates going</string>
     <string name="support_intro">AirPords is free, open source and ad-free.\nIf you like it, give it a star on GitHub or buy the developer a coffee.</string>
     <string name="star_on_github">Star on GitHub</string>
