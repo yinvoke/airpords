@@ -41,8 +41,8 @@ android {
         minSdk = 31
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 13
-        versionName = "0.9.1"
+        versionCode = 14
+        versionName = "0.10.0"
         buildConfigField("String", "FEEDBACK_URL", "\"$feedbackUrl\"")
         buildConfigField("String", "FORM_ID", "\"$formId\"")
         buildConfigField("String", "TENCENT_MAP_KEY", "\"$tencentMapKey\"")
