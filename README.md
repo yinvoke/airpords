@@ -22,25 +22,21 @@
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="design/readme/screenshots/main.jpg" alt="主页：左耳、右耳和充电盒的电量，四种降噪模式"><br>主页</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/main.jpg" alt="主页显示左右耳电量、预计可用时间和四种降噪模式"><br>主页</td>
     <td align="center" width="25%"><img src="design/readme/screenshots/find.jpg" alt="查找：让耳机或充电盒响铃，查看上次使用的位置"><br>查找</td>
     <td align="center" width="25%"><img src="design/readme/screenshots/head.jpg" alt="头部姿势：跟着图里的人像学点头和摇头"><br>头部姿势</td>
     <td align="center" width="25%"><img src="design/readme/screenshots/popup.jpg" alt="连接弹窗：耳机连上手机时在屏幕顶部显示电量"><br>连接弹窗</td>
   </tr>
-</table>
-
-<div align="center">
-<table>
   <tr>
-    <td align="center"><img src="design/readme/screenshots/battery.jpg" width="210" alt="预计可用：双耳剩余时间、分格电量条和各模式可用对照"><br>预计可用</td>
-    <td align="center"><img src="design/readme/screenshots/usage.jpg" width="210" alt="使用分析：佩戴时长、音量区间分布和健康建议"><br>使用分析</td>
-    <td align="center"><img src="design/readme/screenshots/home_custom.jpg" width="210" alt="自定义主页：切换主页布局并拖拽调整功能顺序"><br>自定义主页</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/battery.jpg" alt="对比不同降噪模式下左右耳的剩余可用时间"><br>预计可用</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/usage.jpg" alt="近 7 天的佩戴时长、平均音量和使用小结"><br>使用分析</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/posture.jpg" alt="近 30 天低头、向左和向右歪头的时长占比及校准入口"><br>姿态监测</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/home_custom.jpg" alt="选择主页布局，拖动排序或隐藏功能入口"><br>自定义主页</td>
   </tr>
 </table>
-</div>
 
 > [!IMPORTANT]
-> **完整功能需要 Android 17 或更高版本。** Android 12 到 16 也能安装，但打不开 AirPods 的控制通道，App 只显示系统能读到的电量，不能切换降噪模式和修改耳机设置。
+> **完整功能需要 Android 17 或更高版本。** Android 12 到 16 可使用兼容模式，主要提供电量显示，无法切换降噪模式或修改耳机设置。
 
 ## 功能
 
@@ -50,8 +46,8 @@
     <td width="50%" valign="top"><b>降噪模式</b><br>关闭、通透、自适应、降噪，点一下就切换。自适应的强度可以拖动调节。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>查找</b><br>让耳机或充电盒响铃，充电盒合着盖也能响。拿着手机走动时，会提示信号变强还是变弱。还可以记住上次使用的位置，在地图里打开。</td>
-    <td width="50%" valign="top"><b>头部姿势</b><br>来电响铃时，点头接听，摇头拒接。App 里有练习，跟着做一遍就会。</td>
+    <td width="50%" valign="top"><b>查找</b><br>让耳机响铃。部分型号的充电盒合盖也能响，走动时可查看信号强弱。开启位置记录后，还能在地图上查看上次使用的地点。</td>
+    <td width="50%" valign="top"><b>头部姿势</b><br>运营商来电时，点头接听，摇头拒接。在「控制与手势 → 头部姿势」里跟着动画练习，再打开「来电时使用」。</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><b>听歌和聊天</b><br>摘下耳机自动暂停，戴回继续播放。开口说话时音量渐渐降低，说完渐渐恢复。睡着后也能自动暂停。</td>
@@ -62,11 +58,15 @@
     <td width="50%" valign="top"><b>连接弹窗</b><br>耳机一连上手机，屏幕顶部就弹出名称和电量。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>使用分析</b><br>按日、7 天和 30 天查看佩戴时长与音量，可选监测低头和左右歪头趋势。左右拖动查看详情，对比相邻 30 天。记录仅在本机保留 90 天，可随时清空。</td>
-    <td width="50%" valign="top"><b>电池健康</b><br>根据实际使用记录学习各模式的满电预计续航，并可在此随时开关主页「电量预估」。</td>
+    <td width="50%" valign="top"><b>使用分析</b><br>查看今天、近 7 天或 30 天的佩戴时长与系统音量。点按或拖动图表查看明细，切到「30 天」还可以和前 30 天对比。</td>
+    <td width="50%" valign="top"><b>电池健康</b><br>根据日常耗电估算各模式的满电续航。想隐藏主页的「预计可用」，可在这里关闭「电量预估」。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>自定义与外观</b><br>支持「卡片+列表」「列表」「卡片」三种主页布局与拖拽排序；支持手动切换浅色、深色或跟随系统，以及中英文界面。</td>
+    <td width="50%" valign="top"><b>姿态监测</b><br>在「使用分析」里开启并校准后，可查看低头和左右歪头的时长占比。持续低头或歪头约 10 分钟时，手机会提醒你调整姿势。</td>
+    <td width="50%" valign="top"><b>自定义与外观</b><br>在「其他 → 自定义主页」选择三种布局，拖动排序或隐藏入口。支持中英文，外观可选浅色、深色或跟随系统。</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>耳机信息</b><br>连接后点主页顶部的耳机名称，查看型号、序列号和固件版本，也可以给耳机改名。</td>
     <td width="50%" valign="top"><b>电量优化（实验性）</b><br>优化通信策略减少后台耗电，默认开启。遇到问题可以在「其他」里关闭。</td>
   </tr>
 </table>
@@ -103,6 +103,8 @@
 2. 打开 AirPords，允许「附近的设备」权限。
 3. 想要连接弹窗和常驻电量，就到「弹窗与通知」里开启悬浮窗权限和自启动，并且不限制电池用量（小米上叫省电策略）。弹窗或电量仍然不出现时，再打开同一页的「关联启动」。
 4. 想在桌面上看电量或切换降噪模式，就到首页的「桌面小组件」里点一下想要的小组件。
+
+主页上隐藏的入口会移到「其他」。截图中的主页使用了自定义布局，电量和使用记录为示例数据。
 
 ## 常见问题
 
@@ -146,6 +148,20 @@ App 里「其他 → 常见问题」有更完整的说明。
 </details>
 
 <details>
+<summary><b>为什么刚戴上耳机看不到预计可用时间？</b></summary>
+
+首次使用时，AirPords 需要先了解每只耳机的耗电速度。通常电量下降约 6% 后就能看到初步估算。点主页的「预计可用」可对比各模式的剩余时间。
+
+</details>
+
+<details>
+<summary><b>怎么开启姿态监测？</b></summary>
+
+连接并戴好支持的耳机，打开「使用分析 → 姿态监测」，跟着引导依次平视、低头、向左歪头。校准后每分钟检测约 6 秒。要收到提醒，还需允许 AirPords 发送通知。
+
+</details>
+
+<details>
 <summary><b>点头、摇头接不了微信电话</b></summary>
 
 头部姿势只对运营商电话有效。微信这类 App 自己的通话，系统不让别的 App 接听或拒接。
@@ -168,7 +184,8 @@ App 里「其他 → 常见问题」有更完整的说明。
 
 - **联网**：App 只会自动查询 Apple 公开的固件清单和本仓库的新版本。没有广告，也不会上传任何使用统计数据。
 - **使用分析**：记录佩戴时长、音量和主动开启监测后的姿态统计。播放内容和原始动作数据不会保存。记录仅保存在手机本地，超过 90 天会自动清理。不需要时可在「使用分析」页关闭并清除历史记录。
-- **位置**：默认不记录。打开「记住上次使用的位置」后，只在耳机连接和断开时各记一次，只存在手机里。地名由手机系统自带的服务查询。
+- **位置**默认不记录。在「查找」中开启「记住上次使用的位置」需允许后台定位。耳机连接或断开时，App 会尝试更新手机的位置，本机只保留最近一次成功定位的结果。关闭开关会删除记录。地名由系统服务查询，点开地图时会把坐标交给所选地图应用。
+- **电话权限**用于识别运营商来电和接听、拒接电话。开启「来电时使用」时才会申请。
 - **诊断日志**：平时只存在手机里，不含蓝牙地址、设备名称、序列号和原始数据包，只有你提交反馈并勾选时才会发送。
 - **应用内反馈**：点「提交反馈」后，由邮件转发服务发到开发者邮箱，文字保留 30 天。
 
