@@ -29,8 +29,6 @@ import com.yin.podsdroid.react.PostureLive
 import com.yin.podsdroid.react.PosturePhase
 import com.yin.podsdroid.worn
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun PostureCard(
@@ -42,8 +40,8 @@ internal fun PostureCard(
     val p = LocalPalette.current
     val connected = state.aap.connection is AapConnection.Connected
     // 前台只关心开关与校准步骤。后台每分钟的采样开始、结束无需刷新开关。
-    val phase by remember(posture) { posture.map { it.phase }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(initialValue = posture.value.phase)
+    val postureState = posture.collectAsStateWithLifecycle()
+    val phase by remember(postureState) { derivedStateOf { postureState.value.phase } }
     val live = PostureLive(phase)
     val enabled = state.settings.postureEnabled || phase == PosturePhase.TRACKING
     val notice = when {
