@@ -22,25 +22,21 @@ Free, open source, no ads, no root
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="design/readme/screenshots/en/main.jpg" alt="Home: battery of both earbuds and the case, and four noise control modes"><br>Home</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/main.jpg" alt="Battery and time left for each earbud, with four noise control modes"><br>Home</td>
     <td align="center" width="25%"><img src="design/readme/screenshots/en/find.jpg" alt="Find: ring the earbuds or the case and see where they were last used"><br>Find</td>
     <td align="center" width="25%"><img src="design/readme/screenshots/en/head.jpg" alt="Head Gestures: learn to nod and shake by following the figure"><br>Head Gestures</td>
     <td align="center" width="25%"><img src="design/readme/screenshots/en/popup.jpg" alt="Connection popup: battery levels at the top of the screen when the earbuds connect"><br>Connection popup</td>
   </tr>
-</table>
-
-<div align="center">
-<table>
   <tr>
-    <td align="center"><img src="design/readme/screenshots/en/battery.jpg" width="210" alt="Time left: per-ear remaining time, battery levels, and endurance by mode"><br>Time left</td>
-    <td align="center"><img src="design/readme/screenshots/en/usage.jpg" width="210" alt="Usage Analysis: listening time, volume distribution, and health guidance"><br>Usage Analysis</td>
-    <td align="center"><img src="design/readme/screenshots/en/home_custom.jpg" width="210" alt="Customize Home: switch home layout and drag to reorder entries"><br>Customize Home</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/battery.jpg" alt="Estimated time left for each earbud in each noise control mode"><br>Time left</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/usage.jpg" alt="Seven days of listening time, average volume and a summary"><br>Usage Analysis</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/posture.jpg" alt="Time spent looking down or tilting left and right over 30 days, with a calibration option"><br>Posture tracking</td>
+    <td align="center" width="25%"><img src="design/readme/screenshots/en/home_custom.jpg" alt="Choose a layout, reorder features or hide them from Home"><br>Customize Home</td>
   </tr>
 </table>
-</div>
 
 > [!IMPORTANT]
-> **Full features require Android 17 or later.** Android 12 to 16 can install the app but cannot open the AirPods control channel, so it only shows the battery level the system can read. Noise control modes and AirPods settings are unavailable.
+> **Full features require Android 17 or later.** On Android 12–16, compatibility mode mainly shows battery levels. Noise control and AirPods settings are unavailable.
 
 ## Features
 
@@ -50,8 +46,8 @@ Free, open source, no ads, no root
     <td width="50%" valign="top"><b>Noise control</b><br>Switch between Off, Transparency, Adaptive and ANC with one tap. Drag to set how strong Adaptive is.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>Find</b><br>Ring the earbuds or the charging case, even with its lid closed. As you walk around, the app tells you whether the signal is improving or fading. It can also save the last used location and open it in a maps app.</td>
-    <td width="50%" valign="top"><b>Head Gestures</b><br>When a call comes in, nod to answer or shake your head to decline. A short practice in the app teaches both.</td>
+    <td width="50%" valign="top"><b>Find</b><br>Ring your earbuds. On supported models, ring the case with the lid closed and watch the signal strength as you move. You can also save the last used location and open it in a maps app.</td>
+    <td width="50%" valign="top"><b>Head Gestures</b><br>Nod to answer a cellular call or shake your head to decline. Practice in <b>Controls &amp; Gestures → Head Gestures</b>, then turn on <b>Use for Incoming Calls</b>.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><b>Listening and talking</b><br>Music pauses when you take the earbuds out and resumes when you put them back. The volume fades down while you speak and back up afterwards. It can also pause when you fall asleep.</td>
@@ -62,11 +58,15 @@ Free, open source, no ads, no root
     <td width="50%" valign="top"><b>Connection popup</b><br>The name and battery levels appear at the top of the screen as soon as the earbuds connect.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>Usage Analysis</b><br>View daily, 7-day and 30-day listening trends, with optional head-down and left/right tilt tracking. Drag to inspect dates and compare consecutive 30-day periods. Records stay on your phone for 90 days.</td>
-    <td width="50%" valign="top"><b>Battery Health</b><br>Learns full-charge endurance for each listening mode from real use, with a toggle for the home screen Battery Estimate.</td>
+    <td width="50%" valign="top"><b>Usage Analysis</b><br>See wear time and system volume for today, 7 days or 30 days. Tap or drag on the chart to inspect individual entries, or compare consecutive 30-day periods.</td>
+    <td width="50%" valign="top"><b>Battery Health</b><br>See how long a full charge should last in each mode based on daily use. Turn off <b>Battery Estimate</b> here to hide <b>Time left</b> on Home.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>Customize Home &amp; theme</b><br>Choose Mixed, List, or Cards layout and drag to reorder or hide entries in <b>More → Customize Home</b>. Supports Light, Dark, or Follow System theme, plus English and Chinese.</td>
+    <td width="50%" valign="top"><b>Posture tracking</b><br>Calibrate in <b>Usage Analysis</b> to see how often you look down or tilt your head to either side. Get a reminder after about 10 minutes in one of these positions.</td>
+    <td width="50%" valign="top"><b>Customize Home &amp; theme</b><br>Choose a layout, reorder features or hide them in <b>More → Customize Home</b>. Switch between English and Chinese, and choose Light, Dark or Follow System.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>AirPods details</b><br>When connected, tap the AirPods name at the top of Home to see the model, serial numbers and firmware version, or to rename your AirPods.</td>
     <td width="50%" valign="top"><b>Battery Optimization (experimental)</b><br>Reduces background battery use. On by default. If anything looks wrong, turn it off in <b>More</b>.</td>
   </tr>
 </table>
@@ -103,6 +103,8 @@ After that, AirPords checks for updates when you open it. If there is one, you'l
 2. Open AirPords and grant the **Nearby devices** permission.
 3. For the connection popup and the persistent battery notification, open **Popup & Notifications**. Allow **Display Over Other Apps** and **Autostart**, then remove battery restrictions for AirPords. On Xiaomi phones, look for **Battery Saver**. If the popup or battery still doesn't appear, turn on **Linked Start** on the same page.
 4. To see the battery or switch noise control modes from your home screen, open **Widgets** on the home page and tap the one you want.
+
+Features hidden from Home move to **More**. The screenshots show a customized Home layout with sample battery and usage data.
 
 ## FAQ
 
@@ -146,6 +148,20 @@ The case reports its battery through the earbuds, so it is only available while 
 </details>
 
 <details>
+<summary><b>Why is the time estimate missing when I first use my AirPods?</b></summary>
+
+AirPords learns how quickly each earbud uses its battery. The first estimate usually appears after the battery level drops by about 6%. Tap **Time left** on Home to compare noise control modes.
+
+</details>
+
+<details>
+<summary><b>How do I turn on posture tracking?</b></summary>
+
+Connect and wear supported AirPods. Open **Usage Analysis → Posture tracking** and follow the prompts to look straight ahead, look down and tilt left. After calibration, AirPords checks your posture for about 6 seconds per minute. Allow notifications to receive reminders.
+
+</details>
+
+<details>
 <summary><b>Nodding or shaking doesn't work for WhatsApp or WeChat calls</b></summary>
 
 Head Gestures only work for carrier calls. Android doesn't let other apps answer or decline calls made inside apps like these.
@@ -168,7 +184,8 @@ Earbuds linked to an Apple account join the Find My network, and Android treats 
 
 - **Network**: the app only checks Apple's public firmware catalog and this repository's releases on its own. There are no ads and no usage analytics are ever uploaded.
 - **Usage Analysis**: records wear time, volume and optional posture statistics. Playback content and raw motion samples are never saved. Records stay on your phone for 90 days. You can turn off tracking and clear your history at any time.
-- **Location**: not saved by default. If you turn on **Save Last Used Location**, it is saved once when the earbuds connect and once when they disconnect, and it stays on your phone. Place names come from your phone's own address service.
+- **Location** is off by default. **Find → Save Last Used Location** requires background location access. AirPords checks your phone’s location when your AirPods connect or disconnect and keeps only the most recent successful reading on your phone. Turning the feature off deletes it. Your phone’s location service supplies place names. Opening the location in a maps app shares the coordinates with that app.
+- **Phone permissions** let AirPords detect, answer and decline cellular calls. The app requests them when you enable **Use for Incoming Calls**.
 - **Diagnostic logs**: they stay on your phone and leave out Bluetooth addresses, device names, serial numbers and raw packets. They are only sent if you include them in a report.
 - **In-app feedback**: when you tap **Send feedback**, a forwarding service emails your report to the developer and keeps the text for 30 days.
 
