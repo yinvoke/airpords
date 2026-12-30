@@ -77,9 +77,11 @@ internal fun PostureCard(
 
     val stats = summary.posture
     val context = LocalContext.current
-    val unavailable = when {
-        !connected -> R.string.posture_connect
-        !worn(state.aap.ear) -> R.string.posture_not_worn_note
+    val wearing = worn(state.aap.ear)
+    val available = connected && wearing
+    val failureNote = when (phase) {
+        PosturePhase.NO_DATA -> stringResource(R.string.posture_no_data)
+        PosturePhase.RETRY -> stringResource(R.string.posture_retry)
         else -> null
     }
     val canBrowse = state.settings.postureCalibrated || stats.trackedSec > 0
@@ -94,7 +96,7 @@ internal fun PostureCard(
     if (!enabled) {
         val statusTag = when {
             !connected -> stringResource(R.string.posture_status_disconnected)
-            !worn(state.aap.ear) -> stringResource(R.string.posture_status_not_worn)
+            !wearing -> stringResource(R.string.posture_status_not_worn)
             live.phase == PosturePhase.CHECKING -> stringResource(R.string.checking)
             live.preparing -> null
             else -> stringResource(R.string.usage_off)
@@ -102,7 +104,7 @@ internal fun PostureCard(
         val introBody = when {
             canBrowse -> stringResource(R.string.posture_off_body)
             !connected -> stringResource(R.string.posture_connect)
-            !worn(state.aap.ear) -> stringResource(R.string.posture_wear_body)
+            !wearing -> stringResource(R.string.posture_wear_body)
             else -> stringResource(R.string.posture_off_body)
         }
         Panel(Modifier.padding(horizontal = Ds.Margin)) {
@@ -111,7 +113,7 @@ internal fun PostureCard(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-                PostureEmblem(down = true, dimmed = unavailable != null)
+                PostureEmblem(down = true, dimmed = !available)
                 Column(Modifier.weight(1f)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -131,13 +133,12 @@ internal fun PostureCard(
                 }
             }
             RowLine()
-            if (unavailable != null && !canBrowse && !live.active) {
-                BaseRow(title, note = stringResource(unavailable)) {
+            if (!available && !canBrowse && !live.active) {
+                BaseRow(title) {
                     DisabledSwitchIndicator()
                 }
             } else {
-                val note = if (phase == PosturePhase.OFF && !canBrowse) stringResource(R.string.posture_note) else postureStatusNote(phase)
-                ToggleRow(title, live.active, note, onChange = onMonitor)
+                ToggleRow(title, live.active, failureNote, onChange = onMonitor)
             }
         }
         return
@@ -151,8 +152,8 @@ internal fun PostureCard(
     }
 
     Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        ToggleRow(title, true, postureStatusNote(phase), onChange = onMonitor)
-        if (!live.active && unavailable == null && state.aap.postureSupport == PostureSupport.SUPPORTED) {
+        ToggleRow(title, true, failureNote, onChange = onMonitor)
+        if (!live.active && available && state.aap.postureSupport == PostureSupport.SUPPORTED) {
             RowLine()
             LinkRow(stringResource(R.string.posture_calibrate)) { onMonitor(true) }
         }
@@ -163,14 +164,6 @@ internal fun PostureCard(
             }
         }
     }
-}
-
-@Composable
-private fun postureStatusNote(phase: PosturePhase): String? = when (phase) {
-    PosturePhase.CHECKING -> stringResource(R.string.posture_checking)
-    PosturePhase.NO_DATA -> stringResource(R.string.posture_no_data)
-    PosturePhase.RETRY -> stringResource(R.string.posture_retry)
-    else -> null
 }
 
 @Composable

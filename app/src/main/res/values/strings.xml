@@ -550,9 +550,6 @@
     <string name="posture_wear_body">Wear your headphones for the first calibration.</string>
     <string name="posture_status_disconnected">Not connected</string>
     <string name="posture_status_not_worn">Not worn</string>
-    <string name="posture_not_worn_note">Wear your AirPods to turn on</string>
-    <string name="posture_checking">Checking headphone compatibility…</string>
-    <string name="posture_note">Calibrate the first time you turn it on</string>
     <string name="posture_calibrate">Calibrate head posture</string>
     <string name="posture_calibration_note">Checks posture for %1$d seconds per minute to save battery. Angles are for reference only.</string>
     <string name="posture_start">Start calibration</string>

@@ -65,9 +65,9 @@ class FeedbackControlsTest {
     }
 
     private fun checkMotion() {
-        tap(R.string.posture_monitor)
-        compose.onNodeWithText(label(R.string.posture_checking)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(label(R.string.checking)).assertExists()
+        val title = label(R.string.posture_monitor)
+        compose.onNodeWithText(title).performScrollTo().performClick().assertTextEquals(title)
+        compose.onNodeWithText(label(R.string.checking)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(label(R.string.usage_off)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.posture_prepare)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.posture_start)).assertDoesNotExist()
@@ -75,10 +75,15 @@ class FeedbackControlsTest {
 
     @Test fun unavailableMotionNeverOpensCalibrationAndCanBeRetriedOrCancelled() {
         openUsageWithHeadphones()
+        val title = label(R.string.posture_monitor)
+        val toggle = compose.onNodeWithText(title)
+        toggle.assertTextEquals(title)
         checkMotion()
         compose.runOnIdle { posture.value = PostureLive(PosturePhase.NO_DATA) }
-        compose.onNodeWithText(label(R.string.posture_no_data)).performScrollTo().assertIsDisplayed()
+        toggle.performScrollTo().assertIsDisplayed().assertTextEquals(title, label(R.string.posture_no_data))
         compose.onNodeWithText(label(R.string.posture_start)).assertDoesNotExist()
+        compose.runOnIdle { posture.value = PostureLive(PosturePhase.RETRY) }
+        toggle.assertTextEquals(title, label(R.string.posture_retry))
         checkMotion()
         tap(R.string.posture_monitor)
         compose.runOnIdle { assertEquals(PosturePhase.OFF, posture.value.phase) }
