@@ -326,7 +326,7 @@
     <!-- Support -->
     <string name="support_invite_title">谢谢你使用 AirPords</string>
     <string name="support_invite_body">如果 AirPords 对你有帮助，欢迎请作者喝杯咖啡，或去 GitHub 点个 Star。</string>
-    <string name="support_invite_close">关闭</string>
+    <string name="support_invite_close">在心里支持作者</string>
     <string name="support_card_subtitle">免费开源无广告，你的支持是作者更新的最大动力</string>
     <string name="support_intro">AirPords 免费、开源，没有广告。\n觉得好用的话，去 GitHub 点个 Star，或者请作者喝杯咖啡。</string>
     <string name="star_on_github">去 GitHub 点个 Star</string>
@@ -549,9 +549,6 @@
     <string name="posture_wear_body">首次校准时请戴好耳机。</string>
     <string name="posture_status_disconnected">未连接</string>
     <string name="posture_status_not_worn">未佩戴</string>
-    <string name="posture_not_worn_note">佩戴耳机后即可开启</string>
-    <string name="posture_checking">正在确认耳机是否支持姿态监测</string>
-    <string name="posture_note">首次开启需要校准</string>
     <string name="posture_calibrate">校准头部姿态</string>
     <string name="posture_calibration_note">校准后每分钟仅短时检测 %1$d 秒以兼顾省电，角度统计仅供参考。</string>
     <string name="posture_start">开始校准</string>
