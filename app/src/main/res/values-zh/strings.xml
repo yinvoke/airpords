@@ -326,7 +326,7 @@
     <!-- Support -->
     <string name="support_invite_title">谢谢你使用 AirPords</string>
     <string name="support_invite_body">如果 AirPords 对你有帮助，欢迎请作者喝杯咖啡，或去 GitHub 点个 Star。</string>
-    <string name="support_invite_close">在心里支持作者</string>
+    <string name="support_invite_close">已经在心里支持过了</string>
     <string name="support_card_subtitle">免费开源无广告，你的支持是作者更新的最大动力</string>
     <string name="support_intro">AirPords 免费、开源，没有广告。\n觉得好用的话，去 GitHub 点个 Star，或者请作者喝杯咖啡。</string>
     <string name="star_on_github">去 GitHub 点个 Star</string>
