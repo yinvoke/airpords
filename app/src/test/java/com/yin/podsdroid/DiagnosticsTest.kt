@@ -11,6 +11,56 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiagnosticsTest {
+    private fun renderDevice(aap: AapState) =
+        deviceSummary("test", "phone", "17", "OS", true, true, true, true, aap)
+
+    @Test fun earSwitchDistinguishesAnActualReportFromThePreferenceAndDefault() {
+        val connected = AapState(connection = AapConnection.Connected("secret", "address"))
+        assertTrue("earEnabled=? earSource=?" in renderDevice(AapState()))
+        assertTrue("earEnabled=true earSource=default earPreference=?" in renderDevice(connected))
+        val off = connected.withEarPreference(false)
+        assertTrue("earEnabled=false earSource=preference earPreference=false" in renderDevice(off))
+        assertTrue("EAR_DETECTION=?" in renderDevice(off))
+        val reported = renderDevice(off.reported(AapMessage.Control(Aap.Ctl.EAR_DETECTION, 1, 0)))
+        assertTrue("earEnabled=true earSource=reported earPreference=false" in reported)
+        assertTrue("EAR_DETECTION=true" in reported)
+    }
+
+    @Test fun headsetSettingsOnlyIncludeKnownControlsAndUseTheCorrectByte() {
+        val aap = AapState(controls = mapOf(
+            Aap.Ctl.CONVERSATION_DETECT to 1, Aap.Ctl.SLEEP_DETECTION to 2, Aap.Ctl.ADAPTIVE_VOLUME to 0,
+            Aap.Ctl.ONE_BUD_ANC to 2, Aap.Ctl.ALLOW_OFF_OPTION to 1, Aap.Ctl.MIC_MODE to 0,
+            Aap.Ctl.LISTENING_MODE_CONFIGS to 14, 250 to 234,
+        ), eq = AapMessage.Eq(1, 2, 51, 52, 53))
+        val report = renderDevice(aap.reported(AapMessage.Control(Aap.Ctl.CALL_MANAGEMENT, 0, 3)))
+        for (value in listOf("CONVERSATION_DETECT=true", "SLEEP_DETECTION=false", "ADAPTIVE_VOLUME=?",
+            "ONE_BUD_ANC=false", "IN_CASE_TONE=?", "ALLOW_OFF=true", "MIC_MODE=0", "MODE_CYCLE=14",
+            "CALL_MANAGEMENT=3", "EQ=2 bands=51/52/53")) assertTrue(value, value in report)
+        assertFalse("234" in report)
+    }
+
+    @Test fun deviceIncludesLocalSwitchesEvenWhenTheyAreNotEffective() {
+        val settings = Settings(
+            batteryNotification = false, connectPopup = false, debug = true, hideRecents = true,
+            lowBatteryAlert = false, smartScan = true, batteryTime = false, usageAnalysis = false,
+            limitedHintDismissed = true, recordPlace = true, homeLayout = HomeLayout.LIST,
+            hiddenHomeItems = setOf(HomeItem.USAGE), themeMode = ThemeMode.DARK, headGestures = true,
+            headLearned = true, postureEnabled = false, postureCalibrated = true,
+        )
+        val summary = settings.settingsSummary(smartScanActive = false, widgetGlass = true)
+        for (value in listOf("popup=false", "notification=false", "lowBattery=false", "smartScan=false",
+            "smartScanPreference=true", "batteryTime=false", "usageAnalysis=false", "recordPlace=true",
+            "headGestures=true", "headLearned=true", "postureEnabled=false", "postureCalibrated=true",
+            "hideRecents=true", "debug=true", "limitedHintDismissed=true", "theme=dark", "widgetGlass=true",
+            "homeLayout=list", "hiddenHomeItems=usage")) assertTrue(value, value in summary)
+    }
+
+    @Test fun adaptiveContextDistinguishesMissingReportsAndPendingStrength() {
+        val diagnostics = Diagnostics()
+        diagnostics.adaptiveContext(null, 2, 0)
+        assertTrue(diagnostics.snapshot().contains("ADAPTIVE_CONTEXT cycle=? allowOff=2 strengthPending=0"))
+    }
+
     @Test fun logsWrapWithoutReadersAndSnapshotsSurviveClear() = runBlocking {
         val buffer = LogBuffer()
         repeat(725) { buffer.append(it.toString()) }
@@ -56,11 +106,9 @@ class DiagnosticsTest {
         }
         trace.deviceInfo(info.copy(modelNumber = "private", firmware = "serial"))
         assertNull(trace.lastHeadset())
-        for (event in listOf(Event.TARGET_CHANGED, Event.FORGOTTEN)) {
-            trace.deviceInfo(info)
-            trace.record(event)
-            assertNull(trace.lastHeadset())
-        }
+        trace.deviceInfo(info)
+        trace.record(Event.TARGET_CHANGED)
+        assertNull(trace.lastHeadset())
         trace.deviceInfo(info)
         trace.clear()
         assertNull(trace.lastHeadset())

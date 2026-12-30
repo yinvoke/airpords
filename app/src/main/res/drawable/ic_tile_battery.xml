@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 design/icons/make_icons.py 生成，不要手改 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M9 6H15A2.2 2.2 0 0 1 17.2 8.2V18A2.2 2.2 0 0 1 15 20.2H9A2.2 2.2 0 0 1 6.8 18V8.2A2.2 2.2 0 0 1 9 6ZM10.2 3.6h3.6M10.0 11.4h4.0M10.0 15.4h4.0" />
+</vector>

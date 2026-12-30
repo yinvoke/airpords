@@ -1,6 +1,7 @@
 package com.yin.podsdroid.ui
 
 import com.yin.podsdroid.R
+import com.yin.podsdroid.ThemeMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,7 +43,7 @@ import androidx.compose.ui.unit.sp
 object Ds {
     // 圆角：同心规则，内层圆角 = 外层圆角 − 内边距
     val CardShape = RoundedCornerShape(32.dp)   // 卡片、容器
-    val InnerShape = RoundedCornerShape(24.dp)  // 卡片里贴边的元素（32 − 8）
+    val InnerShape = RoundedCornerShape(24.dp)  // 卡片里贴边的元素（32 − 8）、主页的小卡片
     val SmallShape = RoundedCornerShape(16.dp)  // 再往里一层、菜单
     val FullShape = CircleShape                 // 按钮、开关、状态点、连接弹窗
 
@@ -57,6 +58,7 @@ object Ds {
 
     val Margin = 20.dp  // 屏幕左右边距
     val Row = 56.dp     // 列表行高
+    val Tile = 64.dp    // 小卡片的最小高度
     val Touch = 48.dp   // 可点区域的最小边长
     val Dot = 6.dp      // 状态点
     val Knob = 2.dp     // 开关、滑块圆钮的阴影
@@ -77,6 +79,8 @@ data class Palette(
     val onInk: Color,
     val ink2: Color,
     val ink3: Color,
+    /** 「查找」页上放大的耳机和充电盒 */
+    val art: Color,
     val line: Color,
     val surface: Color,
     val track: Color,
@@ -103,6 +107,7 @@ private val LightPalette = Palette(
     onInk = Color.White,
     ink2 = Color(0xFF86868B),
     ink3 = Color(0xFFC7C7CC),
+    art = Color(0xFF2E2E32),
     line = Color(0x14000000),
     surface = Color.White,
     track = Color(0xFFE5E5EA),
@@ -123,6 +128,7 @@ private val DarkPalette = Palette(
     onInk = Color(0xFF1D1D1F),
     ink2 = Color(0xFF98989D),
     ink3 = Color(0xFF48484A),
+    art = Color.White,
     line = Color(0x1FFFFFFF),
     surface = Color(0xFF1C1C1E),
     track = Color(0xFF39393D),
@@ -141,8 +147,13 @@ private val DarkPalette = Palette(
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 
 @Composable
-fun PodsTheme(fillBackground: Boolean = true, content: @Composable () -> Unit) {
-    val p = if (isSystemInDarkTheme()) DarkPalette else LightPalette
+fun PodsTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, fillBackground: Boolean = true, content: @Composable () -> Unit) {
+    val dark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val p = if (dark) DarkPalette else LightPalette
     // Material 组件（对话框、菜单、输入框）也跟着用这套颜色
     val scheme = remember(p) {
         (if (p.dark) darkColorScheme() else lightColorScheme()).copy(

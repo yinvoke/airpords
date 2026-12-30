@@ -52,6 +52,9 @@ object KeepAlive {
         }.getOrNull()
     }
 
+    /** 系统里这个 App 的设置页，权限也在里面改 */
+    fun openAppDetails(context: Context) = open(context, appDetails(context))
+
     private fun appDetails(context: Context) =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
 

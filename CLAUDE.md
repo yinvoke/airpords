@@ -3,6 +3,13 @@
 - 改了界面或文案后要在真机上验证：按 [docs/debug-testing.md](docs/debug-testing.md) 的流程装调试包、切换中英文、逐页截图检查。
 - 界面文案不要写死在 Kotlin 里：英文放 `app/src/main/res/values/strings.xml`，中文放 `values-zh/strings.xml`，两边同时加。调试日志（`log(...)`）保持中文。
 
+## 分支
+
+- 新建的分支都以 `feature/` 开头，命名为 `feature/<英文短名>`，从 `develop` 开。不用 `claude/` 前缀。
+- `develop` 是长期保留的测试分支。需求做完、测试通过并提交后合进来，再删掉它的 `feature/` 分支。给维护者日常体验的调试包从 `develop` 打。
+- Debug 版本号统一为 `<版本号>-<Git 短提交 ID>`，由 Gradle 自动读取当前 HEAD。给维护者安装前先合入 `develop` 并重新打包，安装后核对手机上的版本后缀与 `git rev-parse --short=7 HEAD` 一致。正式版只用版本号。
+- 维护者体验一两天、确认没问题后，把 `develop` 合进 `main`。`main` 只放确认可以发布的内容，发版在 `main` 上进行。
+
 ## 文件存放与提交
 
 - `docs/` 只提交公开的 Markdown 文档。发布笔记、配置说明等内部资料放 `docs/private/`，只留本机。

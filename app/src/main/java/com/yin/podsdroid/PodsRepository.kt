@@ -1,6 +1,8 @@
 package com.yin.podsdroid
 
 import android.app.ActivityManager
+import android.app.LocaleManager
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.Build
 import com.yin.podsdroid.feedback.ConnectAction
@@ -10,10 +12,12 @@ import com.yin.podsdroid.feedback.Diagnostics.Event
 import com.yin.podsdroid.feedback.DiagnosticsHistory
 import com.yin.podsdroid.feedback.deviceSummary
 import com.yin.podsdroid.feedback.exitSummary
+import com.yin.podsdroid.feedback.settingsSummary
 import com.yin.podsdroid.update.AppUpdate
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
+import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
@@ -24,6 +28,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.media.AudioManager
 import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
@@ -33,16 +38,33 @@ import com.yin.podsdroid.aap.AapClient
 import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.AapState
+import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
+import com.yin.podsdroid.aap.PodPlacement
 import com.yin.podsdroid.ble.BleScanner
 import com.yin.podsdroid.ble.BleStatus
+import com.yin.podsdroid.ble.CaseIdentity
+import com.yin.podsdroid.ble.CaseRing
+import com.yin.podsdroid.ble.CaseRinger
+import com.yin.podsdroid.ble.caseFromBroadcast
+import com.yin.podsdroid.ble.steady
 import com.yin.podsdroid.firmware.Firmware
 import com.yin.podsdroid.notify.AutoWake
 import com.yin.podsdroid.notify.ConnectPopup
 import com.yin.podsdroid.notify.Notifications
 import com.yin.podsdroid.notify.PodsService
+import com.yin.podsdroid.react.CallControl
+import com.yin.podsdroid.react.HeadGesture
+import com.yin.podsdroid.react.HeadGestures
+import com.yin.podsdroid.react.HeadLive
 import com.yin.podsdroid.react.MediaControl
+import com.yin.podsdroid.react.PostureDetector
+import com.yin.podsdroid.react.PostureLive
+import com.yin.podsdroid.react.PosturePhase
+import com.yin.podsdroid.react.checkPostureMotion
+import com.yin.podsdroid.react.samplePosture
 import com.yin.podsdroid.react.Reactions
+import com.yin.podsdroid.react.Scheduler
 import com.yin.podsdroid.widget.BatteryWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
@@ -50,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -57,6 +80,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -67,10 +91,36 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+internal fun worn(ear: AapMessage.EarDetection?) =
+    ear != null && (ear.primary == PodPlacement.IN_EAR || ear.secondary == PodPlacement.IN_EAR)
+
+/** 型号和动作能力可能分批到达。缺失时不启动传感器，也不把未识别的连接误报为不支持。 */
+internal enum class PostureSupport { PENDING, SUPPORTED, UNSUPPORTED }
+
+internal val AapState.postureSupport: PostureSupport
+    get() = when {
+        info?.modelNumber == null -> PostureSupport.PENDING
+        !AirPodsModels.supportsPosture(info.modelNumber) -> PostureSupport.UNSUPPORTED
+        capabilities != null && !capabilities.has(Aap.Cap.HEAD_GESTURES) -> PostureSupport.UNSUPPORTED
+        motionSensor || capabilities != null -> PostureSupport.SUPPORTED
+        else -> PostureSupport.PENDING
+    }
+
+internal val AapState.supportsPosture get() = postureSupport == PostureSupport.SUPPORTED
+
+/** 左右主耳的坐标轴可能互为镜像，校准结果只按本机、型号和主耳复用。 */
+internal fun AapState.postureKey(): String? {
+    val headset = connection as? AapConnection.Connected ?: return null
+    if (!supportsPosture || !worn(ear)) return null
+    return "${headset.address}_${info?.modelNumber}_${primaryLeft ?: "unknown"}"
+}
 
 internal fun shouldConnect(linked: Boolean?, candidates: Int, force: Boolean) =
     candidates > 0 && (force || linked == true || (linked == null && candidates == 1))
@@ -131,6 +181,14 @@ data class UiState(
     val aap: AapState = AapState(),
     /** 正在往耳机里播放"找耳机"的提示音 */
     val finding: Boolean = false,
+    /** 让充电盒响铃的进展 */
+    val caseRing: CaseRing = CaseRing.Idle,
+    /** 以前连上时记下的充电盒；耳机没连着时靠它知道是什么型号 */
+    val knownCase: CaseIdentity? = null,
+    /** 耳机上次断开时手机的位置 */
+    val place: Place? = null,
+    /** 还能用多久；耳机没连着、还没给出电量时为 null */
+    val batteryTime: BatteryTime? = null,
     /** 苹果固件清单里的最新版本（没查到为 null） */
     val latestFirmware: String? = null,
     val settings: Settings = Settings(),
@@ -150,6 +208,8 @@ data class UiState(
 
     /** 电量优化实际有没有在用。兼容模式的电量全靠广播，要一直扫：不提供这个开关，也固定不用 */
     val smartScan: Boolean get() = settings.smartScan && !oldSystem
+
+    val caseHasSpeaker: Boolean get() = AirPodsModels.caseHasSpeaker(aap.info?.modelNumber ?: knownCase?.model)
 
     /** 有比耳机当前版本更新的固件 */
     val updateAvailable: Boolean get() = Firmware.isNewer(latestFirmware, aap.info?.firmware)
@@ -251,17 +311,41 @@ class PodsRepository(private val app: Application) {
     private val aap = AapClient(scope, ::log, diagnostics, prefs::savedControls) { address, c ->
         prefs.saveControl(address, c.id, c.value, c.value2)
     }
+    // 媒体控制和音量渐变串行执行，不等界面主线程，也不阻塞蓝牙读包。
+    private val mediaDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val reactionTimer: Scheduler = { ms, block ->
+        val job = scope.launch(mediaDispatcher) { delay(ms); block() }
+        val cancel: () -> Unit = { job.cancel() }
+        cancel
+    }
     private val reactions = Reactions(
-        MediaControl(app, ::log), SystemClock::elapsedRealtime,
-        schedule = { ms, block ->
-            val job = scope.launch { delay(ms); block() }
-            val cancel: () -> Unit = { job.cancel() }
-            cancel
-        },
-        record = { event, value -> diagnostics.record(event, value) }, log = ::log,
+        MediaControl(app, reactionTimer, diagnostics::record, ::log), SystemClock::elapsedRealtime,
+        schedule = reactionTimer, record = diagnostics::record, log = ::log,
     )
+    private val calls: CallControl = CallControl(app, diagnostics::record, ::log) { head.setRinging(it) }
+    private val head = HeadGestures(aap, scope, diagnostics::record, ::log, onCall = calls::act)
+    /** 练习页上跟着用户的头动。变得很快，所以和日志一样不放进 [UiState] */
+    val headLive: StateFlow<HeadLive> get() = head.live
     private val ble = adapter?.let { BleScanner(it, scope, ::log, diagnostics) }
-    private val findSound = FindSound(app, scope)
+    private val findSound = FindSound(app, prefs, scope, diagnostics, ::log)
+    private val caseRinger = adapter?.let { CaseRinger(app, it, scope, ::log, diagnostics, prefs::lastCaseAddress, prefs::saveLastCaseAddress) }
+    private val knownCase = MutableStateFlow<CaseIdentity?>(null)
+    private val lastPlace = LastPlace(app, prefs, scope, ::log, diagnostics)
+    private val batteryTime = MutableStateFlow<BatteryTime?>(null)
+    private val batteryTimer = BatteryTimer(prefs::batteryUse, prefs::saveBatteryUse) { text, short ->
+        log("预计可用：$text")
+        short?.let(diagnostics::batteryTime)
+    }
+    private val usageStore = UsageStore(File(app.noBackupFilesDir, "usage_stats.txt"))
+    private val usageTracker = UsageTracker(if (prefs.settings.value.usageAnalysis) usageStore.load() else emptyMap())
+    private val usageWrites = Channel<() -> Unit>(Channel.UNLIMITED)
+    private val clearingUsage = MutableStateFlow(false)
+    private val _usage = MutableStateFlow(usageTracker.snapshot(LocalDate.now()))
+    /** 使用分析快照。与日志一样不放进 [UiState]，采样时不触发主页、弹窗和通知重画 */
+    val usage: StateFlow<UsageSnapshot> get() = _usage
+    private val _posture = MutableStateFlow(PostureLive())
+    val posture: StateFlow<PostureLive> get() = _posture
+    private var postureJob: Job? = null
 
     private val base = combine(btOn, pairedName, systemBattery, linked, support) { on, paired, sys, link, (old, known, noLocation) ->
         UiState(bluetoothOn = on, pairedDevice = paired, systemBattery = sys, linked = link, oldSystem = old, knownLimited = known,
@@ -271,17 +355,23 @@ class PodsRepository(private val app: Application) {
     private val checkingUpdate = MutableStateFlow(false)
     private var lastUpdateCheck = 0L
     private var updateJob: Job? = null
+    // 等待代理期间，旧设备断开仍要继续挑选其他耳机。新请求、关蓝牙、忽略或重置时才取消。
+    private val selection = HeadsetSelection(scope)
     private var audioRequest: Job? = null
     private var audioCheck: Job? = null
     private var checkAudioFor: String? = null
-    private val extra = combine(finding, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
-        UiState(finding = f, latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
+    private val find = combine(finding, caseRinger?.state ?: MutableStateFlow(CaseRing.Idle), knownCase, lastPlace.place, batteryTime) { f, ring, case, place, time ->
+        UiState(finding = f, caseRing = ring, knownCase = case, place = place, batteryTime = time)
+    }
+    private val extra = combine(find, latestFirmware, prefs.settings, appUpdate, checkingUpdate) { f, fw, s, u, c ->
+        f.copy(latestFirmware = fw, settings = s, appUpdate = u, checkingUpdate = c)
     }
 
     val state: StateFlow<UiState> = combine(
         base, ble?.status ?: MutableStateFlow(null), aap.state, extra,
     ) { base, b, a, e ->
-        base.copy(ble = visibleBroadcast(b, base.linked, a.connection), aap = a, finding = e.finding, latestFirmware = e.latestFirmware, settings = e.settings,
+        base.copy(ble = visibleBroadcast(b, base.linked, a.connection), aap = a, finding = e.finding, caseRing = e.caseRing,
+            knownCase = e.knownCase, place = e.place, batteryTime = e.batteryTime, latestFirmware = e.latestFirmware, settings = e.settings,
             appUpdate = e.appUpdate, checkingUpdate = e.checkingUpdate)
     }
         .stateIn(scope, SharingStarted.Eagerly, UiState())
@@ -296,10 +386,13 @@ class PodsRepository(private val app: Application) {
                     if (on != btOn.value) diagnostics.record(if (on) Event.BT_ON else Event.BT_OFF)
                     btOn.value = on
                     if (on) { syncScan(report = true); connect(0) } else {
+                        selection.cancel()
                         cancelAudioRequests()
                         ble?.stop()
                         if (smartScan) ble?.clear()
                         stopFinding()
+                        caseRinger?.stop()
+                        caseRinger?.release()
                         aap.disconnect()
                     }
                 }
@@ -321,6 +414,7 @@ class PodsRepository(private val app: Application) {
                         arrivalAddress = null
                     }
                     if (d != null && !le && d.address == currentDevice?.address) {
+                        lastPlace.record(connected = false)
                         val waitingForAudio = audioRequest?.isActive == true
                         cancelAudioRequests()
                         linked.value = false
@@ -367,9 +461,31 @@ class PodsRepository(private val app: Application) {
         scope.launch { watchConnection() }
         scope.launch { watchAudio() }
         scope.launch { watchFirmware() }
+        scope.launch { rememberCase() }
+        scope.launch { rememberCaseModel() }
         scope.launch { watchLowBattery() }
-        scope.launch { watchEar() }
-        scope.launch { watchEvents() }
+        scope.launch { watchBatteryTime() }
+        scope.launch(Dispatchers.IO) {
+            for (write in usageWrites) write()
+        }
+        // 启动时即清理过期记录，不依赖下一次佩戴。
+        if (!prefs.settings.value.usageAnalysis) usageWrites.trySend { usageStore.clear() }
+        scope.launch { watchUsage() }
+        if (usage.value.days.values.any { it.posture.trackedSec > 0 }) prefs.showExistingPostureHistory()
+        scope.launch { watchPostureWear() }
+        scope.launch {
+            while (true) {
+                val now = java.time.ZonedDateTime.now()
+                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+                delay(java.time.Duration.between(now, midnight).toMillis().coerceAtLeast(1))
+                refreshUsageDate()
+            }
+        }
+        scope.launch(mediaDispatcher) { reactions.watchEar(aap.state) }
+        scope.launch(mediaDispatcher) { watchEvents() }
+        scope.launch { watchFindVolume() }
+        head.start(posture)
+        calls.sync(prefs.settings.value.headGestures)
         scope.launch { BatteryWidget.watch(app, state, prefs) }
         scope.launch { oldSystem.collect { BatteryWidget.setModeWidgetAvailable(app, !it) } }
     }
@@ -402,13 +518,22 @@ class PodsRepository(private val app: Application) {
                     connect(0, force = true, audioFirst = !direct)
                     return
                 }
+                if (intent.action == "${app.packageName}.DEBUG_HEAD") {
+                    val shake = intent.getStringExtra("gesture") == "shake"
+                    log("调试：当作认出了${if (shake) "摇头" else "点头"}")
+                    head.onGesture(if (shake) HeadGesture.SHAKE else HeadGesture.NOD)
+                    return
+                }
                 val id = intent.getIntExtra("id", -1)
                 val value = intent.getIntExtra("value", -1)
                 if (id !in 0..0xFF || value !in 0..0xFF) return
                 log("调试：写控制 0x%02X = %d".format(id, value))
                 aap.setControl(id, value, intent.getIntExtra("value2", 0))
             }
-        }, IntentFilter("${app.packageName}.DEBUG_CONTROL").apply { addAction("${app.packageName}.DEBUG_CONNECT") },
+        }, IntentFilter("${app.packageName}.DEBUG_CONTROL").apply {
+            addAction("${app.packageName}.DEBUG_CONNECT")
+            addAction("${app.packageName}.DEBUG_HEAD")
+        },
             ContextCompat.RECEIVER_EXPORTED)
         btOn.value = adapter?.isEnabled == true
         if (adapter?.isEnabled == true) {
@@ -447,6 +572,157 @@ class PodsRepository(private val app: Application) {
         syncScan()
     }
 
+    fun setBatteryTime(on: Boolean) = prefs.setBatteryTime(on)
+
+    fun setUsageAnalysis(on: Boolean) {
+        if (on) prefs.setUsageAnalysis(true) else clearUsage(disable = true)
+    }
+
+    /** 摘戴只结束这一段采样。重新戴好后，如果主耳有匹配的校准结果就恢复间歇采样。 */
+    private suspend fun watchPostureWear() {
+        aap.state.map { it.postureKey() to it.ear }.distinctUntilChanged().collect { (key, _) ->
+            if (posture.value.phase != PosturePhase.OFF) stopPosture()
+            val settings = prefs.settings.value
+            if (key == null || clearingUsage.value || !settings.usageAnalysis || !settings.postureEnabled) return@collect
+            val detector = PostureDetector.restore(prefs.postureFrame(key)) ?: return@collect
+            postureJob = scope.launch { trackPosture(detector) }
+        }
+    }
+
+    fun setPosture(on: Boolean) {
+        if (!on) {
+            // 返回或切到后台只取消本次校准，不改变已开启的历史展示。
+            if (!posture.value.preparing) prefs.setPostureEnabled(false)
+            return stopPosture()
+        }
+        val settings = prefs.settings.value
+        if (clearingUsage.value || !settings.usageAnalysis || posture.value.active) return
+        val key = aap.state.value.postureKey()
+        if (key == null) {
+            if (settings.postureCalibrated || usage.value.days.values.any { it.posture.trackedSec > 0 }) {
+                prefs.setPostureEnabled(true)
+            }
+            return
+        }
+
+        _posture.value = PostureLive(PosturePhase.CHECKING)
+        log("姿态监测：检查耳机动作数据")
+        postureJob = scope.launch {
+            if (!checkPostureMotion(aap.motion)) {
+                log("姿态监测：未收到连续有效的动作数据")
+                return@launch stopPosture(PosturePhase.NO_DATA)
+            }
+            if (key != aap.state.value.postureKey()) return@launch stopPosture()
+            if (!settings.postureEnabled) {
+                PostureDetector.restore(prefs.postureFrame(key))?.let {
+                    prefs.setPostureEnabled(true)
+                    return@launch trackPosture(it)
+                }
+            }
+            // 准备页不占用传感器。保持对连接和佩戴状态的监听，点开始后再建立平视基准。
+            _posture.value = PostureLive(PosturePhase.READY)
+            log("姿态监测：动作数据可用，等待开始校准")
+            posture.first { it.phase == PosturePhase.LEVEL }
+            val detector = PostureDetector()
+            log("姿态监测：开始校准")
+            var stepStarted = SystemClock.elapsedRealtime()
+            var lastSample = stepStarted
+            val calibrationTimeout = launch {
+                while (true) {
+                    delay(1_000L)
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastSample >= 7_000L) return@launch stopPosture(PosturePhase.NO_DATA)
+                    if (now - stepStarted >= 30_000L) return@launch stopPosture(PosturePhase.RETRY)
+                }
+            }
+            aap.motion.first { sample ->
+                lastSample = SystemClock.elapsedRealtime()
+                detector.add(sample)
+                if (detector.live.phase != posture.value.phase) {
+                    stepStarted = lastSample
+                    when (detector.live.phase) {
+                        PosturePhase.BOW -> log("姿态监测：等待低头")
+                        PosturePhase.LEFT -> log("姿态监测：等待向左歪头")
+                        PosturePhase.TRACKING -> log("姿态监测：校准完成，开始间歇采样")
+                        else -> Unit
+                    }
+                }
+                _posture.value = detector.live
+                !detector.live.calibrating
+            }
+            calibrationTimeout.cancel()
+            if (!detector.live.active) return@launch stopPosture(detector.live.phase)
+            if (key != aap.state.value.postureKey()) return@launch stopPosture()
+            prefs.savePostureFrame(key, detector.calibration())
+            trackPosture(detector)
+        }
+    }
+
+    private suspend fun trackPosture(detector: PostureDetector) {
+        _posture.value = detector.live
+        val reason = samplePosture(detector, aap.motion, SystemClock::elapsedRealtime, { _posture.value = it }) { delta ->
+            val date = LocalDate.now()
+            usageTracker.recordPosture(date, delta)
+            _usage.value = usageTracker.snapshot(date)
+            if (delta.longDown > 0 || delta.longTilt > 0) {
+                saveUsage(usage.value)
+                Notifications.showPosture(app, state.value, delta)
+            }
+        }
+        stopPosture(reason)
+    }
+
+    fun calibratePosture() {
+        if (posture.value.phase == PosturePhase.READY) _posture.value = PostureLive(PosturePhase.LEVEL)
+    }
+
+    private fun stopPosture(reason: PosturePhase = PosturePhase.OFF) {
+        postureJob?.cancel()
+        postureJob = null
+        if (posture.value.active) {
+            if (posture.value.phase == PosturePhase.TRACKING) {
+                _usage.value = usageTracker.snapshot(LocalDate.now())
+                saveUsage(usage.value)
+            }
+            log("姿态监测：已停止")
+        }
+        _posture.value = PostureLive(reason)
+        Notifications.cancelPosture(app)
+    }
+
+    private fun saveUsage(snapshot: UsageSnapshot) {
+        if (!clearingUsage.value && prefs.settings.value.usageAnalysis) {
+            usageWrites.trySend { usageStore.save(snapshot.days, snapshot.today) }
+        }
+    }
+
+    private fun refreshUsageDate() {
+        val today = LocalDate.now()
+        if (_usage.value.today == today) return
+        _usage.value = usageTracker.snapshot(today)
+        saveUsage(_usage.value)
+    }
+
+    /** 与保存共用一个先进先出队列，清除期间暂停采样，删除成功后才更新界面。 */
+    fun clearUsage(disable: Boolean = false) {
+        if (!clearingUsage.compareAndSet(false, true)) return
+        stopPosture()
+        usageWrites.trySend {
+            val deleted = usageStore.clear()
+            scope.launch {
+                if (deleted) {
+                    prefs.clearPosture()
+                    if (disable) prefs.setUsageAnalysis(false)
+                    usageTracker.clear()
+                    _usage.value = usageTracker.snapshot(LocalDate.now())
+                } else {
+                    android.widget.Toast.makeText(app, R.string.usage_clear_failed, android.widget.Toast.LENGTH_LONG).show()
+                }
+                clearingUsage.value = false
+            }
+        }
+    }
+
     private fun currentVersion() =
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
 
@@ -456,6 +732,7 @@ class PodsRepository(private val app: Application) {
      */
     fun onDeviceConnected(d: BluetoothDevice): Boolean {
         if (!hasBluetoothPermission() || !isAirPods(d)) return false
+        lastPlace.record(connected = true)
         // 同一次连接可能从两条路报进来（连接广播和伴生设备），后到的那条不再重复连
         val now = SystemClock.elapsedRealtime()
         if (sameArrival(arrivalAddress, arrivalAt, d.address, now)) return true
@@ -498,12 +775,14 @@ class PodsRepository(private val app: Application) {
      * 这不是一次新的连接，悄悄把控制通道接回去，不弹窗。
      * @return 耳机确实连着手机
      */
-    fun onCompanionRebound(): Boolean {
+    suspend fun onCompanionRebound(): Boolean {
         if (!hasBluetoothPermission()) return false
         diagnostics.record(Event.COMPANION_REBOUND)
         popupShown = true
         if (!started) start() else if (aap.state.value.connection is AapConnection.Idle) connect(0)
-        return isHeadsetLinked()
+        return selection.awaitLinked {
+            hasBluetoothPermission() && btOn.value && currentDevice?.let { deviceLink(it) ?: linked.value } == true
+        }
     }
 
     /** 「关联启动」登记的是哪一副：当前这副，没有的话取第一副已配对的 AirPods。要有蓝牙权限 */
@@ -521,6 +800,7 @@ class PodsRepository(private val app: Application) {
     /** 界面回到前台：如果耳机连着但常驻通知的服务没在跑（比如之前从后台启动被系统拒绝），补起来 */
     fun onUiVisible() {
         uiVisible = true
+        refreshUsageDate()
         locationOn.value = readLocationOn()
         // 系统设置里刚配对，或切到后台时漏收了连接广播。首次启动由 start() 处理。
         if (!hasBluetoothPermission()) {
@@ -596,8 +876,11 @@ class PodsRepository(private val app: Application) {
             diagnostics.record(Event.BT_OFF)
             return log("蓝牙未开启")
         }
+        if (selection.shouldReuse(target != null, force)) return
         diagnostics.record(Event.A2DP_STATE, audioProfileState())
-        val candidates = a.bondedDevices.orEmpty().mapNotNull { device ->
+        val paired = runCatching { a.bondedDevices }.getOrNull()
+            ?: return diagnostics.record(Event.PAIRING_QUERY_FAILED)
+        val candidates = paired.mapNotNull { device ->
             matchAirPods(device)?.let { device to it }
         }.toMap()
         diagnostics.record(Event.PAIRED_MATCHES, candidates.size)
@@ -606,57 +889,90 @@ class PodsRepository(private val app: Application) {
             // 广播早于配对列表刷新时，不要把强制连接误发给另一副耳机。
             if (candidates.isNotEmpty()) return
         }
-        if (candidates.isEmpty()) {
+        fun noCandidates() {
+            selection.cancel()
             cancelAudioRequests()
             diagnostics.forgetHeadset()
             currentDevice = null
+            knownCase.value = null
             systemBattery.value = null
             pairedName.value = null
             linked.value = null
             if (smartScan) ble?.clear()
             log("没有找到已配对的 AirPods，请先在系统蓝牙设置里配对")
-            return
         }
-        // 优先选当前已连接的那副
-        val device = target ?: candidates.keys.firstOrNull { deviceLink(it) == true } ?: candidates.keys.first()
-        diagnostics.record(candidates.getValue(device))
-        pairedName.value = displayName(device.name)
-        val newLink = currentDevice != device || linked.value != true
-        if (currentDevice != null && currentDevice != device) {
-            cancelAudioRequests()
-            diagnostics.record(Event.TARGET_CHANGED)
-            // 换了一副耳机：之前收到的广播读数不能算到新的这副头上
-            if (smartScan) ble?.clear()
+        if (candidates.isEmpty()) return noCandidates()
+
+        fun connectSelected(device: BluetoothDevice, link: Boolean?, count: Int) {
+            diagnostics.record(candidates.getValue(device))
+            pairedName.value = displayName(device.name)
+            val newLink = currentDevice != device || linked.value != true
+            if (currentDevice != null && currentDevice != device) {
+                cancelAudioRequests()
+                diagnostics.record(Event.TARGET_CHANGED)
+                // 换了一副耳机：之前收到的广播读数不能算到新的这副头上
+                if (smartScan) ble?.clear()
+            }
+            currentDevice = device
+            knownCase.value = prefs.caseIdentity(device.address)
+            systemBattery.value = readSystemBattery(device)
+            linked.value = link
+            diagnostics.record(when (link) {
+                true -> Event.LINK_UP
+                false -> Event.LINK_DOWN
+                null -> Event.LINK_UNKNOWN
+            })
+            // 隐藏接口不可用时不等同于断开。只有一副候选时允许尝试控制通道。
+            if (!shouldConnect(link, count, force)) {
+                diagnostics.record(Event.CONNECT_SKIPPED)
+                // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
+                log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
+                aap.disconnect()
+                return
+            }
+            if (simulateOldSystem) return aap.markUnavailable()
+            // 只对新到的耳机或用户主动发起的连接核对一次。控制通道自己恢复时不干预媒体音频。
+            if (force && audioFirst && (target == null || newLink)) {
+                cancelAudioRequests()
+                checkAudioFor = device.address
+                checkAudioIfReady()
+            }
+            // 手动连接、而系统明确说耳机没连着：先请系统把音频连上，控制通道等它连好再接
+            if (force && audioFirst && target == null && link == false) {
+                return requestAudio(a, device) { aap.connect(a, device, delayMs, byUser, ready) }
+            }
+            aap.connect(a, device, delayMs, byUser, ready)
         }
-        currentDevice = device
-        systemBattery.value = readSystemBattery(device)
-        val link = deviceLink(device)
-        linked.value = link
-        diagnostics.record(when (link) {
-            true -> Event.LINK_UP
-            false -> Event.LINK_DOWN
-            null -> Event.LINK_UNKNOWN
-        })
-        // 隐藏接口不可用时不等同于断开。只有一副候选时允许尝试控制通道。
-        if (!shouldConnect(link, candidates.size, force)) {
-            diagnostics.record(Event.CONNECT_SKIPPED)
-            // 耳机没连着手机时硬连只会失败；等系统的"已连接"广播再接控制通道
-            log("${device.name} 已配对但当前未连接（打开耳机盒或戴上耳机）")
-            aap.disconnect()
-            return
+
+        selection.select(candidates.keys, target, force, direct = { device ->
+            connectSelected(device, deviceLink(device), candidates.size)
+        }) {
+            val options = withAudioProxy(a) { proxy ->
+                if (!hasBluetoothPermission() || !a.isEnabled) return@select
+                withContext(Dispatchers.IO) {
+                    recheckPaired(candidates.keys, { a.bondedDevices }) { device ->
+                        diagnostics.record(Event.PAIRING_RECHECK)
+                        runCatching { device.bondState == BluetoothDevice.BOND_BONDED }.getOrNull()
+                    }?.map { device ->
+                        val audio = runCatching { proxy?.getConnectionState(device) }.getOrNull()
+                        val playing = runCatching { (proxy as? BluetoothA2dp)?.isA2dpPlaying(device) }.getOrNull()
+                        HeadsetOption(device, deviceLink(device), audio, playing)
+                    }
+                }
+            }
+            if (!hasBluetoothPermission() || !a.isEnabled) return@select
+            if (options == null) return@select diagnostics.record(Event.PAIRING_QUERY_FAILED)
+            val best = selectHeadset(options, currentDevice) ?: run {
+                diagnostics.record(Event.CONNECT_SKIPPED)
+                noCandidates()
+                return@select
+            }
+            diagnostics.record(Event.CANDIDATES_LINKED, options.count { it.linked == true })
+            diagnostics.record(Event.CANDIDATES_AUDIO, options.count { it.hasAudio })
+            diagnostics.record(Event.SELECTED_A2DP, best.audio ?: -1)
+            diagnostics.record(Event.SELECTED_PLAYING, best.playing?.let { if (it) 1 else 0 } ?: -1)
+            connectSelected(best.device, best.effectiveLink, options.size)
         }
-        if (simulateOldSystem) return aap.markUnavailable()
-        // 只对新到的耳机或用户主动发起的连接核对一次。控制通道自己恢复时不干预媒体音频。
-        if (force && audioFirst && (target == null || newLink)) {
-            cancelAudioRequests()
-            checkAudioFor = device.address
-            checkAudioIfReady()
-        }
-        // 手动连接、而系统明确说耳机没连着：先请系统把音频连上，控制通道等它连好再接
-        if (force && audioFirst && target == null && link == false) {
-            return requestAudio(a, device) { aap.connect(a, device, delayMs, byUser, ready) }
-        }
-        aap.connect(a, device, delayMs, byUser, ready)
     }
 
     /**
@@ -822,7 +1138,7 @@ class PodsRepository(private val app: Application) {
     /** @return false 表示没找到可以出声的蓝牙耳机 */
     fun startFinding(): Boolean {
         diagnostics.record(Event.FIND_REQUEST)
-        val result = runCatching { currentDevice?.address?.let(findSound::start) ?: false }.onFailure { log("播放查找提示音失败: $it") }
+        val result = runCatching { currentDevice?.address?.let { findSound.start(it, loud = !worn(aap.state.value.ear)) } ?: false }.onFailure { log("播放查找提示音失败: $it") }
         val ok = result.getOrDefault(false)
         diagnostics.record(when {
             ok -> Event.FIND_STARTED
@@ -838,7 +1154,52 @@ class PodsRepository(private val app: Application) {
         if (!finding.value) return
         findSound.stop()
         diagnostics.record(Event.FIND_STOPPED)
+        log("停止播放查找提示音")
         finding.value = false
+    }
+
+    /** 现在就能看出来没法让充电盒响的原因 */
+    private fun caseRingBlocked(): CaseRing.Reason? {
+        fun granted(name: String) = ContextCompat.checkSelfPermission(app, name) == PackageManager.PERMISSION_GRANTED
+        return when {
+            !btOn.value -> CaseRing.Reason.BLUETOOTH_OFF
+            !hasBluetoothPermission() || !granted(Manifest.permission.BLUETOOTH_SCAN) || !LastPlace.hasForeground(app) -> CaseRing.Reason.NO_PERMISSION
+            // 定位服务关着时系统不给扫描结果
+            !readLocationOn() -> CaseRing.Reason.LOCATION_OFF
+            else -> null
+        }
+    }
+
+    /** 让充电盒响铃；耳机连没连着手机都可以 */
+    fun startCaseRing() {
+        caseRinger?.start(knownCase.value, caseRingBlocked())
+    }
+
+    /** 「查找」页开着时先把充电盒连好，点响铃马上就响 */
+    fun prepareCaseRing(on: Boolean) {
+        if (!on) caseRinger?.release() else if (caseRingBlocked() == null) caseRinger?.prepare(knownCase.value)
+    }
+
+    fun stopCaseRing() {
+        caseRinger?.stop()
+    }
+
+    fun setRecordPlace(on: Boolean) {
+        diagnostics.record(Event.SET_PLACE, if (on) 1 else 0)
+        prefs.setRecordPlace(on)
+        // 关掉就把记下的也删掉。打开时耳机正连着，先记一次，不用等到下次连接或断开才看得到
+        if (!on) lastPlace.clear() else if (isHeadsetLinked()) lastPlace.record(connected = true)
+    }
+
+    fun resolvePlaceName() = lastPlace.resolveName()
+
+    /** 系统广播：有蓝牙设备断开了。返回还没做完的定位任务，调用方等它做完再放系统回收进程 */
+    fun onDeviceDisconnected(d: BluetoothDevice): Job? =
+        if (hasBluetoothPermission() && isAirPods(d)) lastPlace.record(connected = false) else null
+
+    /** 只在后台借用已经运行的电量服务，不为定位单独启动服务。 */
+    internal suspend fun awaitDisconnectPlace() {
+        if (!uiVisible && prefs.settings.value.recordPlace && LastPlace.canRecord(app)) lastPlace.awaitDisconnect()
     }
 
     fun clearLogs() {
@@ -870,15 +1231,30 @@ class PodsRepository(private val app: Application) {
                 val shown = visibleBroadcast(broadcast, linked.value, state.connection)
                 appendLine("Battery sources L/R/C=${batterySources(state.battery, shown)} system=${systemBattery.value ?: "?"}")
                 if (this@PodsRepository.state.value.limited) appendLine("Limited mode=true")
-                appendLine("Settings popup=${settings.connectPopup} notification=${settings.batteryNotification} lowBattery=${settings.lowBatteryAlert} smartScan=$smartScan")
+                appendLine(settings.settingsSummary(smartScan, prefs.widgetGlass()))
+                appendLine("App language=${feedbackLanguage()} compatScan=${oldSystem.value} posturePhase=${posture.value.phase}")
                 append("System overlay=${status { ConnectPopup.canShow(app) }} notifications=${status { Notifications.canPost(app) }}")
                 append(" batteryExempt=${status { KeepAlive.isIgnoringBatteryOptimizations(app) }} autoStart=${status { KeepAlive.isAutoStartAllowed(app) }}")
-                append(" autoWake=${status { AutoWake.isOn(app, currentDevice?.address) }}")
-                if (KeepAlive.isXiaomi) append(" fastConnect=${status { KeepAlive.isFastConnectOn(app) }}")
+                append(" autoWake=${status { wakeTarget()?.let { AutoWake.isOn(app, it) } }}")
+                append(" backgroundRestricted=${status { app.getSystemService(ActivityManager::class.java).isBackgroundRestricted }}")
+                append(" powerSave=${status { app.getSystemService(PowerManager::class.java).isPowerSaveMode }}")
+                append(" placePermission=${status { LastPlace.canRecord(app) }} callPermission=${status { CallControl.hasPermission(app) }}")
+                if (KeepAlive.isXiaomi) {
+                    append(" fastConnect=${status { KeepAlive.isFastConnectOn(app) }}")
+                    append(" shortcut=${status { KeepAlive.isShortcutAllowed(app) }}")
+                }
                 diagnostics.totals()?.let { append("\nSince app start: $it") }
             },
             history.report(diagnostics.snapshot(state.connection is AapConnection.Connected && state.needsModeRetry())),
         )
+    }
+
+    private fun feedbackLanguage(): String {
+        if (Build.VERSION.SDK_INT < 33) return "system"
+        return runCatching {
+            val locales = app.getSystemService(LocaleManager::class.java).applicationLocales
+            if (locales.isEmpty) "system" else locales[0].language.takeIf { it == "zh" || it == "en" }
+        }.getOrNull() ?: "?"
     }
 
     // 系统音频状态覆盖所有已连接设备，只作对照，不能据此选择耳机。
@@ -892,38 +1268,9 @@ class PodsRepository(private val app: Application) {
         if (on && aap.isConnected) PodsService.start(app, ::log)
     }
 
-    /**
-     * 忽略这副耳机：断开控制通道，并在系统蓝牙里取消配对。
-     * @return 取消配对成功了没有；失败时要用户自己到系统蓝牙设置里删除
-     */
-    fun forgetDevice(): Boolean {
-        diagnostics.record(Event.FORGET_REQUEST)
-        val d = currentDevice
-        cancelAudioRequests()
-        stopFinding()
-        aap.disconnect()
-        if (d == null) {
-            diagnostics.record(Event.FORGET_FAILED)
-            return false
-        }
-        // removeBond 是隐藏接口，被系统拦下时返回 false
-        val ok = runCatching { d.javaClass.getMethod("removeBond").invoke(d) as? Boolean == true }
-            .onFailure { log("取消配对失败: $it") }.getOrDefault(false)
-        log("忽略设备 ${d.address}：${if (ok) "已取消配对" else "系统没有允许"}")
-        diagnostics.record(if (ok) Event.FORGOTTEN else Event.FORGET_FAILED)
-        if (ok) {
-            prefs.forgetControls(d.address)
-            currentDevice = null
-            pairedName.value = null
-            systemBattery.value = null
-            linked.value = null
-            if (smartScan) ble?.clear()
-        }
-        return ok
-    }
-
     /** 恢复初始状态：清空 App 的全部数据和权限，系统随后会把 App 关掉 */
     fun resetApp() {
+        selection.cancel()
         cancelAudioRequests()
         aap.disconnect()
         app.getSystemService(ActivityManager::class.java).clearApplicationUserData()
@@ -939,6 +1286,22 @@ class PodsRepository(private val app: Application) {
     }
     fun setDebug(on: Boolean) = prefs.setDebug(on)
     fun setHideRecents(on: Boolean) = prefs.setHideRecents(on)
+
+    fun setHomeLayout(layout: HomeLayout) = prefs.setHomeLayout(layout)
+    fun setHomeItemVisible(item: HomeItem, visible: Boolean) = prefs.setHomeItemVisible(item, visible)
+    fun moveHomeItem(item: HomeItem, toIndex: Int) = prefs.moveHomeItem(item, toIndex)
+    fun resetHomeItems() = prefs.resetHomeItems()
+    fun setThemeMode(mode: ThemeMode) = prefs.setThemeMode(mode)
+
+    /** 调用前要先拿到 [CallControl.PERMISSIONS] */
+    fun setHeadGestures(on: Boolean) {
+        diagnostics.record(Event.SET_HEAD, if (on) 1 else 0)
+        prefs.setHeadGestures(on)
+        calls.sync(on)
+    }
+
+    fun practiceHead(on: Boolean) = head.setPractice(on)
+    fun headLearned() = prefs.setHeadLearned()
 
     // 状态刷新时可能反复重试，仅记录结果变化。
     private var lastPopupResult: Event? = null
@@ -1059,11 +1422,94 @@ class PodsRepository(private val app: Application) {
         }
     }
 
-    /** 摘下暂停、戴回续播，跟着耳机里的「自动人耳检测」开关走（耳机没报这个开关时按开着算） */
-    private suspend fun watchEar() {
-        aap.state.distinctUntilChangedBy { it.ear to (it.connection is AapConnection.Connected) }.collect { s ->
-            if (s.connection !is AapConnection.Connected) reactions.reset()
-            else reactions.onEar(s.ear, s.controls[Aap.Ctl.EAR_DETECTION] != 2)
+    /** 算还能用多久。戴着时每分钟重算一次，电量没掉到下一格时间也会往下走 */
+    private suspend fun watchBatteryTime() {
+        state.distinctUntilChangedBy {
+            if (!it.settings.batteryTime) listOf(false)
+            else listOf(true, it.aap.connection, it.aap.info, it.aap.battery, it.aap.reportedMode, wornEars(it))
+        }.collectLatest { s ->
+            while (true) {
+                val time = batteryTimer.update(s, SystemClock.elapsedRealtime())
+                batteryTime.value = time
+                if (time?.counting != true) break
+                delay(60_000)
+            }
+        }
+    }
+
+    /** 记录每日使用时长与播放音量，并刷新满电续航 */
+    private suspend fun watchUsage() {
+        val am = app.getSystemService(AudioManager::class.java)
+        fun readAudio(proxy: BluetoothA2dp?, device: BluetoothDevice?): Pair<Boolean, Int?> {
+            if (finding.value || device == null || currentDevice != device || proxy == null) return false to null
+            val playing = runCatching { am.isMusicActive && proxy.isA2dpPlaying(device) }.getOrDefault(false)
+            if (!playing) return false to null
+            val pct = runCatching {
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                if (max <= 0) null else (am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max).toInt().coerceIn(0, 100)
+            }.getOrNull()
+            return true to pct
+        }
+        fun resolveFullCharge(s: UiState): FullChargeInfo? {
+            val connAddr = (s.aap.connection as? AapConnection.Connected)?.address
+            val connModel = s.aap.info?.modelNumber
+            if (connAddr != null) prefs.saveLastHeadset(connAddr, connModel)
+            val saved = prefs.lastHeadset()
+            val addr = connAddr ?: saved?.first ?: prefs.savedBatteryUseAddress()
+            val model = connModel ?: saved?.second ?: addr?.let { prefs.caseIdentity(it)?.model }
+            return fullChargeInfo(
+                model = model,
+                leftSaved = addr?.let { prefs.batteryUse(it, true) },
+                rightSaved = addr?.let { prefs.batteryUse(it, false) },
+            )
+        }
+        fun record(active: Boolean, playing: Boolean = false, volume: Int? = null) {
+            val now = LocalDateTime.now()
+            val today = now.toLocalDate()
+            val changedDay = today != _usage.value.today
+            val flush = usageTracker.record(SystemClock.elapsedRealtime(), today, now.toLocalTime(), active, playing, volume)
+            _usage.value = usageTracker.snapshot(today)
+            if (flush || changedDay) saveUsage(_usage.value)
+        }
+
+        state.distinctUntilChangedBy {
+            listOf(
+                it.settings.usageAnalysis, it.aap.connection, it.aap.info?.modelNumber,
+                worn(it.aap.ear), it.limited, it.pairedDevice,
+                it.batteryTime?.left?.full, it.batteryTime?.right?.full,
+            )
+        }.combine(clearingUsage) { s, clearing -> s to clearing }.collectLatest { (s, clearing) ->
+            usageTracker.updateFullCharge(resolveFullCharge(s))
+            val wearing = s.aap.connection is AapConnection.Connected && worn(s.aap.ear)
+            if (clearing || !prefs.settings.value.usageAnalysis || (!wearing && !s.limited)) {
+                record(false)
+                return@collectLatest
+            }
+            if (wearing) record(true)
+            val device = currentDevice
+            val bluetooth = adapter
+            while (true) {
+                if (bluetooth == null) {
+                    record(wearing)
+                    delay(15_000)
+                    continue
+                }
+                // 一次佩戴复用同一代理。无法确认目标设备播放时只计已知的佩戴时长。
+                withAudioProxy(bluetooth) { proxy ->
+                    do {
+                        val (playing, volume) = readAudio(proxy as? BluetoothA2dp, device)
+                        record(wearing || playing, playing, volume)
+                        delay(15_000)
+                    } while (proxy != null)
+                }
+            }
+        }
+    }
+
+    /** 查找提示音仍由主线程管理，取下后拉满音量，又戴上就降回来。 */
+    private suspend fun watchFindVolume() {
+        aap.state.distinctUntilChangedBy { it.ear }.collect { s ->
+            if (finding.value) currentDevice?.address?.let { findSound.loud(it, !worn(s.ear)) }
         }
     }
 
@@ -1121,6 +1567,31 @@ class PodsRepository(private val app: Application) {
                     diagnostics.record(if (posted) Event.LOW_BATTERY_NOTIFIED else Event.LOW_BATTERY_BLOCKED)
                 }
             }
+        }
+    }
+
+    /** 记下充电盒的型号和固件：耳机断开后要靠它认出自己的充电盒 */
+    private suspend fun rememberCase() {
+        aap.state.map { it.connection to CaseIdentity.of(it.info?.modelNumber, it.info?.caseFirmwareInternal) }
+            .distinctUntilChanged().collect { (connection, case) ->
+                val address = (connection as? AapConnection.Connected)?.address ?: return@collect
+                if (case == null || case == prefs.caseIdentity(address)) return@collect
+                prefs.saveCaseIdentity(address, case)
+                if (address == currentDevice?.address) knownCase.value = case
+            }
+    }
+
+    /**
+     * 兼容模式没有设备信息，型号要从耳机的广播里看。广播认不出是谁的，[BleScanner] 给的是信号最强的那一副：
+     * 连着一段时间都是同一种型号才记，免得把旁边路过的人的当成自己的。
+     */
+    private suspend fun rememberCaseModel() {
+        state.map { s -> s.ble?.modelId.takeIf { s.limited } }.steady(SAME_MODEL_MS).collect { modelId ->
+            val address = currentDevice?.address ?: return@collect
+            val case = caseFromBroadcast(modelId, prefs.caseIdentity(address)) ?: return@collect
+            prefs.saveCaseIdentity(address, case)
+            knownCase.value = case
+            log("兼容模式：从广播里认出了耳机型号 ${case.model}")
         }
     }
 
@@ -1196,6 +1667,8 @@ class PodsRepository(private val app: Application) {
         const val READY_MAX_MS = 1000L
         /** 控制通道接通后过这么久核对音频。耳机自己会连的话，这时已经连上或正在连，不会重复请求 */
         const val AUDIO_CHECK_MS = 500L
+        /** 兼容模式：广播里连着多久都是同一种型号，才当作用户自己的 */
+        const val SAME_MODEL_MS = 10_000L
         const val UPDATE_CHECK_MS = 12 * 60 * 60 * 1000L
     }
 }

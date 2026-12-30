@@ -14,10 +14,23 @@ val feedbackUrl = providers.gradleProperty("airpordsFeedbackUrl").orNull.orEmpty
 val formId = providers.gradleProperty("airpordsFormId").orElse(providers.fileContents(
     layout.projectDirectory.file(System.getProperty("user.home") + "/.config/airpords/feedback-formsubmit")
 ).asText).orNull?.trim().orEmpty()
+// 打开腾讯地图时要报上的开发者 key，只放在本机，不进仓库。没有它照样能打包，腾讯地图可能不认
+val tencentMapKey = providers.gradleProperty("airpordsTencentMapKey").orElse(providers.fileContents(
+    layout.projectDirectory.file(System.getProperty("user.home") + "/.config/airpords/tencent-map-key")
+).asText).orNull?.trim().orEmpty()
+require(tencentMapKey.isEmpty() || tencentMapKey.matches(Regex("[A-Z0-9]{5}(-[A-Z0-9]{5}){5}"))) { "Invalid Tencent Maps key" }
 require(formId.isEmpty() || formId.matches(Regex("[a-zA-Z0-9_-]{32}"))) { "Invalid FormSubmit ID" }
 require(feedbackUrl.isEmpty() || feedbackUrl.matches(Regex("https://[a-zA-Z0-9.-]+(:[0-9]+)?/v1/feedback"))) {
     "airpordsFeedbackUrl must be an HTTPS endpoint ending in /v1/feedback"
 }
+
+// 用当前工作区的 HEAD 标记调试包。源码压缩包没有 Git 元数据，避免误读父目录的仓库。
+val debugCommit = if (rootProject.file(".git").exists()) {
+    providers.exec {
+        workingDir(rootProject.projectDir)
+        commandLine("git", "rev-parse", "--short=7", "HEAD")
+    }.standardOutput.asText.get().trim()
+} else "unknown"
 
 android {
     namespace = "com.yin.podsdroid"
@@ -32,6 +45,7 @@ android {
         versionName = "0.9.1"
         buildConfigField("String", "FEEDBACK_URL", "\"$feedbackUrl\"")
         buildConfigField("String", "FORM_ID", "\"$formId\"")
+        buildConfigField("String", "TENCENT_MAP_KEY", "\"$tencentMapKey\"")
     }
 
     signingConfigs {
@@ -50,7 +64,7 @@ android {
         debug {
             // 调试包和正式包的签名不同，装不到正式版上面；换个包名就能和正式版并存，用来在发版前真机试一遍
             applicationIdSuffix = ".alpha"
-            versionNameSuffix = "-alpha"
+            versionNameSuffix = "-$debugCommit"
         }
         release {
             isMinifyEnabled = true
@@ -161,4 +175,5 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }

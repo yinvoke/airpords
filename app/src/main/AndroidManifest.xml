@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 「记住上次使用的位置」：耳机连上、断开时 App 多半在后台。只在用户打开这个开关时申请 -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- 通知栏常驻电量、连接提示 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -24,8 +26,20 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- 弹出系统的"不限制电池用量"确认框 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 头部姿势：知道电话在响，点头接听、摇头拒接。只在用户打开这个开关时申请 -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- 查询固件与应用更新，以及用户主动提交的问题反馈 -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- 打开上次位置前，看看装了哪几个地图。这不是权限，用户不用同意 -->
+    <queries>
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.baidu.BaiduMap" />
+        <package android:name="com.tencent.map" />
+        <package android:name="com.google.android.apps.maps" />
+    </queries>
 
     <application
         android:name=".PodsApp"
@@ -60,12 +74,13 @@
             </intent-filter>
         </service>
 
-        <!-- 耳机连上手机时叫醒 App（系统广播，所以要 exported） -->
+        <!-- 耳机连上手机时叫醒 App，断开时记录位置（系统广播，所以要 exported） -->
         <receiver
             android:name=".notify.BluetoothReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
 

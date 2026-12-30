@@ -142,7 +142,7 @@ object AppUpdate {
 
     /** 按点分的数字逐段比较：0.10.0 比 0.9.1 新；段里的非数字部分忽略 */
     fun isNewer(latest: String, current: String): Boolean {
-        fun parts(v: String) = v.removePrefix("v").split('.', '-').map { p -> p.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        fun parts(v: String) = v.removePrefix("v").substringBefore('-').split('.').map { p -> p.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
         val a = parts(latest)
         val b = parts(current)
         for (i in 0 until maxOf(a.size, b.size)) {

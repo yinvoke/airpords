@@ -1,5 +1,7 @@
 package com.yin.podsdroid.feedback
 
+import com.yin.podsdroid.HomeItem
+import com.yin.podsdroid.Settings
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapMessage
 import com.yin.podsdroid.aap.PodBattery
@@ -16,7 +18,8 @@ enum class ConnectAction { CONNECT_TAP, MANUAL_RETRY, PULL_REFRESH }
 class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private companion object {
         const val MAX_EVENTS = 120
-        const val FAILURE_HISTORY = 18
+        // 留下选设备的依据和接下来最多四次 socket 尝试。
+        const val FAILURE_HISTORY = 26
         const val FOLLOW_UP = 5
         /** 每次连接的开头单独留一份：接通前几条、接通后到用户开始操作为止 */
         const val HEAD_BEFORE = 10
@@ -41,10 +44,17 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
         NOTIFICATION_BLOCKED, CONNECT_NOTIFIED, LOW_BATTERY_NOTIFIED, LOW_BATTERY_BLOCKED,
         SET_POPUP, SET_LOW_BATTERY, SET_NOTIFICATION, SET_SMART_SCAN,
         FIND_REQUEST, FIND_STARTED, FIND_STOPPED, FIND_NO_OUTPUT, FIND_FAILED,
-        RENAME_REQUEST, RENAME_WRITTEN, RENAME_FAILED, ALIAS_FAILED, FORGET_REQUEST, FORGOTTEN, FORGET_FAILED,
+        FIND_VOLUME, FIND_VOLUME_KEPT, FIND_VOLUME_RESTORED, FIND_VOLUME_PENDING,
+        CASE_RING_REQUEST, CASE_RING_SEEN, CASE_RING_CANDIDATE, CASE_RING_LINK_FAILED, CASE_RING_NOT_CASE, CASE_RING_OTHER,
+        CASE_RING_PREPARE, CASE_RING_READY, CASE_RING_LINKED, CASE_RING_DROPPED,
+        CASE_RING_CLOSER, CASE_RING_AWAY, CASE_RING_LOST,
+        CASE_RING_MATCHED, CASE_RING_STARTED, CASE_RING_REFUSED, CASE_RING_STOPPED, CASE_RING_ENDED,
+        SET_PLACE, PLACE_REQUEST, PLACE_SAVED, PLACE_NONE, PLACE_DENIED,
+        RENAME_REQUEST, RENAME_WRITTEN, RENAME_FAILED, ALIAS_FAILED,
         UPDATE_CHECK, UPDATE_AVAILABLE, UP_TO_DATE, NO_RELEASE, UPDATE_NETWORK, UPDATE_HTTP, UPDATE_RATE_LIMITED,
         STARTUP, FOREGROUND_CHECK, AUTO_RETRY, BT_OFF, BT_ON, CONNECT_PERMISSION_MISSING,
         A2DP_STATE, MATCH_UUID, MATCH_NAME, TARGET_NOT_PAIRED, CONNECT_SKIPPED,
+        PAIRING_QUERY_FAILED, PAIRING_RECHECK, CANDIDATES_LINKED, CANDIDATES_AUDIO, SELECTED_A2DP, SELECTED_PLAYING,
         PAIRED_MATCHES, ACL_CONNECTED, ACL_DISCONNECTED, LINK_UP, LINK_DOWN, LINK_UNKNOWN,
         ENCRYPTION_UNKNOWN, SOCKET_SECURE, SOCKET_INSECURE, SOCKET_CONSTRUCTOR,
         SOCKET_DENIED, SOCKET_IO_ERROR, SOCKET_OTHER_ERROR, READ_FAILED, FIRST_PACKET,
@@ -59,7 +69,12 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
         COMPANION_APPEARED, COMPANION_REBOUND, SET_AUTO_WAKE,
         AUDIO_REQUEST, AUDIO_LINK_UP, AUDIO_CHECK, AUDIO_TIMEOUT,
         PACKET_ERROR, PRIMARY_BUD, CONTROL_RETRY, MIC_REAPPLIED, EARLY_DROP, RETRY_STOPPED, LOCATION_OFF,
-        EAR_PAUSE, EAR_RESUME, TALK_START, TALK_END, TALK_DUCK, TALK_RESTORE, TALK_TIMEOUT, SLEEP_REPORT, SLEEP_PAUSE,
+        EAR_PAUSE, EAR_RESUME, EAR_COALESCED, EAR_SUPERSEDED, EAR_DISABLED, EAR_NO_PLAYBACK, EAR_NO_BLUETOOTH,
+        EAR_CHECK_FAILED, EAR_PAUSE_FAILED, EAR_RESUME_FAILED,
+        TALK_START, TALK_END, TALK_DUCK, TALK_RESTORE, TALK_TIMEOUT, TALK_VOLUME_MOVED,
+        SLEEP_REPORT, SLEEP_PAUSE,
+        SET_HEAD, HEAD_START, HEAD_DATA, HEAD_NO_DATA, HEAD_UNKNOWN, HEAD_STOPPED, HEAD_STILL_ON, HEAD_NOD, HEAD_SHAKE,
+        CALL_RINGING, CALL_BUSY, CALL_RING_END, CALL_ANSWER, CALL_DECLINE, CALL_FAILED,
     }
 
     private val start = nowMs()
@@ -159,7 +174,7 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
     }
 
     private fun control(stage: String, msg: AapMessage.Control) {
-        append(nowMs() - start, "CONTROL_$stage ${msg.settingName()}=${msg.settingValue()}")
+        append(nowMs() - start, "CONTROL_$stage ${msg.id.settingName()}=${msg.settingValue()}")
     }
 
     @Synchronized fun controlWritten(request: AapMessage.Control, written: Boolean) {
@@ -193,6 +208,9 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
         if (stage == EqStage.FAILED) markFailure()
     }
 
+    /** 预计可用时间：电量每到整十记一次，用完一次再记一次学到的比例，用来核对估得准不准 */
+    @Synchronized fun batteryTime(summary: String) = append(nowMs() - start, "BATTERY_TIME $summary")
+
     /** 上次运行是怎么结束的，见 [exitSummary] */
     @Synchronized fun previousExit(summary: String) = append(nowMs() - start, "PREVIOUS_EXIT $summary")
 
@@ -209,6 +227,18 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
 
     @Synchronized fun record(action: ConnectAction) = append(nowMs() - start, action.name)
 
+    @Synchronized fun adaptiveContext(cycle: Int?, allowOff: Int?, pendingStrength: Int?) {
+        append(nowMs() - start, "ADAPTIVE_CONTEXT cycle=${cycle ?: "?"} allowOff=${allowOff ?: "?"} strengthPending=${pendingStrength ?: "-"}")
+    }
+
+    /** 只保存固定类别和系统错误码，不把异常文本、设备名或地址写进反馈。 */
+    @Synchronized internal fun socketFailure(attempt: Int, error: Throwable) {
+        val failure = classifySocketFailure(error)
+        val code = failure.code?.let { " code=$it" }.orEmpty()
+        append(nowMs() - start, "${failure.event} $attempt reason=${failure.reason}$code")
+        record(Event.SOCKET_FAILED, attempt)
+    }
+
     @Synchronized fun modeTap(shown: ListeningMode?, target: ListeningMode, pending: ListeningMode?) {
         headUntil = 0L
         val replacing = pending?.let { " pending=${it.code}" }.orEmpty()
@@ -218,6 +248,15 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
     /** 耳机声明的能力，原样记下来，用来以后按能力而不是按型号决定显示哪些设置 */
     @Synchronized fun capabilities(summary: String) = append(nowMs() - start, "CAPABILITIES $summary")
 
+    /** 进程被清理后仍能分清旧缓存和新定位，只记来源类别、采样间隔和精度。 */
+    @Synchronized fun placeSaved(provider: String, ageMs: Long, meters: Int) {
+        val source = when (provider) {
+            "gps", "network", "fused", "passive" -> provider
+            else -> "other"
+        }
+        append(nowMs() - start, "${Event.PLACE_SAVED} $meters source=$source ageMs=$ageMs")
+    }
+
     @Synchronized fun record(event: Event, value: Int? = null) {
         if (event == Event.SOCKET_CLOSED || event == Event.SOCKET_CONNECTED) {
             awaitingModeSince = if (event == Event.SOCKET_CONNECTED) nowMs() - start else null
@@ -226,7 +265,7 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
             if (event == Event.SOCKET_CLOSED) packetCounts().forEach { append(nowMs() - start, it) }
             resetPackets()
         }
-        if (event == Event.TARGET_CHANGED || event == Event.FORGOTTEN) forgetHeadset()
+        if (event == Event.TARGET_CHANGED) forgetHeadset()
         if (event in COUNTED) counts.merge(event, 1, Int::plus)
         append(nowMs() - start, event.name + (value?.let { " $it" } ?: ""))
         if (event == Event.SOCKET_CONNECTED) {
@@ -240,8 +279,8 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
             Event.STRENGTH_UNCONFIRMED, Event.STRENGTH_WRITE_FAILED, Event.WRITE_FAILED,
             Event.MODE_INTERRUPTED, Event.STRENGTH_INTERRUPTED, Event.BLE_SCAN_FAILED,
             Event.SERVICE_BLOCKED, Event.SERVICE_START_FAILED, Event.FIND_FAILED, Event.RENAME_FAILED,
-            Event.FORGET_FAILED, Event.LOW_BATTERY_BLOCKED, Event.ALIAS_FAILED, Event.FIND_NO_OUTPUT,
-            Event.PACKET_ERROR, Event.RETRY_STOPPED,
+            Event.LOW_BATTERY_BLOCKED, Event.ALIAS_FAILED, Event.FIND_NO_OUTPUT,
+            Event.PACKET_ERROR, Event.RETRY_STOPPED, Event.CASE_RING_ENDED,
             Event.NO_REPLY, Event.SESSION_TAKEN, Event.SESSION_YIELDED, Event.CHANNEL_SILENT -> markFailure()
             else -> Unit
         }
@@ -300,24 +339,61 @@ class Diagnostics(private val sink: ((String) -> Unit)? = null, private val nowM
     }
 }
 
-private fun AapMessage.Control.settingName() = when (id) {
-    Aap.Ctl.EAR_DETECTION -> "EAR_DETECTION"
-    Aap.Ctl.LISTENING_MODE_CONFIGS -> "MODE_CYCLE"
-    Aap.Ctl.CONVERSATION_DETECT -> "CONVERSATION_DETECT"
-    Aap.Ctl.ALLOW_OFF_OPTION -> "ALLOW_OFF"
-    Aap.Ctl.MIC_MODE -> "MIC_MODE"
-    Aap.Ctl.DOUBLE_CLICK_INTERVAL -> "DOUBLE_CLICK_INTERVAL"
-    Aap.Ctl.CLICK_HOLD_INTERVAL -> "CLICK_HOLD_INTERVAL"
-    Aap.Ctl.CHIME_VOLUME -> "CHIME_VOLUME"
-    Aap.Ctl.CALL_MANAGEMENT -> "CALL_MANAGEMENT"
-    Aap.Ctl.IN_CASE_TONE -> "IN_CASE_TONE"
-    Aap.Ctl.ONE_BUD_ANC -> "ONE_BUD_ANC"
-    Aap.Ctl.ADAPTIVE_VOLUME -> "ADAPTIVE_VOLUME"
-    Aap.Ctl.SLEEP_DETECTION -> "SLEEP_DETECTION"
-    else -> id.toString()
+private val switches = mapOf(
+    Aap.Ctl.EAR_DETECTION to "EAR_DETECTION",
+    Aap.Ctl.CONVERSATION_DETECT to "CONVERSATION_DETECT",
+    Aap.Ctl.SLEEP_DETECTION to "SLEEP_DETECTION",
+    Aap.Ctl.ADAPTIVE_VOLUME to "ADAPTIVE_VOLUME",
+    Aap.Ctl.ONE_BUD_ANC to "ONE_BUD_ANC",
+    Aap.Ctl.IN_CASE_TONE to "IN_CASE_TONE",
+    Aap.Ctl.ALLOW_OFF_OPTION to "ALLOW_OFF",
+)
+private val numericControls = mapOf(
+    Aap.Ctl.MIC_MODE to "MIC_MODE",
+    Aap.Ctl.LISTENING_MODE_CONFIGS to "MODE_CYCLE",
+    Aap.Ctl.CALL_MANAGEMENT to "CALL_MANAGEMENT",
+    Aap.Ctl.DOUBLE_CLICK_INTERVAL to "DOUBLE_CLICK_INTERVAL",
+    Aap.Ctl.CLICK_HOLD_INTERVAL to "CLICK_HOLD_INTERVAL",
+    Aap.Ctl.CHIME_VOLUME to "CHIME_VOLUME",
+)
+
+private fun Int.settingName() = switches[this] ?: numericControls[this] ?: toString()
+private fun AapMessage.Control.settingValue() = if (id == Aap.Ctl.CALL_MANAGEMENT) value2 else value
+
+/** 只列出已知设置。controls 还可能含本机记忆值或待确认的写入，不能当作耳机确认。 */
+private fun StringBuilder.appendHeadsetSettings(aap: AapState) {
+    val source = when {
+        aap.controls[Aap.Ctl.EAR_DETECTION] in 1..2 -> "reported"
+        aap.earPreference != null -> "preference"
+        aap.connection is AapConnection.Connected -> "default"
+        else -> null
+    }
+    val enabled = source?.let { aap.earEnabled }
+    appendLine("Ear earEnabled=${enabled ?: "?"} earSource=${source ?: "?"} earPreference=${aap.earPreference ?: "?"}")
+    append("Switches")
+    for ((id, name) in switches) {
+        val value = when (aap.controls[id]) { 1 -> "true"; 2 -> "false"; else -> "?" }
+        append(" $name=$value")
+    }
+    append("\nControls")
+    for ((id, name) in numericControls) {
+        val value = if (id == Aap.Ctl.CALL_MANAGEMENT) aap.controls2[id] else aap.controls[id]
+        append(" $name=${value ?: "?"}")
+    }
+    aap.eq?.let { append(" EQ=${it.h1} bands=${it.low}/${it.mid}/${it.high}") }
 }
 
-private fun AapMessage.Control.settingValue() = if (id == Aap.Ctl.CALL_MANAGEMENT) value2 else value
+/** 反馈中的配置快照只随设备信息发送。不要把偏好文件、位置、校准数据或使用记录放进来。 */
+internal fun Settings.settingsSummary(smartScanActive: Boolean, widgetGlass: Boolean): String = buildString {
+    append("Settings popup=$connectPopup notification=$batteryNotification lowBattery=$lowBatteryAlert")
+    appendLine(" smartScan=$smartScanActive batteryTime=$batteryTime smartScanPreference=$smartScan")
+    appendLine("Settings hideRecents=$hideRecents debug=$debug recordPlace=$recordPlace limitedHintDismissed=$limitedHintDismissed")
+    append("Settings headGestures=$headGestures headLearned=$headLearned usageAnalysis=$usageAnalysis")
+    appendLine(" postureEnabled=$postureEnabled postureCalibrated=$postureCalibrated")
+    append("Appearance theme=${themeMode.key} widgetGlass=$widgetGlass homeLayout=${homeLayout.key}")
+    append(" homeOrder=${homeOrder.joinToString(",") { it.key }}")
+    append(" hiddenHomeItems=${HomeItem.entries.filter { it in hiddenHomeItems }.joinToString(",") { it.key }.ifEmpty { "-" }}")
+}
 
 private fun PodBattery?.summary() = if (this == null) "?" else level.toString() + if (charging) "+" else ""
 private fun AapMessage.Battery.summary() = "L=${left.summary()} R=${right.summary()} C=${case.summary()}"
@@ -365,6 +441,8 @@ fun deviceSummary(
     if (aap.modeQueued) append(" queued=true")
     if (aap.modeUnconfirmed) append(" modeUnconfirmed=true")
     aap.pendingStrength?.let { append(" pendingStrength=${it.value}") }
+    appendLine()
+    appendHeadsetSettings(aap)
 }
 
 data class DiagnosticSnapshot(val device: String, val logs: String)

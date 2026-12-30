@@ -14,10 +14,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.yin.podsdroid.MainActivity
+import com.yin.podsdroid.PostureStats
 import com.yin.podsdroid.R
 import com.yin.podsdroid.UiState
 import com.yin.podsdroid.deviceName
 import com.yin.podsdroid.levels
+import com.yin.podsdroid.react.PostureDetector
 import com.yin.podsdroid.text
 import com.yin.podsdroid.ui.labelRes
 
@@ -25,6 +27,8 @@ object Notifications {
     const val ID_STATUS = 1
     const val ID_CONNECTED = 2
     const val ID_LOW_BATTERY = 3
+    private const val ID_POSTURE = 4
+    private const val CH_POSTURE = "posture"
     private const val CH_STATUS = "status"
     private const val CH_CONNECTED = "connected"
     private const val CH_LOW_BATTERY = "low_battery"
@@ -34,6 +38,12 @@ object Notifications {
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CH_POSTURE, context.getString(R.string.posture_reminders), NotificationManager.IMPORTANCE_HIGH).apply {
+                setSound(null, null)
+                setShowBadge(false)
+            },
+        )
         nm.createNotificationChannel(
             NotificationChannel(CH_STATUS, context.getString(R.string.ch_status), NotificationManager.IMPORTANCE_LOW).apply {
                 description = context.getString(R.string.ch_status_desc)
@@ -150,6 +160,32 @@ object Notifications {
             .build()
         context.getSystemService(NotificationManager::class.java).notify(ID_LOW_BATTERY, notification)
         return true
+    }
+
+    fun canRemindPosture(context: Context) = canPost(context) &&
+        context.getSystemService(NotificationManager::class.java).getNotificationChannel(CH_POSTURE)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    fun showPosture(context: Context, state: UiState, delta: PostureStats) {
+        if (!canRemindPosture(context)) return
+        val message = when {
+            delta.longDown > 0 && delta.longTilt > 0 -> R.string.posture_alert_both
+            delta.longDown > 0 -> R.string.posture_alert_down
+            else -> R.string.posture_alert_tilt
+        }
+        val notification = NotificationCompat.Builder(context, CH_POSTURE)
+            .setSmallIcon(smallIcon(state))
+            .setContentTitle(context.getString(R.string.posture_reminders))
+            .setContentText(context.getString(message, PostureDetector.MINUTES))
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .setTimeoutAfter(60_000L)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(ID_POSTURE, notification)
+    }
+
+    fun cancelPosture(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(ID_POSTURE)
     }
 
     fun cancelLowBattery(context: Context) {

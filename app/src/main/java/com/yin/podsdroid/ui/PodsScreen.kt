@@ -1,6 +1,7 @@
 package com.yin.podsdroid.ui
 
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.painterResource
@@ -9,9 +10,14 @@ import android.provider.Settings
 import android.content.Intent
 import com.yin.podsdroid.notify.ConnectPopup
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import android.os.SystemClock
+import com.yin.podsdroid.HomeItem
+import com.yin.podsdroid.HomeLayout
+import com.yin.podsdroid.LastPlace
+import com.yin.podsdroid.ThemeMode
 import com.yin.podsdroid.R
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -31,6 +37,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +48,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,10 +65,12 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ripple
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,6 +85,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,21 +102,31 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yin.podsdroid.UiState
+import com.yin.podsdroid.supportsPosture
+import com.yin.podsdroid.UsageSnapshot
 import com.yin.podsdroid.levels
 import com.yin.podsdroid.feedback.ConnectAction
 import com.yin.podsdroid.feedback.DiagnosticSnapshot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import com.yin.podsdroid.aap.Aap
 import com.yin.podsdroid.aap.AapConnection
 import com.yin.podsdroid.aap.AirPodsModels
 import com.yin.podsdroid.aap.ListeningMode
 import com.yin.podsdroid.aap.PodPlacement
+import com.yin.podsdroid.react.CallControl
+import com.yin.podsdroid.react.HeadLive
+import com.yin.podsdroid.react.PostureLive
+import com.yin.podsdroid.react.PosturePhase
 
 /** 耳机报的降噪模式要保持这么久不变才显示，过滤放回充电盒时的来回跳变 */
 private const val MODE_SETTLE_MS = 1000L
 
-private enum class Page { Main, Audio, Gestures, Equalizer, Background, About, Faq, Widgets, Support, Version, Logs, Feedback }
+/** 主页名称后面那个图标占的边长 */
+private val HeaderMark = 18.dp
+
+private enum class Page { Main, Find, Audio, Gestures, Head, Equalizer, Background, Battery, About, Faq, Widgets, Support, Version, HomeCustom, Usage, Posture, BatteryHealth, Logs, Feedback }
 
 /** 界面能发出的全部操作 */
 class PodsActions(
@@ -119,6 +140,14 @@ class PodsActions(
     val rename: (String) -> Unit,
     /** 开始 / 停止播放查找提示音；返回 false 表示没法播放 */
     val find: (Boolean) -> Boolean,
+    /** 开始 / 停止让充电盒响铃，进展看 [UiState.caseRing] */
+    val ringCase: (Boolean) -> Unit,
+    /** 「查找」页打开 / 离开：提前连好充电盒 */
+    val prepareCase: (Boolean) -> Unit,
+    /** 耳机断开时要不要记下位置 */
+    val recordPlace: (Boolean) -> Unit,
+    /** 给记下的位置查地名 */
+    val resolvePlaceName: () -> Unit,
     val clearLogs: () -> Unit,
     val feedbackSnapshot: () -> DiagnosticSnapshot,
     val batteryNotification: (Boolean) -> Unit,
@@ -129,61 +158,175 @@ class PodsActions(
     val hideRecents: (Boolean) -> Unit,
     /** 省电扫描（实验性） */
     val smartScan: (Boolean) -> Unit,
+    /** 电量预估（实验性） */
+    val batteryTime: (Boolean) -> Unit,
+    /** 主页布局样式（卡片+列表 / 列表 / 纯卡片） */
+    val homeLayout: (HomeLayout) -> Unit,
+    /** 首页某个功能入口是否显示 */
+    val homeItemVisible: (HomeItem, Boolean) -> Unit = { _, _ -> },
+    /** 调整首页可自定义入口的顺序（移动到目标索引） */
+    val moveHomeItem: (HomeItem, Int) -> Unit = { _, _ -> },
+    /** 恢复首页默认显示与顺序 */
+    val resetHomeItems: () -> Unit = {},
+    /** 切换外观主题（跟随系统 / 浅色 / 深色） */
+    val themeMode: (ThemeMode) -> Unit = {},
+    /** 来电时用头部姿势；打开前要先拿到电话权限 */
+    val headGestures: (Boolean) -> Unit,
+    /** 学头部姿势的画面打开 / 离开：请耳机开始 / 停止上报头部动作 */
+    val practiceHead: (Boolean) -> Unit,
+    /** 点头和摇头都学会了 */
+    val headLearned: () -> Unit,
     /** 主页的兼容模式提示「不再提示」：以后都不显示 */
     val dismissLimited: () -> Unit,
     val checkUpdate: () -> Unit,
-    /** 在系统蓝牙里取消配对这副耳机；返回 false 表示要用户自己去系统设置里删 */
-    val forget: () -> Boolean,
+    val takeSupportInvite: () -> Boolean = { false },
+    /** 开启 / 关闭使用分析 */
+    val usageAnalysis: (Boolean) -> Unit = {},
+    val monitorPosture: (Boolean) -> Unit = {},
+    val calibratePosture: () -> Unit = {},
+    /** 清空本机保存的使用分析历史记录 */
+    val clearUsage: () -> Unit = {},
     /** 清空 App 的全部数据和权限 */
     val reset: () -> Unit,
 )
 
 @Composable
 fun PodsScreen(
-    state: UiState, logs: StateFlow<List<String>>, actions: PodsActions,
-    granted: Boolean, onRequest: () -> Unit,
+    state: UiState, logs: StateFlow<List<String>>, head: StateFlow<HeadLive>, actions: PodsActions,
+    granted: Boolean, usage: StateFlow<UsageSnapshot> = remember { kotlinx.coroutines.flow.MutableStateFlow(UsageSnapshot()) },
+    posture: StateFlow<PostureLive> = remember { kotlinx.coroutines.flow.MutableStateFlow(PostureLive()) },
+    onRequest: () -> Unit,
 ) {
     val p = LocalPalette.current
     var page by rememberSaveable { mutableStateOf(Page.Main) }
     var feedbackFrom by rememberSaveable { mutableStateOf(Page.Main) }
+    var featureFrom by rememberSaveable { mutableStateOf(Page.Main) }
     val openFeedback = { feedbackFrom = page; page = Page.Feedback }
+    val openFeature: (Page, Page) -> Unit = { target, from -> featureFrom = from; page = target }
     if (!granted && page != Page.Feedback) {
         PermissionScreen(onRequest, openFeedback)
         return
     }
+    // 只在应用打开或从后台进入前台时检查，页面切换、临时失焦不触发。
+    var showSupportInvite by remember { mutableStateOf(false) }
+    LifecycleStartEffect(Unit) {
+        if (granted && page != Page.Support && page != Page.Feedback) {
+            showSupportInvite = actions.takeSupportInvite()
+        }
+        onStopOrDispose { showSupportInvite = false }
+    }
+    if (showSupportInvite) {
+        SupportInviteDialog(
+            onDismiss = { showSupportInvite = false },
+            onSupport = {
+                showSupportInvite = false
+                page = Page.Support
+            },
+        )
+    }
     val mainScroll = rememberScrollState()
+    val usageState = rememberSaveableStateHolder()
+    fun closeCalibration(): Page {
+        if (posture.value.preparing) actions.monitorPosture(false)
+        return Page.Usage
+    }
+    // 试读留在使用分析页，切后台或退出时取消。校准成功后的间歇监测不受页面切换影响。
+    LifecycleResumeEffect(Unit) {
+        onPauseOrDispose { if (posture.value.preparing) actions.monitorPosture(false) }
+    }
+    LaunchedEffect(page) {
+        when (page) {
+            Page.Usage -> {
+                posture.first { it.phase == PosturePhase.READY }
+                if (page == Page.Usage && posture.value.phase == PosturePhase.READY) page = Page.Posture
+            }
+            Page.Posture -> {
+                posture.first { it.phase == PosturePhase.OFF }
+                if (page == Page.Posture) page = Page.Usage
+            }
+            else -> if (posture.value.preparing) actions.monitorPosture(false)
+        }
+    }
     // 兼容模式提示点了「知道了」只收起这一次：放在这里，进出子页面不会又冒出来，下次打开 App 才再显示
     var limitedHidden by rememberSaveable { mutableStateOf(false) }
     val connected = state.aap.connection is AapConnection.Connected
 
+    LaunchedEffect(connected, state.aap.supportsPosture) {
+        if (page == Page.Posture && (!connected || !state.aap.supportsPosture)) page = closeCalibration()
+    }
     BackHandler(page != Page.Main) { page = when (page) {
         Page.Feedback -> feedbackFrom
-        Page.Faq, Page.Widgets -> Page.Version
+        Page.Faq, Page.HomeCustom, Page.Support -> Page.Version
         Page.Equalizer -> Page.Audio
+        Page.Head -> Page.Gestures
+        Page.Posture -> closeCalibration()
+        Page.Background, Page.Widgets, Page.Find, Page.Usage, Page.BatteryHealth -> featureFrom
         else -> Page.Main
     } }
-    // 这几页只有连着耳机才有意义，断开了就回主页
-    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Equalizer, Page.About)) page = Page.Main }
+    // 这几页只有连着耳机才有意义，断开了就回上一级
+    LaunchedEffect(connected) { if (!connected && page in setOf(Page.Audio, Page.Gestures, Page.Head, Page.Equalizer, Page.About, Page.Battery)) page = Page.Main }
+    // 停止按钮只在「查找」页上：离开这一页就不再响
+    LaunchedEffect(page) { if (page != Page.Find) { actions.find(false); actions.ringCase(false) } }
     val debug = state.settings.debug
     LaunchedEffect(debug) { if (!debug && page == Page.Logs) page = Page.Main }
+    val batteryTimeOn = state.settings.batteryTime
+    LaunchedEffect(batteryTimeOn) { if (!batteryTimeOn && page == Page.Battery) page = Page.Main }
 
     Box(Modifier.fillMaxSize().background(p.background)) {
         AnimatedContent(page, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "page") { current ->
             val back = { page = Page.Main }
             when (current) {
-                Page.Main -> MainPage(state, mainScroll, limitedHidden, { limitedHidden = true }, actions) { if (it == Page.Feedback) openFeedback() else page = it }
+                Page.Main -> MainPage(state, mainScroll, limitedHidden, { limitedHidden = true }, actions) { target ->
+                    when (target) {
+                        Page.Feedback -> openFeedback()
+                        Page.Background, Page.Widgets, Page.Find, Page.Usage, Page.BatteryHealth -> openFeature(target, Page.Main)
+                        else -> page = target
+                    }
+                }
                 Page.Feedback -> SubPage(stringResource(R.string.page_feedback), { page = feedbackFrom }) {
                     FeedbackContent(actions.feedbackSnapshot) { page = feedbackFrom }
                 }
-                Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) }
+                Page.Find -> FindPage(state, actions) { page = featureFrom }
+                Page.Gestures -> SubPage(stringResource(R.string.page_gestures), back) { GesturesContent(state, actions.control) { page = Page.Head } }
+                Page.Head -> HeadPage(state.settings, head, actions) { page = Page.Gestures }
                 Page.Audio -> SubPage(stringResource(R.string.page_audio), back) { AudioContent(state, actions.control) { page = Page.Equalizer } }
                 Page.Equalizer -> SubPage(stringResource(R.string.equalizer), { page = Page.Audio }) { EqualizerContent(state.aap.eq, actions.eq) }
-                Page.Background -> SubPage(stringResource(R.string.page_background), back) { BackgroundContent(state, actions) }
-                Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }, actions.forget, back) }
+                Page.Background -> SubPage(stringResource(R.string.page_background), { page = featureFrom }) { BackgroundContent(state, actions) }
+                Page.Battery -> SubPage(stringResource(R.string.battery_time), back) { BatteryTimeContent(state) }
+                Page.About -> SubPage(stringResource(R.string.page_about), back) { AboutContent(state, actions.rename.takeIf { connected }) }
                 Page.Faq -> SubPage(stringResource(R.string.page_faq), { page = Page.Version }) { FaqContent() }
-                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = Page.Version }) { WidgetsContent(state) }
-                Page.Support -> SubPage(stringResource(R.string.page_support), back) { SupportContent() }
-                Page.Version -> SubPage(stringResource(R.string.page_other), back) { VersionContent(state, actions, openFeedback, onWidgets = { page = Page.Widgets }) { page = Page.Faq } }
+                Page.Widgets -> SubPage(stringResource(R.string.page_widgets), { page = featureFrom }) { WidgetsContent(state) }
+                Page.Support -> SubPage(stringResource(R.string.page_support), { page = Page.Version }) { SupportContent() }
+                Page.Version -> SubPage(stringResource(R.string.page_other), back) {
+                    val openItem: (HomeItem) -> Unit = { item ->
+                        val target = when (item) {
+                            HomeItem.POPUP -> Page.Background
+                            HomeItem.WIDGETS -> Page.Widgets
+                            HomeItem.FIND -> Page.Find
+                            HomeItem.USAGE -> Page.Usage
+                            HomeItem.BATTERY_HEALTH -> Page.BatteryHealth
+                        }
+                        openFeature(target, Page.Version)
+                    }
+                    VersionContent(state, actions, { page = Page.Support }, { page = Page.HomeCustom }, openItem, openFeedback) { page = Page.Faq }
+                }
+                Page.HomeCustom -> SubPage(stringResource(R.string.page_home_custom), { page = Page.Version }) {
+                    HomeCustomContent(state.settings, actions.homeLayout, actions.homeItemVisible, actions.moveHomeItem, actions.resetHomeItems)
+                }
+                Page.Usage -> usageState.SaveableStateProvider("usage") {
+                    SubPage(stringResource(R.string.page_usage), { page = featureFrom }) {
+                        UsageContent(usage, state.settings.usageAnalysis, actions.usageAnalysis, actions.clearUsage) { summary ->
+                            PostureCard(summary, state, posture, actions.monitorPosture)
+                        }
+                    }
+                }
+                Page.Posture -> PostureGuide(state, posture, actions.calibratePosture, onRetry = {
+                    page = closeCalibration()
+                    actions.monitorPosture(true)
+                }) { page = closeCalibration() }
+                Page.BatteryHealth -> SubPage(stringResource(R.string.page_battery_health), { page = featureFrom }) {
+                    BatteryHealthContent(state, usage, actions.batteryTime)
+                }
                 Page.Logs -> SubPage(stringResource(R.string.page_logs), back) { LogsContent(logs, actions.clearLogs) }
             }
         }
@@ -235,9 +378,15 @@ private fun MainPage(
         var tick by remember { mutableIntStateOf(0) }
         LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
         val overlay = remember(tick) { ConnectPopup.canShow(ctx) }
+        val canRecordPlace = remember(tick) { LastPlace.canRecord(ctx) }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = statusBar, bottom = navBar + Ds.s8)) {
-            Header(state)
-            Stage(state)
+            val layout = state.settings.homeLayout
+            val showBatteryTime = connected && state.settings.batteryTime
+            Header(state, onAbout = { onOpen(Page.About) }.takeIf { connected })
+            Stage(state, tightBottom = showBatteryTime)
+            if (showBatteryTime) {
+                BatteryTimeCapsule(state) { onOpen(Page.Battery) }
+            }
             // 提示可以关掉；但定位关着、读不到电量时还要靠它告诉用户去打开定位
             val needLocation = state.locationOff && state.ble == null
             if (state.limited) {
@@ -245,43 +394,34 @@ private fun MainPage(
                 if (!(state.settings.limitedHintDismissed || limitedHidden) || needLocation) {
                     LimitedPanel(needLocation, onHide = onHideLimited, onNeverShow = actions.dismissLimited)
                 }
-            } else if (!connected) StatusPanel(state, actions.reconnect) { onOpen(Page.Feedback) }
+            } else if (!connected) StatusPanel(state, actions.reconnect)
             if (connected && AirPodsModels.supportsAnc(info?.modelNumber)) {
-                ModeDock(state, actions) { onOpen(Page.Feedback) }
+                ModeDock(state, actions, topPadding = if (showBatteryTime) Ds.s5 else Ds.s6) { onOpen(Page.Feedback) }
             }
-            if (connected) {
-                DevicePanel(state, actions.find, onOpen)
-            }
-            Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s3)) {
-                Rows(buildList {
-                    if (connected) add {
-                        LinkRow(
-                            stringResource(R.string.page_about),
-                            value = info?.firmware ?: info?.firmwareInternal,
-                            badge = if (state.updateAvailable) ({ UpdateBadge() }) else null,
-                        ) { onOpen(Page.About) }
-                    }
-                    add {
-                        // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
-                        LinkRow(stringResource(R.string.page_background), stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }) { onOpen(Page.Background) }
-                    }
-                    add { LinkRow(stringResource(R.string.page_support)) { onOpen(Page.Support) } }
-                    add {
-                        UpdateLinkRow(
-                            stringResource(R.string.page_other),
-                            state.newAppVersion?.let { stringResource(R.string.app_update_available) },
-                        ) { onOpen(Page.Version) }
-                    }
-                    if (state.settings.debug) add { LinkRow(stringResource(R.string.page_logs)) { onOpen(Page.Logs) } }
-                })
+            // 开了连接弹窗但没给悬浮窗权限：在入口上提醒一下
+            val popupNote = stringResource(R.string.overlay_off).takeIf { state.settings.connectPopup && !overlay }
+            val placeNote = stringResource(R.string.place_off).takeIf { state.settings.recordPlace && !canRecordPlace }
+            when (layout) {
+                HomeLayout.MIXED -> {
+                    if (connected) DeviceTiles(state, onOpen)
+                    HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
+                }
+                HomeLayout.LIST -> {
+                    if (connected) DeviceRows(state, onOpen)
+                    HomeUtilityPanel(state, popupNote, placeNote, hasDeviceGroup = connected, onOpen = onOpen)
+                }
+                HomeLayout.CARDS -> HomeCardGrid(state, popupNote, placeNote, onOpen)
             }
         }
     }
 }
 
-/** 设备名 + 状态。主页和连接弹窗共用 */
+/**
+ * 设备名 + 状态，主页和连接弹窗共用。名称后面的图标打开「关于耳机」，有新固件时换成更新标志
+ * @param onAbout 没连着耳机、或在弹窗里时传 null，不显示图标也不能点
+ */
 @Composable
-fun Header(state: UiState) {
+fun Header(state: UiState, onAbout: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val info = state.aap.info
     val title = info?.name ?: state.pairedDevice ?: "AirPods"
@@ -297,16 +437,30 @@ fun Header(state: UiState) {
             AapConnection.Idle -> p.ink3 to if (state.pairedDevice == null) stringResource(R.string.not_paired) else stringResource(R.string.not_connected)
         }
     }
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = Ds.Margin).padding(top = Ds.s6),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = Ds.Title, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(Ds.s1))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(Ds.Dot).background(dot, Ds.FullShape))
-            Spacer(Modifier.width(Ds.s2))
-            Text(listOfNotNull(model, status).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val press = remember { MutableInteractionSource() }
+    val tap = if (onAbout == null) Modifier else Modifier.clickable(
+        press, indication = null, onClickLabel = stringResource(R.string.page_about), role = Role.Button, onClick = onAbout,
+    )
+    // 上边距分一半到可点区域里：名称和状态两行都能点，高度超过 48，位置不变
+    Box(Modifier.fillMaxWidth().padding(horizontal = Ds.Margin).padding(top = Ds.s3), contentAlignment = Alignment.TopCenter) {
+        Column(tap.padding(top = Ds.s3), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 左边空出和图标一样的宽度，名称保持居中
+                if (onAbout != null) Spacer(Modifier.width(Ds.s1 + HeaderMark))
+                Text(title, Modifier.weight(1f, fill = false), style = Ds.Title, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onAbout != null) {
+                    Spacer(Modifier.width(Ds.s1))
+                    Box(Modifier.size(HeaderMark).indication(press, ripple(bounded = false, radius = 16.dp)), contentAlignment = Alignment.Center) {
+                        if (state.updateAvailable) UpdateBadge() else Icon(Icons.Outlined.Info, null, tint = p.ink2)
+                    }
+                }
+            }
+            Spacer(Modifier.height(Ds.s1))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(Ds.Dot).background(dot, Ds.FullShape))
+                Spacer(Modifier.width(Ds.s2))
+                Text(listOfNotNull(model, status).joinToString(" · "), style = Ds.Label, color = p.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -321,7 +475,7 @@ private data class PodView(val level: Int?, val charging: Boolean, val sub: Stri
 
 /** 展台 + 三项电量。主页和连接弹窗共用 */
 @Composable
-fun Stage(state: UiState, inCard: Boolean = false) {
+fun Stage(state: UiState, inCard: Boolean = false, tightBottom: Boolean = false) {
     val aapBat = state.aap.battery
     val ble = state.ble
     val ear = state.aap.ear
@@ -359,7 +513,11 @@ fun Stage(state: UiState, inCard: Boolean = false) {
 
     val pro = AirPodsModels.isPro(state.aap.info?.modelNumber)
     val content: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Ds.s2, vertical = Ds.s6)) {
+        Row(
+            Modifier.fillMaxWidth().padding(
+                start = Ds.s2, end = Ds.s2, top = Ds.s6, bottom = if (tightBottom) Ds.s5 else Ds.s6,
+            ),
+        ) {
             if (noData && sys != null) {
                 Readout(stringResource(R.string.pods), PodView(sys, false, stringResource(R.string.system_record)), if (pro) R.drawable.ic_pods_pro_pair else R.drawable.ic_pods_pair, Modifier.weight(1f))
             } else {
@@ -410,7 +568,7 @@ private fun Readout(label: String, pod: PodView, icon: Int, modifier: Modifier =
 // ───────────────────────── 未连接时的状态卡片 ─────────────────────────
 
 @Composable
-private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, onFeedback: () -> Unit) {
+private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit) {
     val p = LocalPalette.current
     var details by rememberSaveable { mutableStateOf(false) }
     val c = state.aap.connection
@@ -442,13 +600,10 @@ private fun StatusPanel(state: UiState, onReconnect: (ConnectAction) -> Unit, on
                     onReconnect(if (retry) ConnectAction.MANUAL_RETRY else ConnectAction.CONNECT_TAP)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = Ds.s1), horizontalArrangement = Arrangement.Center) {
-                if (c is AapConnection.Failed && !explained) {
-                    TextButton(onClick = { details = !details }) {
-                        Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
-                    }
+            if (c is AapConnection.Failed && !explained) {
+                TextButton(onClick = { details = !details }, Modifier.align(Alignment.CenterHorizontally).padding(top = Ds.s1)) {
+                    Text(stringResource(if (details) R.string.hide_details else R.string.show_details), style = Ds.Label, color = p.ink2)
                 }
-                TextButton(onClick = onFeedback) { Text(stringResource(R.string.page_feedback), style = Ds.Label) }
             }
         }
     }
@@ -502,10 +657,15 @@ private fun ModeLabel(mode: ListeningMode, on: Boolean, tint: Color) {
 }
 
 // 与 iPhone 一致的顺序
-private val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
+internal val modeOrder = listOf(ListeningMode.OFF, ListeningMode.TRANSPARENCY, ListeningMode.ADAPTIVE, ListeningMode.ANC)
 
 @Composable
-private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Unit) {
+private fun ModeDock(
+    state: UiState,
+    actions: PodsActions,
+    topPadding: androidx.compose.ui.unit.Dp = Ds.s6,
+    onFeedback: () -> Unit,
+) {
     val p = LocalPalette.current
     val view = LocalView.current
     val controls = state.aap.controls
@@ -525,7 +685,7 @@ private fun ModeDock(state: UiState, actions: PodsActions, onFeedback: () -> Uni
         requested = null
     }
 
-    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = topPadding)) {
         BoxWithConstraints(Modifier.padding(Ds.s2).fillMaxWidth().height(72.dp)) {
             val seg = maxWidth / modeOrder.size
             val index = modeOrder.indexOf(current)
@@ -623,7 +783,7 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
             if (s.onlyIfReported && s.id !in controls) continue
             if (s.feature != null && s.id !in controls && !AirPodsModels.supports(model, s.feature)) continue
             add {
-                val checked = controls[s.id]?.let { it == 1 } ?: s.default
+                val checked = if (s == earToggle) state.aap.earEnabled else controls[s.id]?.let { it == 1 } ?: s.default
                 ToggleRow(stringResource(s.title), checked, s.note?.let { stringResource(it) }) { onControl(s.id, if (it) 1 else 2, 0) }
             }
         }
@@ -649,59 +809,143 @@ private fun AudioContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onE
     }
 }
 
-// ───────────────────────── 音频与路径 / 控制与手势 / 查找 ─────────────────────────
+// ───────────────────────── 主页的入口：卡片或列表 ─────────────────────────
 
+/**
+ * 要找的时候耳机多半没连着，所以「查找」一直都在，不和只有连着才能用的入口放在一起。
+ * 蓝牙关着时读不到配对记录，但「上次位置」照样能看；确实没配对过才不放，免得响到别人的充电盒
+ */
+internal fun showFind(state: UiState) = state.pairedDevice != null || !state.bluetoothOn
+
+/** 列表布局里的硬件控制分组：音频与路径、控制与手势，与卡片布局分组一致 */
 @Composable
-private fun DevicePanel(state: UiState, onFind: (Boolean) -> Boolean, onOpen: (Page) -> Unit) {
-    val ctx = LocalContext.current
-    val p = LocalPalette.current
-    var confirm by remember { mutableStateOf(false) }
+private fun DeviceRows(state: UiState, onOpen: (Page) -> Unit) {
     Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6)) {
-        Rows(buildList<@Composable () -> Unit> {
-            add { LinkRow(stringResource(R.string.page_audio)) { onOpen(Page.Audio) } }
-            // 这一页的两组设置这个型号都没有时，入口也不放
-            if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures)) { onOpen(Page.Gestures) } }
-            add {
-                // 标题和按钮在同一行，说明放在下面占满整行
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { if (state.finding) onFind(false) else confirm = true }
-                        .padding(horizontal = Ds.s5, vertical = Ds.s3),
-                ) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = Ds.s8), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.find_title), style = Ds.Body, color = p.ink, modifier = Modifier.weight(1f))
-                        // 黑色胶囊：这一行是个动作，不是进下一级
-                        Box(
-                            Modifier.height(Ds.s8).background(if (state.finding) p.danger else p.ink, Ds.FullShape).padding(horizontal = Ds.s4),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(if (state.finding) stringResource(R.string.stop) else stringResource(R.string.play_sound), style = Ds.Label, color = if (state.finding) Color.White else p.onInk) }
-                    }
-                    Spacer(Modifier.height(Ds.s2))
-                    Text(
-                        stringResource(R.string.find_note),
-                        style = Ds.Label.copy(fontWeight = FontWeight.Normal), color = p.ink2,
-                    )
-                }
-            }
+        Rows(buildList {
+            add { LinkRow(stringResource(R.string.page_audio), icon = R.drawable.ic_tile_audio) { onOpen(Page.Audio) } }
+            if (hasGestures(state)) add { LinkRow(stringResource(R.string.page_gestures), icon = R.drawable.ic_tile_gestures) { onOpen(Page.Gestures) } }
         })
     }
-    if (confirm) {
-        PodsDialog(
-            title = stringResource(R.string.play_sound_q),
-            confirm = stringResource(R.string.play),
-            onDismiss = { confirm = false },
-            onConfirm = {
-                confirm = false
-                if (!onFind(true)) Toast.makeText(ctx, R.string.find_no_audio, Toast.LENGTH_SHORT).show()
-            },
-        ) { Text(stringResource(R.string.find_warning), style = Ds.Body) }
+}
+
+/** 卡片+列表布局里的硬件控制双卡：音频与路径、控制与手势并排纵卡 */
+@Composable
+private fun DeviceTiles(state: UiState, onOpen: (Page) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = Ds.Margin).padding(top = Ds.s6).height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(Ds.s3),
+    ) {
+        val tile = Modifier.weight(1f).fillMaxHeight()
+        IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), tile) { onOpen(Page.Audio) }
+        if (hasGestures(state)) IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), tile) { onOpen(Page.Gestures) }
+    }
+}
+
+/** 卡片布局：全部入口以 2 列纵卡网格展示，遵循用户自定义显隐与拖拽排序，末尾固定保留「其他」 */
+@Composable
+private fun HomeCardGrid(
+    state: UiState,
+    popupNote: String?,
+    placeNote: String?,
+    onOpen: (Page) -> Unit,
+) {
+    val connected = state.aap.connection is AapConnection.Connected
+    val s = state.settings
+    val tiles = buildList<@Composable (Modifier) -> Unit> {
+        if (connected) {
+            add { m -> IconTile(R.drawable.ic_tile_audio, stringResource(R.string.page_audio), m) { onOpen(Page.Audio) } }
+            if (hasGestures(state)) add { m -> IconTile(R.drawable.ic_tile_gestures, stringResource(R.string.page_gestures), m) { onOpen(Page.Gestures) } }
+        }
+        for (item in s.homeOrder) {
+            if (!s.showOnHome(item)) continue
+            when (item) {
+                HomeItem.POPUP -> add { m -> IconTile(R.drawable.ic_tile_popup, stringResource(R.string.page_background), m, note = popupNote) { onOpen(Page.Background) } }
+                HomeItem.WIDGETS -> add { m -> IconTile(R.drawable.ic_tile_widgets, stringResource(R.string.page_widgets), m) { onOpen(Page.Widgets) } }
+                HomeItem.FIND -> if (showFind(state)) add { m -> IconTile(R.drawable.ic_tile_find, stringResource(R.string.find_title), m, note = placeNote) { onOpen(Page.Find) } }
+                HomeItem.USAGE -> add { m ->
+                    IconTile(
+                        R.drawable.ic_tile_usage,
+                        stringResource(R.string.page_usage),
+                        m,
+                        note = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
+                    ) { onOpen(Page.Usage) }
+                }
+                HomeItem.BATTERY_HEALTH -> add { m -> IconTile(R.drawable.ic_tile_battery, stringResource(R.string.page_battery_health), m) { onOpen(Page.BatteryHealth) } }
+            }
+        }
+        add { m ->
+            IconTile(
+                R.drawable.ic_tile_more,
+                stringResource(R.string.page_other),
+                m,
+                note = state.newAppVersion?.let { stringResource(R.string.app_update_available) },
+            ) { onOpen(Page.Version) }
+        }
+        if (s.debug) add { m -> IconTile(R.drawable.ic_tile_logs, stringResource(R.string.page_logs), m) { onOpen(Page.Logs) } }
+    }
+    val topGap = if (!connected && !state.limited) Ds.s3 else Ds.s6
+    Column(
+        Modifier.padding(horizontal = Ds.Margin).padding(top = topGap),
+        verticalArrangement = Arrangement.spacedBy(Ds.s3),
+    ) {
+        tiles.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Ds.s3)) {
+                val cell = Modifier.weight(1f).fillMaxHeight()
+                pair.forEach { draw -> draw(cell) }
+            }
+        }
+    }
+}
+
+/** 首页合并底部卡片：按用户自定义顺序与可见性展示各项入口，末尾固定保留「其他」 */
+@Composable
+private fun HomeUtilityPanel(
+    state: UiState,
+    popupNote: String?,
+    placeNote: String?,
+    hasDeviceGroup: Boolean,
+    onOpen: (Page) -> Unit,
+) {
+    val connected = state.aap.connection is AapConnection.Connected
+    val s = state.settings
+    val topGap = when {
+        hasDeviceGroup -> Ds.s3
+        !connected && !state.limited -> Ds.s3
+        else -> Ds.s5
+    }
+    Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = topGap)) {
+        Rows(buildList {
+            for (item in s.homeOrder) {
+                if (!s.showOnHome(item)) continue
+                when (item) {
+                    HomeItem.POPUP -> add { LinkRow(stringResource(R.string.page_background), popupNote, icon = R.drawable.ic_tile_popup) { onOpen(Page.Background) } }
+                    HomeItem.WIDGETS -> add { LinkRow(stringResource(R.string.page_widgets), icon = R.drawable.ic_tile_widgets) { onOpen(Page.Widgets) } }
+                    HomeItem.FIND -> if (showFind(state)) add { LinkRow(stringResource(R.string.find_title), placeNote, icon = R.drawable.ic_tile_find) { onOpen(Page.Find) } }
+                    HomeItem.USAGE -> add {
+                        LinkRow(
+                            stringResource(R.string.page_usage),
+                            value = if (s.usageAnalysis) null else stringResource(R.string.usage_off),
+                            icon = R.drawable.ic_tile_usage,
+                        ) { onOpen(Page.Usage) }
+                    }
+                    HomeItem.BATTERY_HEALTH -> add { LinkRow(stringResource(R.string.page_battery_health), icon = R.drawable.ic_tile_battery) { onOpen(Page.BatteryHealth) } }
+                }
+            }
+            add {
+                UpdateLinkRow(
+                    stringResource(R.string.page_other),
+                    state.newAppVersion?.let { stringResource(R.string.app_update_available) },
+                    icon = R.drawable.ic_tile_more,
+                ) { onOpen(Page.Version) }
+            }
+            if (s.debug) add { LinkRow(stringResource(R.string.page_logs), icon = R.drawable.ic_tile_logs) { onOpen(Page.Logs) } }
+        })
     }
 }
 
 /** 有新固件的标记：黑色小圆 + 向上的箭头 */
 @Composable
-private fun UpdateBadge() {
+internal fun UpdateBadge() {
     val p = LocalPalette.current
     Box(Modifier.size(16.dp).background(p.ink, Ds.FullShape), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.ArrowUpward, stringResource(R.string.update_badge), Modifier.size(12.dp), tint = p.onInk)
@@ -711,49 +955,61 @@ private fun UpdateBadge() {
 // ───────────────────────── 子页面的外壳 ─────────────────────────
 
 @Composable
-private fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val p = LocalPalette.current
+internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.fillMaxSize().padding(top = statusBar)) {
-        // 返回按钮的可点区域是 48、圆是 40，所以左边距用 16，看起来仍然对齐 20 的页边距
-        Box(Modifier.fillMaxWidth().padding(top = Ds.s2).height(Ds.Row).padding(horizontal = Ds.s4)) {
-            RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), solid = false, modifier = Modifier.align(Alignment.CenterStart), onClick = onBack)
-            Text(title, style = Ds.Title, color = p.ink, modifier = Modifier.align(Alignment.Center))
-        }
+        SubPageBar(title, onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = navBar + Ds.s8), content = content)
+    }
+}
+
+/** 子页面顶上的返回按钮和标题 */
+@Composable
+internal fun SubPageBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    // 返回按钮的可点区域是 48、圆是 40，所以左边距用 16，看起来仍然对齐 20 的页边距
+    Box(modifier.fillMaxWidth().padding(top = Ds.s2).height(Ds.Row).padding(horizontal = Ds.s4)) {
+        RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), solid = false, modifier = Modifier.align(Alignment.CenterStart), onClick = onBack)
+        Text(title, style = Ds.Title, color = LocalPalette.current.ink, modifier = Modifier.align(Alignment.Center))
     }
 }
 
 // ───────────────────────── 控制与手势 ─────────────────────────
 
 @Composable
-private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit) {
+private fun GesturesContent(state: UiState, onControl: (Int, Int, Int) -> Unit, onHead: () -> Unit) {
     val p = LocalPalette.current
     val controls = state.aap.controls
     val controls2 = state.aap.controls2
 
     if (showHoldCycle(state)) HoldCycle(controls, onControl)
-    if (!showCallControls(state)) return
-
-    // 通话控制：第二个字节 3 = 按一下静音、按两下挂断；2 = 反过来
-    val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
-    Caption(stringResource(R.string.caption_call))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOf(
-            // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
-            { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
-            {
-                ChoiceRow(stringResource(R.string.mute_unmute), listOf(1 to stringResource(R.string.press_once), 2 to stringResource(R.string.press_twice)), if (muteOnce) 1 else 2) {
-                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 1) 3 else 2)
-                }
-            },
-            {
-                ChoiceRow(stringResource(R.string.end_call), listOf(2 to stringResource(R.string.press_twice), 1 to stringResource(R.string.press_once)), if (muteOnce) 2 else 1) {
-                    onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
-                }
-            },
-        ))
+    val callControls = showCallControls(state)
+    if (callControls) {
+        // 通话控制：第二个字节 3 = 按一下静音、按两下挂断；2 = 反过来
+        val muteOnce = (controls2[Aap.Ctl.CALL_MANAGEMENT] ?: 3) != 2
+        Caption(stringResource(R.string.caption_call))
+        Panel(Modifier.padding(horizontal = Ds.Margin)) {
+            Rows(listOf(
+                // 接听固定是按一下，不能改；跟 Mac 一样灰色显示
+                { BaseRow(stringResource(R.string.answer_call)) { Text(stringResource(R.string.press_once), style = Ds.Body, color = p.ink3) } },
+                {
+                    ChoiceRow(stringResource(R.string.mute_unmute), listOf(1 to stringResource(R.string.press_once), 2 to stringResource(R.string.press_twice)), if (muteOnce) 1 else 2) {
+                        onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 1) 3 else 2)
+                    }
+                },
+                {
+                    ChoiceRow(stringResource(R.string.end_call), listOf(2 to stringResource(R.string.press_twice), 1 to stringResource(R.string.press_once)), if (muteOnce) 2 else 1) {
+                        onControl(Aap.Ctl.CALL_MANAGEMENT, 0, if (it == 2) 3 else 2)
+                    }
+                },
+            ))
+        }
+    }
+    if (showHead(state)) {
+        val on = state.settings.headGestures && CallControl.hasPermission(LocalContext.current)
+        Panel(Modifier.padding(horizontal = Ds.Margin).padding(top = if (callControls) Ds.s3 else Ds.s4)) {
+            LinkRow(stringResource(R.string.page_head), stringResource(if (on) R.string.head_on else R.string.head_off), onClick = onHead)
+        }
     }
 }
 
@@ -762,7 +1018,9 @@ private fun showHoldCycle(state: UiState) = Aap.Ctl.LISTENING_MODE_CONFIGS in st
     AirPodsModels.supports(state.aap.info?.modelNumber, AirPodsModels.Feature.HOLD_CYCLE)
 private fun showCallControls(state: UiState) = Aap.Ctl.CALL_MANAGEMENT in state.aap.controls ||
     AirPodsModels.supports(state.aap.info?.modelNumber, AirPodsModels.Feature.CALL_CONTROLS)
-private fun hasGestures(state: UiState) = showHoldCycle(state) || showCallControls(state)
+private fun showHead(state: UiState) = state.aap.capabilities?.has(Aap.Cap.HEAD_GESTURES) == true &&
+    AirPodsModels.canReadHead(state.aap.info?.modelNumber)
+private fun hasGestures(state: UiState) = showHoldCycle(state) || showCallControls(state) || showHead(state)
 
 @Composable
 private fun HoldCycle(controls: Map<Int, Int>, onControl: (Int, Int, Int) -> Unit) {
@@ -810,13 +1068,11 @@ private fun HoldCycle(controls: Map<Int, Int>, onControl: (Int, Int, Int) -> Uni
     Hint(stringResource(R.string.hold_hint))
 }
 
-// ───────────────────────── 关于设备 ─────────────────────────
+// ───────────────────────── 关于耳机 ─────────────────────────
 
 @Composable
-private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget: () -> Boolean, onDone: () -> Unit) {
+private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?) {
     val p = LocalPalette.current
-    val clipboard = LocalClipboardManager.current
-    val ctx = LocalContext.current
     val info = state.aap.info
     val c = state.aap.connection
     var renaming by remember { mutableStateOf(false) }
@@ -870,36 +1126,6 @@ private fun AboutContent(state: UiState, onRename: ((String) -> Unit)?, onForget
         }
         Panel(Modifier.padding(horizontal = Ds.Margin)) { Rows(rows) }
         Hint(stringResource(R.string.tap_to_copy))
-    }
-
-    var forgetting by remember { mutableStateOf(false) }
-    if (forgetting) {
-        PodsDialog(
-            title = stringResource(R.string.forget_q),
-            confirm = stringResource(R.string.forget),
-            danger = true,
-            onDismiss = { forgetting = false },
-            onConfirm = {
-                forgetting = false
-                if (onForget()) {
-                    Toast.makeText(ctx, R.string.forget_done, Toast.LENGTH_SHORT).show()
-                } else {
-                    // 系统不让 App 直接取消配对：带用户去蓝牙设置里手动删
-                    Toast.makeText(ctx, R.string.forget_manual, Toast.LENGTH_LONG).show()
-                    runCatching { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }
-                onDone()
-            },
-        ) {
-            Text(
-                stringResource(R.string.forget_body),
-                style = Ds.Body, color = p.ink2,
-            )
-        }
-    }
-    Spacer(Modifier.height(Ds.s6))
-    Panel(Modifier.padding(horizontal = Ds.Margin)) {
-        Rows(listOf { BaseRow(stringResource(R.string.forget_device), onClick = { forgetting = true }, titleColor = p.danger) {} })
     }
 }
 

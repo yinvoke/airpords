@@ -6,10 +6,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +53,10 @@ class MainActivity : ComponentActivity() {
             eq = repo::setEq,
             rename = repo::rename,
             find = { on -> if (on) repo.startFinding() else { repo.stopFinding(); true } },
+            prepareCase = repo::prepareCaseRing,
+            ringCase = { on -> if (on) repo.startCaseRing() else repo.stopCaseRing() },
+            recordPlace = repo::setRecordPlace,
+            resolvePlaceName = repo::resolvePlaceName,
             clearLogs = repo::clearLogs,
             feedbackSnapshot = repo::feedbackSnapshot,
             batteryNotification = repo::setBatteryNotification,
@@ -59,13 +65,38 @@ class MainActivity : ComponentActivity() {
             debug = repo::setDebug,
             hideRecents = { on -> repo.setHideRecents(on); applyHideRecents(on) },
             smartScan = repo::setSmartScan,
+            batteryTime = repo::setBatteryTime,
+            homeLayout = repo::setHomeLayout,
+            homeItemVisible = repo::setHomeItemVisible,
+            moveHomeItem = repo::moveHomeItem,
+            resetHomeItems = repo::resetHomeItems,
+            themeMode = repo::setThemeMode,
+            headGestures = repo::setHeadGestures,
+            practiceHead = repo::practiceHead,
+            headLearned = repo::headLearned,
             dismissLimited = repo.prefs::dismissLimitedHint,
+            takeSupportInvite = { repo.prefs.takeSupportInvite() },
             checkUpdate = { repo.checkAppUpdate() },
-            forget = repo::forgetDevice,
+            usageAnalysis = repo::setUsageAnalysis,
+            monitorPosture = repo::setPosture,
+            calibratePosture = repo::calibratePosture,
+            clearUsage = { repo.clearUsage() },
             reset = repo::resetApp,
         )
         setContent {
-            PodsTheme {
+            val state by repo.state.collectAsStateWithLifecycle()
+            val themeMode = state.settings.themeMode
+            val dark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            PodsTheme(themeMode = themeMode) {
                 val launcher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestMultiplePermissions()
                 ) {
@@ -86,8 +117,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val state by repo.state.collectAsStateWithLifecycle()
-                PodsScreen(state, repo.logs, actions, granted) {
+                PodsScreen(state, repo.logs, repo.headLive, actions, granted, repo.usage, repo.posture) {
                     repo.diagnostics.record(Event.BT_PERMISSION_REQUEST)
                     launcher.launch(permissions)
                 }

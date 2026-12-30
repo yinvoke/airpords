@@ -10,10 +10,12 @@
 | 包名 | `com.yin.podsdroid` | `com.yin.podsdroid.alpha` |
 | 名字 | AirPords | AirPords Dev |
 | 图标 | 正常 | 琥珀色背景，底部有 DEV 标识 |
-| 版本号 | `0.7.1` | `0.7.1-alpha` |
+| 版本号 | `0.9.1` | `0.9.1-557038a`（示例） |
 
 两个包可以同时装在一台手机上，测试不会动到正式包的数据和设置。
 调试包的桌面入口是 `com.yin.podsdroid.alpha/.DevLauncher`，指向 `com.yin.podsdroid.MainActivity`。检查图标时，在手机桌面确认正式版为白底 AirPords，调试版为琥珀底 AirPords Dev。
+
+Debug 版本号由 Gradle 自动拼成 `<版本号>-<Git 短提交 ID>`。后缀只标识 HEAD，不能体现未提交的修改。给维护者安装时，先将改动合入 `develop`，再从该分支构建。没有 Git 元数据的源码包使用 `-unknown`。
 
 ## 1. 构建
 
@@ -48,6 +50,13 @@ adb shell dumpsys activity activities | grep -m1 topResumedActivity
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+在「其他」页查看版本号，或用下面两条命令核对手机上的版本后缀和本地提交 ID。
+
+```bash
+adb shell dumpsys package com.yin.podsdroid.alpha | grep versionName
+git rev-parse --short=7 HEAD
 ```
 
 小米 / HyperOS 会在手机上弹「USB 安装」确认框，十秒左右没点就报
@@ -114,7 +123,8 @@ adb shell input swipe 600 2000 600 800 300   # 向上滑（看主页下半部分
 要耳机连着手机才能进的：
 
 - 主页的电量、降噪模式那一排
-- 音频与路径、均衡器、控制与手势、关于设备
+- 主页的「预计可用」：左右耳分开显示，摘下的那只写「未佩戴」，戴上后显示时间，换模式后马上变；第一次用写「使用一段时间后可预估」，掉 6% 左右后才有时间；刚有时间时详细页提示「预估会逐渐变准」，大约完整用过两次后提示消失。点进去是详细页，里面各模式的时间和真换过去后主页显示的一致。调试日志里搜「预计可用」能看到每掉 1% 时的预估
+- 音频与路径、均衡器、控制与手势，点主页名称打开的「关于耳机」
 
 耳机被附近的 Apple 设备接走时连不上手机，在手机蓝牙列表里点一下耳机拉回来。
 正式包和调试包同时开着会抢耳机的控制通道，连接异常时先把正式包停掉：`adb shell am force-stop com.yin.podsdroid`。
@@ -123,7 +133,7 @@ adb shell input swipe 600 2000 600 800 300   # 向上滑（看主页下半部分
 
 - 主页三个电量下面的标签（如 `Case · Not connected`）
 - 降噪模式四格、「按住来回切换」四格里的 `Transparency`
-- 「关于设备」里序列号、固件版本这几行
+- 「关于耳机」里序列号、固件版本这几行
 - 各页右侧的状态文字（如 `Overlay off`）
 
 中英文都要看一遍：改英文排版时容易把中文的样子也改了。
@@ -137,7 +147,7 @@ adb shell setprop debug.airpords.legacy 1
 adb shell am force-stop com.yin.podsdroid.alpha
 ```
 
-重新打开调试包，戴上耳机后检查主页、连接弹窗、常驻通知和小组件。兼容模式要一直扫描广播，所以「其他」页只有「兼容模式」，没有「电量优化」。
+重新打开调试包，戴上耳机后检查主页、连接弹窗、常驻通知、小组件和「查找」。兼容模式要一直扫描广播，所以「其他」页只有「兼容模式」，没有「电量优化」。
 这个开关只对调试包有效，模拟期间不会去连控制通道。测完关掉：
 
 ```bash
@@ -191,7 +201,7 @@ adb logcat -d | grep -E "CDM_|Start proc.*podsdroid.alpha"            # 系统�
 
 ## 8. 桌面小组件
 
-「耳机电量」有 2×1、2×2、4×2 三种尺寸，只切模式的「降噪模式」有 2×1 和 3×1 两种。App 里「其他 → 桌面小组件」有所有小组件的实时预览和手动步骤；桌面支持时点一下预览就会弹出系统的添加确认框（Pixel 桌面、模拟器和小米都支持）。小米上还要先在应用权限的「其他权限」里打开「桌面快捷方式」，没开时点预览会先提示，再跳到权限页：
+「耳机电量」有 2×1、2×2、4×2 三种尺寸，只切模式的「降噪模式」有 2×1 和 3×1 两种。App 的「弹窗与通知 → 桌面小组件」里有所有小组件的实时预览和手动步骤；桌面支持时点一下预览就会弹出系统的添加确认框（Pixel 桌面、模拟器和小米都支持）。小米上还要先在应用权限的「其他权限」里打开「桌面快捷方式」，没开时点预览会先提示，再跳到权限页：
 
 ```bash
 adb shell appops get com.yin.podsdroid.alpha 10017   # allow 才能从 App 里添加

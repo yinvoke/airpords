@@ -84,9 +84,11 @@ object Aap {
         Ctl.MIC_MODE, Ctl.LISTENING_MODE_CONFIGS, Ctl.ALLOW_OFF_OPTION, Ctl.CALL_MANAGEMENT,
     )
 
-    /** 耳机连接时在能力包里声明的能力编号。目前都只记进诊断，不决定界面 */
+    /** 耳机连接时在能力包里声明的能力编号。除了头部姿势，都只记进诊断，不决定界面 */
     object Cap {
         const val CASE_SOUND = 0x12
+        /** 头部姿势 */
+        const val HEAD_GESTURES = 0xF0
     }
     /** 能力包里值占 4 个字节的编号，其余都是 1 个字节 */
     private val WIDE_CAPS = setOf(0x03, 0x04, 0x06, 0x07, 0x30)
@@ -142,6 +144,7 @@ object Aap {
             Opcode.EQ ->
                 if (p.size >= 13 && p.u(6) == 5 && p.u(7) == 0) AapMessage.Eq(p.u(8), p.u(9), p.u(10), p.u(11), p.u(12))
                 else AapMessage.Other(opcode)
+            Sensors.OPCODE -> Sensors.parse(p) ?: AapMessage.Other(opcode)
             else -> AapMessage.Other(opcode)
         }
     }
@@ -329,6 +332,10 @@ sealed interface AapMessage {
         /** 诊断里用的写法，例如 `12=1 A0=2` */
         fun summary() = values.entries.joinToString(" ") { "%02X=%d".format(it.key, it.value) }
     }
+    /** 耳机声明自己有哪些传感器：编号 -> 名字。[ears] 是两耳连线在耳机坐标里的方向，没报为 null */
+    data class SensorList(val names: Map<Int, String>, val ears: List<Float>? = null) : AapMessage
+    /** 头部动作的数据，打开以后每秒来很多次。布局不认识时是空的 */
+    data class Motion(val samples: List<MotionSample>) : AapMessage
     data class Other(val opcode: Int) : AapMessage
 }
 
@@ -351,6 +358,28 @@ object AirPodsModels {
         "A2096" to "AirPods Max", "A3184" to "AirPods Max (USB-C)", "A3454" to "AirPods Max 2",
     )
 
+    /** 耳机广播里的型号编号 → 这一代里的一个型号。兼容模式拿不到设备信息，靠它知道是哪一代 */
+    private val byBroadcast = mapOf(
+        0x0220 to "A1523", 0x0F20 to "A2032", 0x1320 to "A2565", 0x1920 to "A3053", 0x1B20 to "A3056",
+        0x3020 to "A3439", 0x0E20 to "A2084", 0x1420 to "A2931", 0x2420 to "A3047", 0x2720 to "A3063",
+        0x0A20 to "A2096", 0x1F20 to "A3184",
+    )
+
+    /** 不认识的返回编号本身：照样能和认识的区分开 */
+    fun fromBroadcast(modelId: Int): String = byBroadcast[modelId] ?: "%04X".format(modelId)
+
+    /**
+     * 充电盒没有扬声器的型号，不能让它响。带扬声器的只有 AirPods 4（主动降噪）、AirPods 5（无线充电盒）、
+     * AirPods Pro 2 和 Pro 3，见苹果 https://support.apple.com/guide/airpods/dev8e8b93d71/web
+     */
+    private val silentCase = setOf(
+        "A1523", "A1722", "A2032", "A2031", "A2565", "A2564", "A3053", "A3050", "A3054", "A3058",
+        "A3531", "A3532", "A3533", "A3530", "A2084", "A2083", "A2096", "A3184", "A3454",
+    )
+
+    /** 不认识的型号（包括以后的新款）当作能响 */
+    fun caseHasSpeaker(modelNumber: String?): Boolean = modelNumber == null || modelNumber !in silentCase
+
     private val gen1and2 = setOf("A1523", "A1722", "A2032", "A2031")
     private val gen3 = setOf("A2565", "A2564")
     private val gen4 = setOf("A3053", "A3050", "A3054", "A3058")
@@ -371,6 +400,27 @@ object AirPodsModels {
         Feature.MIC_SIDE to max,
         Feature.CALL_CONTROLS to gen1and2 + max,
     )
+
+    private val gen5 = setOf("A3531", "A3532", "A3533", "A3530", "A3439", "A3440", "A3441", "A3529")
+
+    /** 动作传感器换了新的打开方式的型号，见 [Sensors.startOrder] */
+    fun newMotion(modelNumber: String?): Boolean = modelNumber in gen5
+
+    /** 头部动作走的是另一套协议的型号，读不到 */
+    fun canReadHead(modelNumber: String?): Boolean = modelNumber !in gen3
+
+    // 只列耳机，不用充电盒型号或蓝牙名称猜测。还需检查当前连接的动作能力和入耳状态。
+    // https://support.apple.com/zh-cn/109525
+    // https://support.apple.com/zh-cn/guide/airpods/devb2c431317/27/web/27
+    private val postureModels = setOf(
+        "A3050", "A3053", "A3054", "A3055", "A3056", "A3057", // AirPods 4 两款
+        "A3531", "A3532", "A3533", "A3439", "A3440", "A3441", // AirPods 5 两款
+        "A2931", "A2698", "A2699", "A3047", "A3048", "A3049", // Pro 2 两款
+        "A3063", "A3064", "A3065", // Pro 3
+        "A3454", // Max 2
+    )
+
+    fun supportsPosture(modelNumber: String?) = modelNumber in postureModels
 
     fun supports(modelNumber: String?, feature: Feature): Boolean =
         modelNumber == null || modelNumber !in unsupported.getValue(feature)
