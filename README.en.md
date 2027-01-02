@@ -40,40 +40,24 @@ Free, open source, no ads, no root
 
 ## Features
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><b>Battery &amp; estimate</b><br>Left, right, and case shown separately, also in the notification shade and on your home screen. Estimates remaining time from actual drain and alerts at 10% and 5%.</td>
-    <td width="50%" valign="top"><b>Noise control</b><br>Switch between Off, Transparency, Adaptive and ANC with one tap. Drag to set how strong Adaptive is.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><b>Find</b><br>Ring your earbuds. On supported models, ring the case with the lid closed and watch the signal strength as you move. You can also save the last used location and open it in a maps app.</td>
-    <td width="50%" valign="top"><b>Head Gestures</b><br>Nod to answer a cellular call or shake your head to decline. Practice in <b>Controls &amp; Gestures → Head Gestures</b>, then turn on <b>Use for Incoming Calls</b>.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><b>Listening and talking</b><br>Music pauses when you take the earbuds out and resumes when you put them back. The volume fades down while you speak and back up afterwards. It can also pause when you fall asleep.</td>
-    <td width="50%" valign="top"><b>AirPods settings</b><br>Equalizer, microphone, Personalized Volume, which modes the stem cycles through, and how to mute and end calls.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><b>Home screen widgets</b><br>Battery in 2×1, 2×2 and 4×2. Noise Control in 2×1 and 3×1, so you can switch modes from the home screen. Solid and glass styles.</td>
-    <td width="50%" valign="top"><b>Connection popup</b><br>The name and battery levels appear at the top of the screen as soon as the earbuds connect.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><b>Usage Analysis</b><br>See wear time and system volume for today, 7 days or 30 days. Tap or drag on the chart to inspect individual entries, or compare consecutive 30-day periods.</td>
-    <td width="50%" valign="top"><b>Battery Health</b><br>See how long a full charge should last in each mode based on daily use. Turn off <b>Battery Estimate</b> here to hide <b>Time left</b> on Home.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><b>Posture tracking</b><br>Calibrate in <b>Usage Analysis</b> to see how often you look down or tilt your head to either side. Get a reminder after about 10 minutes in one of these positions.</td>
-    <td width="50%" valign="top"><b>Customize Home &amp; theme</b><br>Choose a layout, reorder features or hide them in <b>More → Customize Home</b>. Switch between English and Chinese, and choose Light, Dark or Follow System.</td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><b>AirPods details</b><br>When connected, tap the AirPods name at the top of Home to see the model, serial numbers and firmware version, or to rename your AirPods.</td>
-    <td width="50%" valign="top"><b>Battery Optimization (experimental)</b><br>Reduces background battery use. On by default. If anything looks wrong, turn it off in <b>More</b>.</td>
-  </tr>
-</table>
+- **Battery** — Check each earbud and the case, see estimated time left and get low battery alerts.
+- **Noise control** — Choose Off, Transparency, Adaptive or ANC. Adjust the strength of Adaptive mode.
+- **Find** — Ring your earbuds or a compatible case. You can also save where you last used them.
+- **Head Gestures** — For cellular calls, nod to answer or shake your head to decline.
+- **Playback** — Music pauses when you remove your earbuds or fall asleep and gets quieter when you speak.
+- **AirPods settings** — Adjust EQ, microphone, Personalized Volume, stem gestures and call controls.
+- **Home screen widgets** — Check battery levels and switch noise control modes right from your home screen.
+- **Connection popup** — See the name and battery levels as soon as your AirPods connect.
+- **Usage Analysis** — Track wear time and system volume. Compare the last 30 days with the previous 30.
+- **Battery Health** — See how long a full charge should last in each noise control mode.
+- **Posture tracking** — Get a reminder after about 10 minutes of looking down or tilting your head.
+- **Customization** — Change the Home layout, reorder or hide features, and choose a language and theme.
+- **AirPods details** — Check the model, serial numbers and firmware version, or rename your AirPods.
+- **Battery Optimization (experimental)** — Reduces background battery use. On by default.
 
-AirPods models support different settings. The app only shows the ones yours support.
+Feature availability varies by phone and AirPods model. Check the app to see what works with your devices.
 
-**Not supported**: Spatial Audio (including its head tracking), earbud firmware updates, and locating the earbuds on a map through Apple's Find My network.
+**Not supported** — Spatial Audio and firmware updates.
 
 <details>
 <summary>More screenshots</summary>
